@@ -1,8 +1,9 @@
 # Multi-stage Cloud Run image for s3a-registry-server
-FROM rust:1.83-slim-bookworm AS rust-builder
+FROM rust:1-slim-bookworm AS rust-builder
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY crates ./crates
+COPY docs ./docs
 RUN cargo build --release -p s3a-cli
 
 FROM python:3.12-slim-bookworm AS runtime
