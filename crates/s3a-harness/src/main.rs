@@ -28,6 +28,9 @@ fn main() {
         "run" => {
             run_agent_cli(&args[2..]);
         }
+        "agent" => {
+            run_agent_file_cli(&args[2..]);
+        }
         "resume" => {
             resume_agent_cli(&args[2..]);
         }
@@ -1556,5 +1559,133 @@ fn run_eval_cli(args: &[String]) {
             println!("=========================================================================");
         }
         Err(e) => eprintln!("Evaluation error: {}", e),
+    }
+}
+
+fn run_agent_file_cli(args: &[String]) {
+    if args.is_empty() {
+        eprintln!("Usage: s3a-harness agent <init|list|seal> ...");
+        std::process::exit(1);
+    }
+
+    let sub = args[0].as_str();
+    let mut root = PathBuf::from(".");
+    let mut json_out = false;
+    let mut profile_iri: Option<String> = None;
+    let mut ontology_iri: Option<String> = None;
+    let mut positional: Vec<String> = Vec::new();
+
+    let mut i = 1;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--root" if i + 1 < args.len() => {
+                root = PathBuf::from(&args[i + 1]);
+                i += 2;
+            }
+            "--profile" if i + 1 < args.len() => {
+                profile_iri = Some(args[i + 1].clone());
+                i += 2;
+            }
+            "--ontology" if i + 1 < args.len() => {
+                ontology_iri = Some(args[i + 1].clone());
+                i += 2;
+            }
+            "--json" => {
+                json_out = true;
+                i += 1;
+            }
+            other => {
+                positional.push(other.to_string());
+                i += 1;
+            }
+        }
+    }
+
+    match sub {
+        "init" => {
+            let Some(name) = positional.first() else {
+                eprintln!("Usage: s3a-harness agent init <Name> [--root <dir>]");
+                std::process::exit(1);
+            };
+            match s3a_harness::named_agent::init_named_agent_file(
+                &root,
+                name,
+                profile_iri.as_deref(),
+                ontology_iri.as_deref(),
+            ) {
+                Ok((path, rec)) => {
+                    println!(
+                        "Initialized named agent '{}' at {} (agent_id=0x{:016X}, flags=0x{:04X}, version={})",
+                        name,
+                        path.display(),
+                        rec.agent_id,
+                        rec.flags,
+                        rec.version
+                    );
+                }
+                Err(e) => {
+                    eprintln!("Error initializing agent '{}': {}", name, e);
+                    std::process::exit(1);
+                }
+            }
+        }
+        "list" => match s3a_harness::named_agent::list_named_agent_files(&root) {
+            Ok(agents) => {
+                if json_out {
+                    println!("{}", serde_json::to_string_pretty(&agents).unwrap());
+                } else if agents.is_empty() {
+                    println!(
+                        "No named agent .s3a files found under {}/agents",
+                        root.display()
+                    );
+                } else {
+                    for a in agents {
+                        let mut flag_labels = Vec::new();
+                        if a.active {
+                            flag_labels.push("active");
+                        }
+                        if a.disabled {
+                            flag_labels.push("disabled");
+                        }
+                        if a.requires_human_gate {
+                            flag_labels.push("requires-human-gate");
+                        }
+                        println!(
+                            "{}\tagent_id=0x{:016X}\tflags=[{}]\tversion={}",
+                            a.name,
+                            a.agent_id,
+                            flag_labels.join(","),
+                            a.version
+                        );
+                    }
+                }
+            }
+            Err(e) => {
+                eprintln!("Error listing agents: {}", e);
+                std::process::exit(1);
+            }
+        },
+        "seal" => {
+            let Some(name) = positional.first() else {
+                eprintln!("Usage: s3a-harness agent seal <Name> [--root <dir>]");
+                std::process::exit(1);
+            };
+            match s3a_harness::named_agent::seal_named_agent_file(&root, name) {
+                Ok(path) => {
+                    println!("Sealed named agent '{}' at {}", name, path.display());
+                }
+                Err(e) => {
+                    eprintln!("Error sealing agent '{}': {}", name, e);
+                    std::process::exit(1);
+                }
+            }
+        }
+        other => {
+            eprintln!(
+                "Unknown agent subcommand '{}'. Expected init, list, or seal.",
+                other
+            );
+            std::process::exit(1);
+        }
     }
 }

@@ -8,7 +8,8 @@ use s3a_engine::lrs_store::uuid_to_u64_pair;
 use s3a_engine::{MmapReader, QuerySieve};
 use s3a_pack_scholar::records::{seed_default_agents, AgentRegistryRecord};
 use s3a_pack_scholar::xapi::{
-    enrich_scholar_statement, validate_ai_agent_allowlist, validate_scholar_profile, SCHOLAR_VERBS,
+    enrich_scholar_statement, hash_iri, resolve_verb_by_iri, validate_ai_agent_allowlist,
+    validate_scholar_profile, SCHOLAR_VERBS,
 };
 use s3a_pack_scholar::ScholarQueryExt;
 use serde_json::Value;
@@ -92,6 +93,21 @@ impl LocalStore {
         }
     }
 
+    /// Opens a named agent's `.s3a` file under `<root>/agents/<Name>.s3a` and loads its Tile 18 registry.
+    pub fn for_named_agent<P: AsRef<Path>>(
+        root: P,
+        name: &str,
+        read_only: bool,
+    ) -> Result<Self, StoreError> {
+        let path = crate::named_agent::agent_file_path(root.as_ref(), name)?;
+        let agent_registry = crate::named_agent::load_agent_registry_from_file(&path)?;
+        Ok(Self {
+            db_path: path,
+            read_only,
+            agent_registry,
+        })
+    }
+
     pub fn db_path(&self) -> &Path {
         &self.db_path
     }
@@ -107,8 +123,54 @@ impl Store for LocalStore {
         validate_scholar_profile(statement).map_err(StoreError::Validation)?;
 
         // 2. Validate agent allowlist
-        validate_ai_agent_allowlist(&self.agent_registry, statement)
-            .map_err(|e| StoreError::Validation(format!("AI Agent allowlist denial: {:?}", e)))?;
+        let human_cleared = statement
+            .get("context")
+            .and_then(|c| c.get("extensions"))
+            .and_then(|e| e.get("https://ashecribb.dev/xapi/ext/human_cleared"))
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+
+        if human_cleared {
+            let actor_val = statement.get("actor");
+            let acc_name_hash = actor_val
+                .and_then(|a| a.get("account"))
+                .and_then(|acc| acc.get("name"))
+                .and_then(|n| n.as_str())
+                .map(hash_iri);
+            let name_hash = actor_val
+                .and_then(|a| a.get("name"))
+                .and_then(|n| n.as_str())
+                .map(|n| {
+                    n.trim_start_matches("Agent:")
+                        .trim_start_matches("AI:")
+                        .trim()
+                })
+                .map(hash_iri);
+            let verb_iri = statement
+                .get("verb")
+                .and_then(|v| v.get("id"))
+                .and_then(|id| id.as_str())
+                .unwrap_or_default();
+            let verb_bit = resolve_verb_by_iri(verb_iri).map(|v| v.verb_bit);
+            let agent_rec = self.agent_registry.iter().find(|r| {
+                name_hash.map(|h| r.agent_id == h).unwrap_or(false)
+                    || acc_name_hash.map(|h| r.agent_id == h).unwrap_or(false)
+            });
+            match agent_rec {
+                Some(rec) => rec.assert_allows_gated(verb_bit, None, true).map_err(|e| {
+                    StoreError::Validation(format!("AI Agent allowlist denial: {:?}", e))
+                })?,
+                None => {
+                    return Err(StoreError::Validation(
+                        "AI Agent allowlist denial: AgentDisabled".to_string(),
+                    ))
+                }
+            }
+        } else {
+            validate_ai_agent_allowlist(&self.agent_registry, statement).map_err(|e| {
+                StoreError::Validation(format!("AI Agent allowlist denial: {:?}", e))
+            })?;
+        }
 
         // 3. Extract or generate statement ID
         let mut final_stmt = statement.clone();
