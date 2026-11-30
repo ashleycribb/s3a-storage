@@ -542,3 +542,68 @@ Notes:
   3. Pinned public key is stored in the vault under reserved document key `__s3a_vault_pubkey__` (`VAULT_PUBKEY_DOC_KEY`), embedded at `s3a init --key / --key-name` or pinned onto the scratch copy at first signed `s3a seal --key` on pre-015 vaults.
   4. `SealOptionsV2` fields were left untouched (`seal_buffer_v2_signed` / `seal_archive_v2_signed` added alongside `seal_buffer_v2` / `seal_archive_v2`) so zero existing tests had to be edited.
   5. Named follow-up: key rotation and revocation (out of scope for 015).
+
+
+---
+
+## 019-navigator-viewport, 2026-11-29 18:48
+Status: partial
+Base: origin/build/navigator at 902e9a4 (`git merge-base --is-ancestor origin/feat/018-navigator-check-connect origin/build/navigator` exited 0; PR #3 already merged)
+Branch: feat/019-navigator-viewport
+Commit: abf73de (fail-first test); 6c0eed5 (implementation)
+Changed: kite-pack-tests/tests/canvas4_viewport.rs (unmodified copy, SHA-256 6bbee69c7e24c95b924a9b88ce257de0bf26e3434d7626d0e211e72530ecf67c), crates/s3a-pack-kite/src/viewport.rs, crates/s3a-pack-kite/src/lib.rs
+OS: Windows (x86_64-pc-windows-gnu)
+Tests:
+  - base on 902e9a4 (`kite-pack-tests` portable + `canvas1` + `canvas2` + `canvas3`): 147 passed, 1 failed (`step8b_at10_cli::at10_cli_oracle`, `S3A_CLI_BIN` unset, pre-existing); `step9_open_path` & `step10_open_path` Unix-only (not run on Windows)
+  - fail-first on abf73de (`cargo test --test canvas4_viewport` in `kite-pack-tests`): failed to compile with `error[E0432]: unresolved import s3a_pack_kite::Viewport`
+  - final on 6c0eed5:
+    - `cargo test --test canvas4_viewport`: 16 passed, 0 failed
+    - `cargo test --test canvas3_check_connect`: 28 passed, 0 failed
+    - `cargo test --test canvas2_graph_document`: 21 passed, 0 failed
+    - `cargo test --test canvas1_port_types`: 15 passed, 0 failed
+    - `cargo test --no-fail-fast` (portable + canvas1..4 in `kite-pack-tests`): 163 passed, 1 failed (`step8b_at10_cli::at10_cli_oracle`, pre-existing `S3A_CLI_BIN` unset); `step9_open_path` & `step10_open_path` Unix-only (not run on Windows)
+    - `cargo clippy --test canvas4_viewport -- -D warnings`: exit 0 (`viewport.rs` and `lib.rs` re-export have 0 warnings)
+    - `rustfmt --check crates/s3a-pack-kite/src/viewport.rs`: exit 0
+  - mutation check (`cargo test --test canvas4_viewport`):
+    1. `to_view` adds origin instead of subtracting: 8 passed, 8 failed (including `to_view_subtracts_origin_then_scales`)
+    2. `to_view` forgets scale: 8 passed, 8 failed (including `to_view_subtracts_origin_then_scales`)
+    3. `to_view` scales before subtracting (`graph * scale - origin`): 9 passed, 7 failed (including `to_view_subtracts_origin_then_scales`)
+    4. `to_view` divides by scale: 8 passed, 8 failed (including `to_view_subtracts_origin_then_scales`)
+    5. `to_view` flips y: 8 passed, 8 failed (including `both_axes_use_the_same_formula_and_y_is_not_flipped`, `identity_maps_points_to_themselves`)
+    6. `to_view` uses `origin.x` for y axis: 10 passed, 6 failed (including `to_view_subtracts_origin_then_scales`)
+    7. `to_graph` multiplies by scale: 10 passed, 6 failed (including `to_graph_unscales_then_adds_origin`)
+    8. Swap `to_view` and `to_graph`: 7 passed, 9 failed (including `the_two_transforms_are_different_functions`)
+    9. Accept invalid scale (skip check in `new`): 14 passed, 2 failed (`invalid_scales_are_rejected`, `with_scale_checks_and_keeps_the_origin`)
+    10. Coerce bad scale (`abs()` / fallback): 14 passed, 2 failed (`invalid_scales_are_rejected`, `with_scale_checks_and_keeps_the_origin`)
+    11. `new` stores origin `(0, 0)`: 5 passed, 11 failed (including `readers_return_what_was_given`)
+    12. `new` stores scale `1.0`: 4 passed, 12 failed (including `readers_return_what_was_given`)
+    13. `with_scale` skips check: 15 passed, 1 failed (`with_scale_checks_and_keeps_the_origin`)
+    14. `with_origin` resets scale to `1.0`: 15 passed, 1 failed (`with_origin_keeps_the_scale`)
+    15. `PartialEq` ignores scale: 15 passed, 1 failed (`equality_covers_origin_and_scale`)
+    16. Clamp overflowing `to_view` to `±f64::MAX`: 15 passed, 1 failed (`overflow_is_an_error_not_infinity`)
+    17. `identity()` uses scale `2.0`: 15 passed, 1 failed (`identity_maps_points_to_themselves`)
+    - Restored: 16 passed, 0 failed
+Test changes: none (no existing tests, fixtures, or frozen vectors touched; `canvas4_viewport.rs` is byte-identical to `prompts/019-tests/canvas4_viewport.rs`).
+Notes:
+  1. `gh` CLI is not authenticated on this machine, so the PR against `build/navigator` was not opened via CLI; compare URL: `https://github.com/ashleycribb/s3a-navigator-build/pull/new/feat/019-navigator-viewport`.
+
+---
+
+## 014-named-agent-file, 2026-11-29 18:57
+Status: done
+Branch: feat/014-named-agent-file (from origin/main 1eb26eb)
+Commit: 8a27212 (fail-first test); 0446418 (implementation)
+Changed: crates/s3a-harness/tests/named_agent_files_test.rs, crates/s3a-harness/src/named_agent.rs, crates/s3a-harness/src/lib.rs, crates/s3a-harness/src/store.rs, crates/s3a-harness/src/main.rs, prompts/LOG.md
+Tests:
+  - `cargo test -p s3a-harness --test named_agent_files_test`: 3 passed, 0 failed (covers empty `agents/`, init `ResearchAssistant` & `CitationChecker` with distinct Tile 18 `agent_id`, delete updates `agent list`, rejects `../escape` / `foo/bar` / duplicates, xAPI Tiles 10/11 isolation & `get_session_context`, `agent seal` + `verify_sealed_archive`)
+  - `cargo clippy --no-deps -p s3a-harness --test named_agent_files_test -- -D warnings`: exit 0
+  - `rustfmt --check` on all 4 touched Rust files: exit 0
+  - `cargo test -p s3a-harness`: 20 unit tests passed; integration tests passed except pre-existing `gate_approval_verbs_tests` (2 passed, 2 failed on `origin/main` `1eb26eb`)
+  - Mutation checks:
+    1. `list_named_agent_files` returning `seed_default_agents()`: `test_agent_init_list_delete_and_empty_dir` FAILED (2 passed, 1 failed). Restored.
+    2. `LocalStore::for_named_agent` writing into `scholar_lab.s3a`: `test_named_agent_xapi_isolation_and_seal_verify` FAILED (2 passed, 1 failed). Restored.
+    3. Final after restore: 3 passed, 0 failed.
+Notes:
+  1. Confirmed `crates/s3a-harness/src/enforcement.rs` and `crates/s3a-harness/src/permissions.rs` were NOT modified or weakened.
+  2. Confirmed `AgentRegistryRecord` layout in `crates/s3a-pack-scholar/src/records.rs` was NOT changed.
+  3. Committed fail-first test file (`8a27212`) was not edited after commit.

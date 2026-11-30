@@ -10,6 +10,7 @@ pub mod enforcement;
 pub mod eval;
 pub mod mcp;
 pub mod model;
+pub mod named_agent;
 pub mod permissions;
 pub mod proxy;
 pub mod repair;
