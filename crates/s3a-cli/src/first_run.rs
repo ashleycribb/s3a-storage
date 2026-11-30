@@ -475,7 +475,7 @@ pub fn handle_keygen(args: &[String], verbose: bool) {
         if !parent.as_os_str().is_empty() {
             #[cfg(unix)]
             {
-                use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+                use std::os::unix::fs::DirBuilderExt;
                 let mut builder = fs::DirBuilder::new();
                 builder.recursive(true).mode(0o700);
                 if let Err(e) = builder.create(parent) {
@@ -490,7 +490,6 @@ pub fn handle_keygen(args: &[String], verbose: bool) {
                         Some(&e.to_string()),
                     );
                 }
-                let _ = fs::set_permissions(parent, fs::Permissions::from_mode(0o700));
             }
             #[cfg(not(unix))]
             if let Err(e) = fs::create_dir_all(parent) {
@@ -512,74 +511,69 @@ pub fn handle_keygen(args: &[String], verbose: bool) {
     let priv_hex = hex::encode(signing_key.to_bytes());
     let pub_hex = hex::encode(signing_key.verifying_key().to_bytes());
 
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
-        let mut f = match fs::OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(0o600)
-            .open(&key_path)
-        {
-            Ok(f) => f,
-            Err(e) => print_cli_error(
-                &format!(
-                    "failed to write private key '{}': {}",
-                    key_path.display(),
-                    e
-                ),
-                None,
-                verbose,
-                Some(&e.to_string()),
-            ),
-        };
-        if let Err(e) = writeln!(f, "{}", priv_hex) {
-            print_cli_error(
-                &format!(
-                    "failed to write private key '{}': {}",
-                    key_path.display(),
-                    e
-                ),
-                None,
-                verbose,
-                Some(&e.to_string()),
-            );
-        }
-        let _ = fs::set_permissions(&key_path, fs::Permissions::from_mode(0o600));
-    }
-    #[cfg(not(unix))]
-    if let Err(e) = fs::write(&key_path, format!("{}\n", priv_hex)) {
+    // Exclusive creation is enforced at open time on all platforms. A separate
+    // existence check would not protect a competing keygen.
+    if let Err(error) = write_new_key_file(&key_path, &priv_hex, 0o600) {
         print_cli_error(
-            &format!(
-                "failed to write private key '{}': {}",
-                key_path.display(),
-                e
-            ),
-            None,
+            &error,
+            Some("choose an unused --name or --out; existing key files are not replaced"),
             verbose,
-            Some(&e.to_string()),
+            None,
         );
     }
-
-    if let Err(e) = fs::write(&pub_path, format!("{}\n", pub_hex)) {
+    if let Err(error) = write_new_key_file(&pub_path, &pub_hex, 0o644) {
+        // The private output was created by this attempt. If the public path
+        // already exists or cannot be written, do not leave a half pair.
+        let error = cleanup_key_output(&key_path, error);
         print_cli_error(
-            &format!("failed to write public key '{}': {}", pub_path.display(), e),
-            None,
+            &error,
+            Some("choose an unused --name or --out; existing key files are not replaced"),
             verbose,
-            Some(&e.to_string()),
+            None,
         );
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(&pub_path, fs::Permissions::from_mode(0o644));
     }
 
     println!("Generated Ed25519 vault keypair:");
     println!("  Private key: {}", key_path.display());
     println!("  Public key:  {}", pub_path.display());
     println!("  Pubkey hex:  {}", pub_hex);
+}
+
+fn write_new_key_file(path: &Path, hex: &str, _mode: u32) -> Result<(), String> {
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(_mode);
+    }
+
+    let io_error =
+        |error: io::Error| format!("could not write key output '{}': {}", path.display(), error);
+    let mut file = options.open(path).map_err(&io_error)?;
+    let written: io::Result<()> = (|| {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            file.set_permissions(fs::Permissions::from_mode(_mode))?;
+        }
+        writeln!(file, "{}", hex)
+    })();
+    // Windows cannot remove an open output. Never clean up a path whose
+    // exclusive open failed: it may belong to someone else.
+    drop(file);
+    written.map_err(|error| cleanup_key_output(path, io_error(error)))
+}
+
+fn cleanup_key_output(path: &Path, error: String) -> String {
+    match fs::remove_file(path) {
+        Ok(()) => error,
+        Err(cleanup) if cleanup.kind() == io::ErrorKind::NotFound => error,
+        Err(cleanup) => format!(
+            "{error}; could not remove incomplete key output '{}': {cleanup}",
+            path.display()
+        ),
+    }
 }
 
 fn resolve_init_pubkey(
