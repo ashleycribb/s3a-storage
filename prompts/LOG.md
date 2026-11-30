@@ -745,3 +745,47 @@ Notes:
   2. Guarded write paths: `set_agent_charter`, `append_agent_memory`, and `LocalStore::record_xapi_statement` when constructed via `LocalStore::for_named_agent` (`is_named_agent == true`). `LocalStore::new` (`is_named_agent == false`) remains unguarded for non-named-agent workspace stores.
   3. Unsealed tail-replacement limit: before sealing, an append-only stream cannot prevent an offline writer with raw archive access from replacing the tail entry and subsequent entries if it recomputes valid `prev_sha256` links; sealing (`agent seal`) makes the entire archive immutable and fail-closed.
   4. Fail-first commit (`1289ded`) was not amended; `case3` and `case10` were strengthened in `d0e55ac` after M3 and M10 initially survived.
+
+
+---
+
+## 023-agent-assessment, 2026-11-29 20:17
+Status: done
+Base: origin/main fb3877c
+Branch: feat/023-agent-assessment
+Commit: 0c73a98 (fail-first test); 256ab3f (strengthened case9 cross-agent copy test to kill M5); 302c749 (implementation)
+Changed: crates/s3a-harness/tests/agent_assessment_test.rs, crates/s3a-harness/src/agent_assessment.rs, crates/s3a-harness/src/agent_memory.rs, crates/s3a-harness/src/lib.rs, crates/s3a-harness/src/main.rs, prompts/LOG.md
+Tests:
+  - Baseline on fb3877c (`cargo test -p s3a-harness --no-fail-fast`): 148 passed, 2 failed (pre-existing `gate_approval_verbs_tests`: `gate_not_approved_by_high_score_without_verb`, `gate_rejected_by_reject_verb_high_score`; `proxy_tests`: 4 passed, 0 failed)
+  - fail-first on 0c73a98 (`cargo test -p s3a-harness --test agent_assessment_test`): failed to compile with `error[E0432]: unresolved imports s3a_harness::assessment_key, s3a_harness::load_agent_assessments, s3a_harness::rubric_key, s3a_harness::AgentAssessmentInput, s3a_harness::AgentRubricInput`
+  - `cargo test -p s3a-harness --test agent_assessment_test`: 11 passed, 0 failed
+  - `cargo test -p s3a-harness --test agent_memory_test`: 11 passed, 0 failed
+  - `cargo test -p s3a-harness --test agent_charter_test`: 11 passed, 0 failed
+  - `cargo test -p s3a-harness --test named_agent_files_test`: 3 passed, 0 failed
+  - `rustfmt --check` on `agent_assessment.rs`, `agent_memory.rs`, `lib.rs`, `main.rs`, `agent_assessment_test.rs`: exit 0
+  - `cargo clippy --no-deps -p s3a-harness --tests -- -D warnings`: exit 0 (0 warnings in `s3a-harness`)
+  - Anti-fabrication grep on `crates/s3a-harness/src/*.rs` for test criterion ids, notes, and summaries: 0 matches
+  - `cargo test -p s3a-harness --no-fail-fast`: 159 passed, 2 failed (same 2 pre-existing `gate_approval_verbs_tests` failures; `proxy_tests`: 4 passed, 0 failed)
+  - `cargo test -p s3a-core -p s3a-engine -p s3a-pack-scholar`: `s3a-core` 34 passed, `s3a-engine` 238 passed (3 ignored), `s3a-pack-scholar` 96 passed, 0 failed
+  - Mutation checks (`cargo test -p s3a-harness --test agent_assessment_test`, all 14 killed by their named cases):
+    1. M1 (sidecar `assessment.json` instead of Tile 23): 3 passed, 8 failed (including `case1_round_trip_from_file`)
+    2. M2 (skip `rubric_sha256` check on read): 10 passed, 1 failed (`case8_tampering_fails_closed`)
+    3. M3 (skip `prev_sha256` check on read, both streams): 10 passed, 1 failed (`case8_tampering_fails_closed`)
+    4. M4 (accept gap in `seq`): 10 passed, 1 failed (`case8_tampering_fails_closed`)
+    5. M5 (skip `agent_name`/`agent_id` check on read): 10 passed, 1 failed (`case9_copied_entries_fail`)
+    6. M6 (skip score range check on read only): 10 passed, 1 failed (`case8_tampering_fails_closed`)
+    7. M7 (remove guard from `append_agent_rubric`): 10 passed, 1 failed (`case10_sealed_file_fails_closed_reads_work`)
+    8. M8 (remove guard from `append_agent_assessment`): 10 passed, 1 failed (`case10_sealed_file_fails_closed_reads_work`)
+    9. M9 (allow `--human` `assessor_id` equal to agent name): 10 passed, 1 failed (`case3_self_vs_human_labeled_and_kept_apart`)
+    10. M10 (store self-assessment as `assessor_kind: "human"`): 5 passed, 6 failed (including `case3_self_vs_human_labeled_and_kept_apart`)
+    11. M11 (add computed `"overall"` field to stored assessment): 10 passed, 1 failed (`case4_no_verdict_anywhere`)
+    12. M12 (record human-cleared xAPI statement when human assessment is written): 10 passed, 1 failed (`case5_assessments_grant_nothing`)
+    13. M13 (return hardcoded example rubric when none is stored): 10 passed, 1 failed (`case7_no_rubric_means_no_rubric`)
+    14. M14 (accept assessment with a missing criterion): 10 passed, 1 failed (`case6_validation_writes_nothing`)
+    - Restored: `agent_assessment_test` 11 passed, 0 failed
+Notes:
+  1. Confirmed `crates/s3a-harness/src/enforcement.rs`, `crates/s3a-harness/src/permissions.rs`, `crates/s3a-harness/src/store.rs`, and `ensure_agent_file_writable` were NOT modified; `AgentRegistryRecord` and `DocumentRecordHeader` layouts were NOT changed; no new tile type was added; `s3a-core` / `s3a-engine` source was NOT touched; and no MCP or agent-facing tool writes rubrics or assessments.
+  2. Both new writes (`append_agent_rubric`, `append_agent_assessment`) go through `ensure_agent_file_writable`. `LocalStore::new` stores remain unguarded.
+  3. Human assessor attribution is recorded as given and is NOT cryptographically verified; a session UUID does NOT need xAPI records to be assessed.
+  4. Unsealed tail-replacement limit: on an unsealed file, someone with raw write access could replace or delete the last entry of a stream and the chain cannot see it because the engine keeps only the latest record per key (replacing the last rubric version is caught if any assessment pins it with `rubric_sha256`); sealing (`agent seal`) covers the file bytes.
+  5. Fail-first commit (`0c73a98`) was not amended; `case9` was strengthened in `256ab3f` after M5 initially survived.
