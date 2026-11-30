@@ -4,9 +4,11 @@
 //! as an independent domain pack for S3A Database.
 //!
 //! Owns Hyper-Tiles 10..=15, 20, 32 (and committee tile 96). Tile 18
-//! (`AgentRegistryRecord`) moved to `s3a-core` so non-scholar profiles can
-//! write a named agent file without `ADDON_EDU`. This pack still re-exports
-//! the record type and keeps `ScholarTileType::AGENT_REGISTRY = 18` as an alias.
+//! (`AgentRegistryRecord`) lives in `s3a-agent-registry` so `s3a-core` can
+//! stay database-only and non-scholar profiles can write a named agent file
+//! without `ADDON_EDU`. This pack still re-exports the record type, registers
+//! the tile 18 descriptor via `register_pack_types`, and keeps
+//! `ScholarTileType::AGENT_REGISTRY = 18` as an alias.
 //! - Tile 10: Human Researcher Decision Ledger (`HumanLrsRecord`)
 //! - Tile 11: AI Agent Step Trace Log (`AiTraceRecord`)
 //! - Tile 12: Academic Paper Corpus (`AcademicPaperRecord`)

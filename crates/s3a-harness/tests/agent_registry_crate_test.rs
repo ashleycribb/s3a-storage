@@ -103,35 +103,77 @@ fn read_utf8(path: &Path) -> String {
         .unwrap_or_else(|e| panic!("failed to read {}: {e}", path.display()))
 }
 
-/// Collect `libs3a_core-*.rlib` under the active target dir (debug and
-/// `debug/deps`). Used for the symbol check; the source-tree assertions are
-/// the source of truth if an rlib has already been GC'd.
+/// Collect current `libs3a_core-*.rlib` artifacts. This workspace's cargo
+/// layout places them under `target/debug/build/s3a-core/<hash>/out/` (and
+/// sometimes `debug/deps`). Older incremental rlibs from before the
+/// extraction still contain `AgentRegistryRecord`, so only artifacts at least
+/// as new as `s3a-core/src/lib.rs` are kept; if that filter is empty, the
+/// single newest rlib is used.
 fn s3a_core_rlibs() -> Vec<PathBuf> {
     let target = std::env::var_os("CARGO_TARGET_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| workspace_root().join("target"));
-    let mut dirs = vec![target.join("debug"), target.join("debug").join("deps")];
-    // Windows GNU cross places rlibs under a triple subdirectory.
+    let mut roots = vec![
+        target.join("debug").join("deps"),
+        target.join("debug").join("build").join("s3a-core"),
+    ];
+    // Windows GNU cross places artifacts under a triple subdirectory.
     if let Ok(triple) = std::env::var("CARGO_BUILD_TARGET") {
         if !triple.is_empty() {
-            dirs.push(target.join(&triple).join("debug"));
-            dirs.push(target.join(&triple).join("debug").join("deps"));
+            let trip = target.join(&triple).join("debug");
+            roots.push(trip.join("deps"));
+            roots.push(trip.join("build").join("s3a-core"));
         }
     }
-    let mut out = Vec::new();
-    for dir in dirs {
-        let Ok(entries) = std::fs::read_dir(&dir) else {
-            continue;
-        };
-        for entry in entries.flatten() {
-            let name = entry.file_name();
-            let name = name.to_string_lossy();
-            if name.starts_with("libs3a_core-") && name.ends_with(".rlib") {
-                out.push(entry.path());
+    let mut found = Vec::new();
+    for root in roots {
+        collect_s3a_core_rlibs(&root, &mut found);
+    }
+    let floor = std::fs::metadata(core_crate_dir().join("src").join("lib.rs"))
+        .ok()
+        .and_then(|m| m.modified().ok());
+    let mut current = found
+        .iter()
+        .filter(|p| {
+            let Ok(meta) = std::fs::metadata(p) else {
+                return false;
+            };
+            match (meta.modified().ok(), floor) {
+                (Some(mtime), Some(floor)) => mtime >= floor,
+                _ => true,
             }
+        })
+        .cloned()
+        .collect::<Vec<_>>();
+    if current.is_empty() {
+        if let Some(newest) = found.into_iter().max_by_key(|p| {
+            std::fs::metadata(p)
+                .and_then(|m| m.modified())
+                .ok()
+                .unwrap_or(std::time::SystemTime::UNIX_EPOCH)
+        }) {
+            current.push(newest);
         }
     }
-    out
+    current
+}
+
+fn collect_s3a_core_rlibs(dir: &Path, out: &mut Vec<PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            collect_s3a_core_rlibs(&path, out);
+            continue;
+        }
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if name.starts_with("libs3a_core-") && name.ends_with(".rlib") {
+            out.push(path);
+        }
+    }
 }
 
 fn rustc_lib_contains(path: &Path, needle: &str) -> bool {

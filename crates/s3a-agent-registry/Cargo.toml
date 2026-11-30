@@ -1,0 +1,16 @@
+[package]
+name = "s3a-agent-registry"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Domain-neutral Tile 18 AgentRegistryRecord (64-byte POD) and its tile-type descriptor"
+
+[features]
+default = ["std"]
+std = ["s3a-core/std"]
+
+[dependencies]
+s3a-core = { path = "../s3a-core", default-features = false }
+bytemuck = { workspace = true }

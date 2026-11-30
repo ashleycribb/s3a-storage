@@ -70,6 +70,11 @@ pub use model::{
     OpenAiHttpAdapter,
 };
 pub use named_agent::ensure_agent_file_writable;
+pub use s3a_agent_registry::{
+    ensure_registered as ensure_agent_registry_tile,
+    register_types as register_agent_registry_types,
+};
+
 pub use profile::{
     known_profile_ids, parse_profile_id, profile_for, Profile, ProfileError, ProfileId,
     PROFILE_ID_ADMIN_OFFICE, PROFILE_ID_BOOKKEEPING, PROFILE_ID_MAINTENANCE, PROFILE_ID_RESELLER,

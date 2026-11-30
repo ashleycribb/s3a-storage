@@ -8,6 +8,7 @@ description = "Scholar Explorer Domain Pack for S3A Database (Tiles 10-15: Liter
 
 [dependencies]
 s3a-core = { path = "../s3a-core" }
+s3a-agent-registry = { path = "../s3a-agent-registry" }
 s3a-simd = { path = "../s3a-simd" }
 s3a-engine = { path = "../s3a-engine" }
 bytemuck = { workspace = true }

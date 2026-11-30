@@ -3,6 +3,7 @@ resolver = "2"
 exclude = ["bindings/python"]
 members = [
     "crates/s3a-core",
+    "crates/s3a-agent-registry",
     "crates/s3a-simd",
     "crates/s3a-engine",
     "crates/s3a-cabi",
