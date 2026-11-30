@@ -3,6 +3,7 @@
 //! zero-overhead Rust engine operating over S3A Hyper-Tiles and SRS Snapshots.
 
 pub mod agent;
+pub mod agent_charter;
 pub mod config;
 pub mod decision;
 pub mod doctor;
@@ -37,6 +38,10 @@ pub use agent::{
     EpistemicConfidenceTier, GateRejectionLog, GateStatus, HallucinationRisk, HumanGateRequest,
     ResearchAction, ResearchLoopEngine, TaGuidance, TA_VERB_APPROVED_DRAFT, TA_VERB_ESCALATED,
     TA_VERB_PROVIDED_ANALOGY, TA_VERB_REDIRECTED,
+};
+pub use agent_charter::{
+    load_agent_charter, load_agent_charter_with_manual, set_agent_charter, AgentCharter,
+    AgentCharterInput, JobManualMeta, AGENT_CHARTER_KEY, AGENT_JOB_MANUAL_KEY,
 };
 pub use config::{AgentConfig, DecisionThresholds, RunLimits, SafeDefaults};
 pub use decision::{

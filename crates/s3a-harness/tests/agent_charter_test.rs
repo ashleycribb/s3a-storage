@@ -83,7 +83,8 @@ fn case1_round_trip_and_chunked_manual() {
     // Manual >= 200,000 bytes so prompt 011 chunking is exercised.
     let mut manual_text = String::from("# ResearchAssistant Job Manual\n\n");
     while manual_text.len() < 205_000 {
-        manual_text.push_str("Verify primary DOI metadata and hold unverified claims for human review.\n");
+        manual_text
+            .push_str("Verify primary DOI metadata and hold unverified claims for human review.\n");
     }
     let manual_file = root.join("manual.md");
     std::fs::write(&manual_file, manual_text.as_bytes()).unwrap();
@@ -175,7 +176,11 @@ fn case2_different_inputs_no_leaks() {
     init_agent(root, "CitationChecker");
 
     let ra_json = root.join("ra.json");
-    std::fs::write(&ra_json, serde_json::to_vec(&example_charter_json()).unwrap()).unwrap();
+    std::fs::write(
+        &ra_json,
+        serde_json::to_vec(&example_charter_json()).unwrap(),
+    )
+    .unwrap();
     let cc_input = json!({
         "principal": "Lab Supervisor",
         "job_description": "Checks bibliographic references against Crossref.",
@@ -187,7 +192,10 @@ fn case2_different_inputs_no_leaks() {
     let cc_json = root.join("cc.json");
     std::fs::write(&cc_json, serde_json::to_vec(&cc_input).unwrap()).unwrap();
 
-    for (name, path) in [("ResearchAssistant", &ra_json), ("CitationChecker", &cc_json)] {
+    for (name, path) in [
+        ("ResearchAssistant", &ra_json),
+        ("CitationChecker", &cc_json),
+    ] {
         let out = Command::new(harness_bin())
             .args([
                 "agent",
@@ -339,7 +347,10 @@ fn case5_charter_does_not_grant_anything_and_leaves_tile18_unchanged() {
         let rec = QuerySieve::new(&reader).query_agent_registry(None)[0].0;
         bytemuck::bytes_of(&rec).to_vec()
     };
-    assert_eq!(tile18_before, tile18_after, "Tile 18 64 bytes must be unchanged");
+    assert_eq!(
+        tile18_before, tile18_after,
+        "Tile 18 64 bytes must be unchanged"
+    );
 
     // 014 human-cleared AI statement still passes based on Tile 18 alone.
     let store = LocalStore::for_named_agent(root, "ResearchAssistant", false).unwrap();
@@ -368,7 +379,7 @@ fn case6_validation_rejects_bad_inputs_and_writes_nothing() {
     init_agent(root, "ValAgent");
     let agent_path = root.join("agents").join("ValAgent.s3a");
 
-    let bad_inputs = vec![
+    let bad_inputs = [
         json!({
             "principal": "Ashley",
             "job_description": "desc",
@@ -429,11 +440,9 @@ fn case6_validation_rejects_bad_inputs_and_writes_nothing() {
             .output()
             .unwrap();
         assert!(!out.status.success(), "bad input {} must fail", i);
-        assert!(
-            read_document_record(&agent_path, CHARTER_KEY)
-                .unwrap()
-                .is_none()
-        );
+        assert!(read_document_record(&agent_path, CHARTER_KEY)
+            .unwrap()
+            .is_none());
     }
 }
 
@@ -580,7 +589,10 @@ fn case8_sealed_file_fails_closed_on_set_but_allows_show() {
         ])
         .output()
         .unwrap();
-    assert!(!set_rep.status.success(), "sealed file must reject charter set --replace");
+    assert!(
+        !set_rep.status.success(),
+        "sealed file must reject charter set --replace"
+    );
     assert_eq!(file_sha256(&agent_path), sha_sealed);
     assert!(verify_sealed_archive(&agent_path, None).unwrap().is_sealed);
 
@@ -635,8 +647,13 @@ fn case9_tampered_manual_hash_fails_closed() {
         .success());
 
     // Tamper by appending a different manual under the same key.
-    write_document_record_kind(&agent_path, DOC_KIND_GENERIC_KV, MANUAL_KEY, b"TAMPERED MANUAL TEXT")
-        .unwrap();
+    write_document_record_kind(
+        &agent_path,
+        DOC_KIND_GENERIC_KV,
+        MANUAL_KEY,
+        b"TAMPERED MANUAL TEXT",
+    )
+    .unwrap();
 
     assert!(
         load_agent_charter(root, "TamperAgent").is_err(),
