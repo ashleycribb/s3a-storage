@@ -51,6 +51,7 @@ Add `s3a-harness` to your Claude Desktop configuration file:
       "command": "/absolute/path/to/s3a-storage/target/release/s3a-harness",
       "args": [
         "mcp",
+        "--profile", "scholar",
         "--root", "/path/to/my/research/workspace",
         "--db", "scholar_lab.s3a"
       ]
@@ -74,6 +75,7 @@ Create or edit `.cursor/mcp.json` in your project root:
       "command": "/absolute/path/to/s3a-storage/target/release/s3a-harness",
       "args": [
         "mcp",
+        "--profile", "scholar",
         "--root", "./research_data",
         "--read-only"
       ]
@@ -89,6 +91,7 @@ Create or edit `.cursor/mcp.json` in your project root:
 ```
 Usage:
   s3a-harness mcp [OPTIONS]             Start Model Context Protocol (MCP) server over stdin/stdout
+    --profile <id>                      Required domain profile (scholar, admin_office, bookkeeping, maintenance, reseller). No default
     --root <dir>                        Sandbox root directory (default: current directory)
     --read-only                         Enforce read-only mode (rejects writes)
     --db <filename>                     Default S3A database filename inside root (default: scholar_lab.s3a)

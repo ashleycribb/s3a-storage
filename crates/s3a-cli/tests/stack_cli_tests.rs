@@ -57,7 +57,14 @@ fn test_stack_cli_init_and_status() {
     // 1. Run stack init in tempdir
     let init_output = Command::new(bin)
         .current_dir(temp_dir.path())
-        .args(["stack", "init", "--provider", "anthropic"])
+        .args([
+            "stack",
+            "init",
+            "--provider",
+            "anthropic",
+            "--profile",
+            "scholar",
+        ])
         .output()
         .expect("Failed to execute s3a-cli stack init");
 
@@ -162,7 +169,7 @@ fn run_stack_cli_up_down_test() {
     let (status, out) = run_cli_cmd(
         bin,
         temp_dir.path(),
-        &["stack", "init"],
+        &["stack", "init", "--profile", "scholar"],
         std::time::Duration::from_secs(10),
     );
     assert!(status.success(), "stack init failed: {}", out);
@@ -182,6 +189,7 @@ host = "127.0.0.1"
 data_dir = "./data"
 log_dir = "./logs"
 dev = true
+profile = "scholar"
 
 [model]
 provider = "local"

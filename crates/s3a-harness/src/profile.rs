@@ -1,8 +1,8 @@
 //! Domain-neutral harness profile catalog.
 //!
-//! This module is library-only. It does not wire a `--profile` flag onto the
-//! CLI or MCP. A missing or unknown profile id is an error; there is no
-//! default and no fallback to scholar.
+//! `parse_profile_id` fails closed: a missing or unknown profile id is an
+//! error, with no default and no fallback to scholar. The `s3a-harness` CLI
+//! requires `--profile` on `mcp` and `agent init`.
 
 use crate::agent_charter::TOOL_NAME_MAP;
 use s3a_core::ADDON_EDU;
@@ -34,6 +34,26 @@ impl ProfileId {
 pub enum ProfileError {
     Missing,
     Unknown { got: String },
+}
+
+impl std::fmt::Display for ProfileError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let known = known_profile_ids()
+            .iter()
+            .map(|id| id.as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
+        match self {
+            Self::Missing => write!(
+                f,
+                "--profile is required (no default, no fallback). Expected one of: {known}"
+            ),
+            Self::Unknown { got } => write!(
+                f,
+                "unknown --profile '{got}' (no aliases, no fallback). Expected one of: {known}"
+            ),
+        }
+    }
 }
 
 const KNOWN_PROFILE_IDS: &[ProfileId] = &[

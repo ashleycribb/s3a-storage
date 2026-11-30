@@ -6,8 +6,8 @@ use std::time::Instant;
 
 use s3a_engine::S3ACrudEngine;
 use s3a_harness::{
-    EpistemicConfidenceTier, LocalStore, LrsStore, ResearchLoopEngine, S3AMcpDispatcher, Sandbox,
-    SrsContainerManager, Store,
+    parse_profile_id, profile_for, EpistemicConfidenceTier, LocalStore, LrsStore, Profile,
+    ResearchLoopEngine, S3AMcpDispatcher, Sandbox, SrsContainerManager, Store,
 };
 use s3a_pack_scholar::SrsWorkspaceRecord;
 
@@ -129,6 +129,7 @@ fn print_usage() {
     println!("    --root <dir>                        Sandbox root directory");
     println!();
     println!("  s3a-harness mcp [OPTIONS]             Start Model Context Protocol (MCP) server over stdin/stdout");
+    println!("    --profile <id>                      Required domain profile (scholar, admin_office, bookkeeping, maintenance, reseller). No default");
     println!("    --root <dir>                        Sandbox root directory (default: current directory)");
     println!("    --read-only                         Enforce read-only mode (rejects writes)");
     println!("    --db <filename>                     Default S3A database filename inside root (default: scholar_lab.s3a)");
@@ -147,6 +148,16 @@ fn print_usage() {
     println!(
         "  s3a-harness loop-demo                 Run autonomous inquiry demo with confidence tiers"
     );
+    println!();
+    println!("  s3a-harness agent init <Name> --profile <id> [--root <dir>]");
+    println!(
+        "    --profile <id>                      Required domain profile. No default, no aliases"
+    );
+    println!(
+        "    --xapi-profile-iri <iri>            Optional IRI override (renamed from --profile)"
+    );
+    println!("    --ontology <iri>                    Optional OWL ontology IRI override");
+    println!("    --root <dir>                        Directory that holds agents/<Name>.s3a");
 }
 
 fn parse_hex_uuid(s: &str) -> Option<[u64; 2]> {
@@ -163,10 +174,40 @@ fn generate_random_uuid_pair() -> [u64; 2] {
     s3a_harness::generate_uuid_v7_pair()
 }
 
+fn require_cli_profile(raw: Option<&str>) -> &'static dyn Profile {
+    match parse_profile_id(raw) {
+        Ok(id) => profile_for(id),
+        Err(err) => {
+            eprintln!("error: {err}");
+            std::process::exit(1);
+        }
+    }
+}
+
+fn take_profile_value(
+    args: &[String],
+    i: usize,
+    slot: &mut Option<String>,
+    missing_value: &mut bool,
+) -> usize {
+    if i + 1 >= args.len() || args[i + 1].starts_with("--") {
+        *missing_value = true;
+        return i;
+    }
+    if slot.is_some() {
+        eprintln!("error: --profile was provided more than once (no default, no fallback)");
+        std::process::exit(1);
+    }
+    *slot = Some(args[i + 1].clone());
+    i + 1
+}
+
 fn run_mcp_server(args: &[String]) {
     let mut root_dir = PathBuf::from(".");
     let mut read_only = false;
     let mut db_filename = "scholar_lab.s3a".to_string();
+    let mut profile_raw: Option<String> = None;
+    let mut profile_missing_value = false;
     let mut lrs_endpoint: Option<String> = None;
     let mut lrs_user: Option<String> = None;
     let mut lrs_pass: Option<String> = None;
@@ -179,6 +220,9 @@ fn run_mcp_server(args: &[String]) {
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
+            "--profile" => {
+                i = take_profile_value(args, i, &mut profile_raw, &mut profile_missing_value);
+            }
             "--port" => {
                 if i + 1 < args.len() {
                     http_port = args[i + 1].parse().ok();
@@ -260,11 +304,25 @@ fn run_mcp_server(args: &[String]) {
         i += 1;
     }
 
+    let profile_arg = if profile_missing_value {
+        None
+    } else {
+        profile_raw.as_deref()
+    };
+    let profile = require_cli_profile(profile_arg);
+    if profile.tool_name_map().is_empty() {
+        eprintln!(
+            "error: profile '{}' is a stub with no MCP tool pack; refusing to start scholar MCP tools (no fallback)",
+            profile.id().as_str()
+        );
+        std::process::exit(1);
+    }
+
     let sandbox = match Sandbox::new(&root_dir, read_only) {
         Ok(s) => s,
         Err(e) => {
             eprintln!("[s3a-harness] Sandbox initialization error: {}", e);
-            return;
+            std::process::exit(1);
         }
     };
 
@@ -1587,7 +1645,9 @@ fn run_agent_file_cli(args: &[String]) {
     }
     let mut root = PathBuf::from(".");
     let mut json_out = false;
-    let mut profile_iri: Option<String> = None;
+    let mut profile_raw: Option<String> = None;
+    let mut profile_missing_value = false;
+    let mut xapi_profile_iri: Option<String> = None;
     let mut ontology_iri: Option<String> = None;
     let mut positional: Vec<String> = Vec::new();
 
@@ -1598,8 +1658,13 @@ fn run_agent_file_cli(args: &[String]) {
                 root = PathBuf::from(&args[i + 1]);
                 i += 2;
             }
-            "--profile" if i + 1 < args.len() => {
-                profile_iri = Some(args[i + 1].clone());
+            "--profile" => {
+                i = take_profile_value(args, i, &mut profile_raw, &mut profile_missing_value);
+                i += 1;
+                continue;
+            }
+            "--xapi-profile-iri" if i + 1 < args.len() => {
+                xapi_profile_iri = Some(args[i + 1].clone());
                 i += 2;
             }
             "--ontology" if i + 1 < args.len() => {
@@ -1620,13 +1685,20 @@ fn run_agent_file_cli(args: &[String]) {
     match sub {
         "init" => {
             let Some(name) = positional.first() else {
-                eprintln!("Usage: s3a-harness agent init <Name> [--root <dir>]");
+                eprintln!("Usage: s3a-harness agent init <Name> --profile <id> [--root <dir>]");
                 std::process::exit(1);
             };
+            let profile_arg = if profile_missing_value {
+                None
+            } else {
+                profile_raw.as_deref()
+            };
+            let profile = require_cli_profile(profile_arg);
             match s3a_harness::named_agent::init_named_agent_file(
                 &root,
                 name,
-                profile_iri.as_deref(),
+                profile,
+                xapi_profile_iri.as_deref(),
                 ontology_iri.as_deref(),
             ) {
                 Ok((path, rec)) => {

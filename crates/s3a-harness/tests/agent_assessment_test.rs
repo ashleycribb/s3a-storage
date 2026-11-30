@@ -55,7 +55,15 @@ fn file_sha256(path: &Path) -> String {
 
 fn init_agent(root: &Path, name: &str) {
     let out = Command::new(harness_bin())
-        .args(["agent", "init", name, "--root", root.to_str().unwrap()])
+        .args([
+            "agent",
+            "init",
+            name,
+            "--root",
+            root.to_str().unwrap(),
+            "--profile",
+            "scholar",
+        ])
         .output()
         .unwrap();
     assert!(

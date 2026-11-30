@@ -2,7 +2,6 @@
 
 use std::path::{Path, PathBuf};
 
-use s3a_core::ADDON_EDU;
 use s3a_engine::concurrent_writer::ConcurrentTileWriter;
 use s3a_engine::{
     append_schema_tile_if_missing, seal_archive_v2, verify_sealed_archive, MmapReader, QuerySieve,
@@ -14,7 +13,7 @@ use s3a_pack_scholar::records::{
     TOOL_EXTRACT_CLAIMS, TOOL_MUTATE_GRAPH, TOOL_OPENALEX_QUERY, TOOL_PUBLISH, TOOL_READ_FILE,
     TOOL_SYNTHESIZE_EVIDENCE, TOOL_TA_SUPERVISOR_CALL,
 };
-use s3a_pack_scholar::xapi::{hash_iri, SCHOLAR_OWL_ONTOLOGY_IRI, SCHOLAR_XAPI_PROFILE_IRI};
+use s3a_pack_scholar::xapi::hash_iri;
 use s3a_pack_scholar::{ScholarQueryExt, ScholarTileType};
 use serde::Serialize;
 
@@ -62,9 +61,14 @@ pub fn agent_file_path(root: &Path, name: &str) -> Result<PathBuf, StoreError> {
 
 /// Creates `<root>/agents/<Name>.s3a` with a Tile 18 `AgentRegistryRecord`.
 /// Fails if the file already exists (never overwrites).
+///
+/// IRIs and the addon mask come from `profile`, unless an explicit IRI override
+/// is passed. A profile with no IRI records a zero hash (never a silent scholar
+/// IRI). Stub profiles (empty `tool_name_map`) get a zero tool allowlist.
 pub fn init_named_agent_file(
     root: &Path,
     name: &str,
+    profile: &dyn crate::Profile,
     xapi_profile_iri: Option<&str>,
     owl_ontology_iri: Option<&str>,
 ) -> Result<(PathBuf, AgentRegistryRecord), StoreError> {
@@ -75,23 +79,37 @@ pub fn init_named_agent_file(
             path.display()
         )));
     }
+    if profile.addon_mask() == 0 {
+        return Err(StoreError::Validation(format!(
+            "profile '{}' is a stub with no MCP or agent-file pack; Tile 18 AgentRegistryRecord still belongs to the scholar pack and requires addon 0x0001. Refusing to enable scholar ADDON_EDU or write scholar IRIs (no fallback)",
+            profile.id().as_str()
+        )));
+    }
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
 
     let agent_id = hash_iri(name);
-    let profile_hash = hash_iri(xapi_profile_iri.unwrap_or(SCHOLAR_XAPI_PROFILE_IRI));
-    let owl_hash = hash_iri(owl_ontology_iri.unwrap_or(SCHOLAR_OWL_ONTOLOGY_IRI));
+    let xapi = xapi_profile_iri.or_else(|| profile.default_xapi_profile_iri());
+    let owl = owl_ontology_iri.or_else(|| profile.default_owl_ontology_iri());
+    let profile_hash = xapi.map(hash_iri).unwrap_or(0);
+    let owl_hash = owl.map(hash_iri).unwrap_or(0);
 
-    let allowed_tools = TOOL_READ_FILE
-        | TOOL_OPENALEX_QUERY
-        | TOOL_EXTRACT_CLAIMS
-        | TOOL_SYNTHESIZE_EVIDENCE
-        | TOOL_CROSSREF_QUERY
-        | TOOL_EXPORT_SNAPSHOT
-        | TOOL_TA_SUPERVISOR_CALL
-        | TOOL_MUTATE_GRAPH;
-    let denied_tools = TOOL_PUBLISH | TOOL_CREDENTIAL_EXPORT;
+    let (allowed_tools, denied_tools) = if profile.tool_name_map().is_empty() {
+        (0, 0)
+    } else {
+        (
+            TOOL_READ_FILE
+                | TOOL_OPENALEX_QUERY
+                | TOOL_EXTRACT_CLAIMS
+                | TOOL_SYNTHESIZE_EVIDENCE
+                | TOOL_CROSSREF_QUERY
+                | TOOL_EXPORT_SNAPSHOT
+                | TOOL_TA_SUPERVISOR_CALL
+                | TOOL_MUTATE_GRAPH,
+            TOOL_PUBLISH | TOOL_CREDENTIAL_EXPORT,
+        )
+    };
 
     let record = AgentRegistryRecord::new(
         agent_id,
@@ -106,7 +124,10 @@ pub fn init_named_agent_file(
     );
 
     let writer = ConcurrentTileWriter::create(&path)?;
-    writer.enable_addon(ADDON_EDU)?;
+    let addon = profile.addon_mask();
+    if addon != 0 {
+        writer.enable_addon(addon)?;
+    }
     writer.write_hyper_tile(ScholarTileType::AGENT_REGISTRY, &[record], None, None)?;
 
     Ok((path, record))

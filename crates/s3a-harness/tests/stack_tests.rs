@@ -206,6 +206,7 @@ token = "sk-ant-api03-secret123456"
 fn test_docker_compose_generation_zero_secrets() {
     let mut config = StackConfig::default();
     config.stack.name = "production-lab".to_string();
+    config.stack.profile = Some("scholar".to_string());
     config.services.vault.port = 8042;
     config.services.lrs.port = 8080;
     config.services.harness.port = 8082;
@@ -383,6 +384,7 @@ fn test_kill_real_child_process_reports_down() {
 
     let mut config = StackConfig::default();
     config.stack.name = "kill-test-stack".to_string();
+    config.stack.profile = Some("scholar".to_string());
     config.stack.dev = true;
     config.stack.data_dir = tmp_dir.path().join("data");
     config.stack.log_dir = tmp_dir.path().join("logs");
@@ -481,6 +483,7 @@ fn test_stack_up_and_007_viewer_demo() {
 
     let mut config = StackConfig::default();
     config.stack.name = "demo-stack".to_string();
+    config.stack.profile = Some("scholar".to_string());
     config.stack.dev = true;
     config.stack.data_dir = tmp_dir.path().join("data");
     config.stack.log_dir = tmp_dir.path().join("logs");

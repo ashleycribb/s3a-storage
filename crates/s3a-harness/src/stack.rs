@@ -44,6 +44,10 @@ pub struct StackSection {
     pub dev: bool,
     #[serde(default)]
     pub mode: Option<String>,
+    /// Required domain profile id when the stack starts `s3a-harness mcp`.
+    /// No default: missing or unknown is an error, with no fallback to scholar.
+    #[serde(default)]
+    pub profile: Option<String>,
 }
 
 impl StackSection {
@@ -186,6 +190,7 @@ impl Default for StackConfig {
                 log_dir: PathBuf::from("./logs"),
                 dev: false,
                 mode: None,
+                profile: None,
             },
             model: ModelSection {
                 provider: "local".to_string(),
@@ -336,6 +341,10 @@ impl StackConfig {
                         "log_dir" => config.stack.log_dir = PathBuf::from(unquote(v)),
                         "dev" => config.stack.dev = parse_bool(v),
                         "mode" => config.stack.mode = Some(unquote(v)),
+                        "profile" => {
+                            let raw = unquote(v);
+                            config.stack.profile = if raw.is_empty() { None } else { Some(raw) };
+                        }
                         _ => {}
                     },
                     "model" => match k {
@@ -427,6 +436,13 @@ impl StackConfig {
         Ok(config)
     }
 
+    /// Resolve the required domain profile. Missing or unknown is an error.
+    pub fn require_profile(&self) -> Result<&'static dyn crate::Profile, StackError> {
+        let id = crate::parse_profile_id(self.stack.profile.as_deref())
+            .map_err(|e| StackError::Config(format!("{e}")))?;
+        Ok(crate::profile_for(id))
+    }
+
     /// Generate standard `stack.toml` string.
     pub fn to_toml(&self) -> String {
         format!(
@@ -440,7 +456,7 @@ host = "{host}"
 data_dir = "{data_dir}"
 log_dir = "{log_dir}"
 dev = {dev}
-
+{profile_line}
 [model]
 provider = "{provider}"
 model_name = "{model_name}"
@@ -482,6 +498,10 @@ grpc_port = {otel_grpc_port}
             data_dir = self.stack.data_dir.display(),
             log_dir = self.stack.log_dir.display(),
             dev = self.stack.is_dev(),
+            profile_line = match self.stack.profile.as_deref() {
+                Some(id) if !id.is_empty() => format!("profile = \"{}\"\n", id),
+                _ => String::new(),
+            },
             provider = self.model.provider,
             model_name = self.model.model_name,
             base_url = self.model.base_url,
@@ -584,7 +604,7 @@ services:
                 r#"  mcp:
     image: ghcr.io/ashleycribb/s3a-harness:latest
     container_name: s3a-mcp
-    command: ["s3a-harness", "mcp", "--port", "{port}"]
+    command: ["s3a-harness", "mcp", "--port", "{port}", "--profile", "{profile}"]
     ports:
       - "{port}:{port}"
     volumes:
@@ -595,7 +615,8 @@ services:
 
 "#,
                 port = self.services.mcp.port,
-                data_dir = self.stack.data_dir.display()
+                data_dir = self.stack.data_dir.display(),
+                profile = self.stack.profile.as_deref().unwrap_or("")
             ));
         }
 
@@ -1238,11 +1259,18 @@ impl StackManager {
     }
 
     /// Initialize stack files (`stack.toml` and `docker-compose.yml`).
-    pub fn init(&self, provider: Option<&str>) -> Result<(PathBuf, PathBuf), StackError> {
+    pub fn init(
+        &self,
+        provider: Option<&str>,
+        profile: Option<&str>,
+    ) -> Result<(PathBuf, PathBuf), StackError> {
         let mut config = StackConfig::default();
         if let Some(p) = provider {
             config.model.provider = p.to_string();
         }
+        let parsed =
+            crate::parse_profile_id(profile).map_err(|e| StackError::Config(format!("{e}")))?;
+        config.stack.profile = Some(parsed.as_str().to_string());
 
         let cfg_path = self.default_config_path();
         let compose_path = self.default_compose_path();
@@ -1427,10 +1455,21 @@ impl StackManager {
                 service: "mcp".to_string(),
                 reason: "Binary 's3a-harness' not found (not implemented)".to_string(),
             })?;
+            let profile = config.require_profile()?;
             let port_str = config.services.mcp.port.to_string();
             let data_dir_str = config.stack.data_dir.to_str().unwrap();
-            let child =
-                spawn_stack_child(&bin, &["mcp", "--port", &port_str, "--root", data_dir_str])?;
+            let child = spawn_stack_child(
+                &bin,
+                &[
+                    "mcp",
+                    "--port",
+                    &port_str,
+                    "--root",
+                    data_dir_str,
+                    "--profile",
+                    profile.id().as_str(),
+                ],
+            )?;
             pids.push(child.id());
             children.push(child);
             services.push("mcp".to_string());
