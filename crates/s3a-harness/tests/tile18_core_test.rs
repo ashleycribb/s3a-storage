@@ -135,8 +135,15 @@ fn case1_agent_registry_layout_and_tool_bits_are_frozen() {
 
 #[test]
 fn case2_tile_18_is_a_core_tile_and_does_not_require_addon_edu() {
-    let reg = TileTypeRegistry::with_standard_types();
-    let desc = reg.get(18).expect("tile 18 must stay registered");
+    // Flagged 028: s3a-core is database-only; with_standard_types() no longer
+    // registers tile 18. The new crate installs the descriptor.
+    let bare = TileTypeRegistry::with_standard_types();
+    assert!(bare.get(18).is_none(), "s3a-core must not register tile 18");
+    let mut reg = TileTypeRegistry::with_standard_types();
+    s3a_agent_registry::register_types(&mut reg).expect("register tile 18");
+    let desc = reg
+        .get(18)
+        .expect("tile 18 must be registered by s3a-agent-registry");
     assert_eq!(desc.tile_type, 18);
     assert_eq!(desc.name, "agent_registry");
     assert_eq!(desc.record_size, 64);
@@ -149,14 +156,10 @@ fn case2_tile_18_is_a_core_tile_and_does_not_require_addon_edu() {
         desc.required_addon, None,
         "tile 18 must not require ADDON_EDU; stubs must be able to write it"
     );
-    let owner = desc.owner_pack.to_ascii_lowercase();
-    assert!(
-        owner.contains("core") || owner.contains("harness"),
-        "tile 18 owner_pack must be core/harness, not Scholar Pack, got {:?}",
-        desc.owner_pack
-    );
+    assert_eq!(desc.owner_pack, "s3a-agent-registry");
     assert_ne!(desc.owner_pack, "Scholar Pack");
     assert_eq!(reg.required_addon(18), None);
+    s3a_agent_registry::ensure_registered();
     assert_eq!(
         s3a_core::required_addon_for_tile(18),
         None,

@@ -982,24 +982,6 @@ pub fn register_standard_pack_types(reg: &mut TileTypeRegistry) -> Result<(), Re
         flags: TileTypeFlags::FIXED_POD | TileTypeFlags::COPY_THROUGH_COMPACT,
     })?;
 
-    // Tile 18: Task Agent Registry (domain-neutral core tile).
-    // Layout version stays 1: the 64-byte AgentRegistryRecord POD did not change.
-    // required_addon was ADDON_EDU when this tile lived in the Scholar pack;
-    // it is now None so stub profiles can write a named agent file without
-    // enabling scholar ADDON_EDU. Existing files that still have ADDON_EDU
-    // set remain valid (the bit is optional, not forbidden).
-    reg.register(TileTypeDescriptor {
-        tile_type: 18,
-        name: "agent_registry",
-        owner_pack: "core",
-        lifecycle: TileLifecycle::Active,
-        required_addon: None,
-        record_size: 64,
-        current_layout_version: 1,
-        min_supported_layout_version: 1,
-        flags: TileTypeFlags::FIXED_POD | TileTypeFlags::COPY_THROUGH_COMPACT,
-    })?;
-
     // Tile 20: Scholar Explorer Research Notes & Verified Claims
     reg.register(TileTypeDescriptor {
         tile_type: 20,

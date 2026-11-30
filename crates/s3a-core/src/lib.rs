@@ -18,7 +18,6 @@ use bytemuck::{Pod, Zeroable};
 use core::fmt;
 use core::str::FromStr;
 
-pub mod agent_registry;
 pub mod algorithms;
 pub mod array;
 pub mod columnar;
@@ -33,14 +32,6 @@ pub mod lrs;
 pub mod registry;
 pub mod schema;
 
-pub use agent_registry::{
-    AgentDenied, AgentRegistryRecord, AGENT_FLAG_ACTIVE, AGENT_FLAG_DISABLED,
-    AGENT_FLAG_REQUIRES_HUMAN_GATE, AGENT_KIND_CITATION_GENERATOR, AGENT_KIND_CUSTODIAN,
-    AGENT_KIND_ORCHESTRATOR, AGENT_KIND_REVIEW_COORDINATOR, AGENT_KIND_VERIFIER,
-    TILE_TYPE_AGENT_REGISTRY, TOOL_CREDENTIAL_EXPORT, TOOL_CROSSREF_QUERY, TOOL_EXPORT_SNAPSHOT,
-    TOOL_EXTRACT_CLAIMS, TOOL_MUTATE_GRAPH, TOOL_OPENALEX_QUERY, TOOL_PUBLISH, TOOL_READ_FILE,
-    TOOL_SYNTHESIZE_EVIDENCE, TOOL_TA_SUPERVISOR_CALL,
-};
 pub use array::*;
 pub use columnar::*;
 pub use consent::*;
@@ -309,7 +300,7 @@ pub const ADDON_TO: u32 = 1 << 8; // 0x0100: Technical Order / OEM maintenance m
 pub const ADDON_CAN: u32 = 1 << 9; // 0x0200: CAN bus bridge (J1939/OBD ingest and triggers)
 
 /// Resolves the required addon capability bitmask and pack name for a given tile type.
-/// Returns None for domain-agnostic core tiles (0, 1, 2, 7, 8, 9, 18).
+/// Returns None for domain-agnostic core tiles (0, 1, 2, 7, 8, 9) and for unregistered types.
 pub fn required_addon_for_tile(tile_type: u32) -> Option<(&'static str, u32)> {
     #[cfg(feature = "std")]
     {
@@ -327,7 +318,8 @@ pub fn required_addon_for_tile(tile_type: u32) -> Option<(&'static str, u32)> {
             5 => Some(("s3a-pack-gis", ADDON_GIS)),
             6 => Some(("s3a-pack-da", ADDON_DA)),
             10..=15 | 20 => Some(("s3a-pack-scholar", ADDON_EDU)),
-            // Tile 18 is a domain-neutral core tile (no ADDON_EDU).
+            // Tile 18 is registered by s3a-agent-registry, not by s3a-core.
+            // Unregistered / no-addon types (including 18) fall through to None.
             16..=17 => Some(("s3a-pack-ontology", ADDON_ONTOLOGY)),
             33 => Some(("s3a-spatial", ADDON_SPATIAL)),
             41..=46 | 49..=51 | 52 => Some(("s3a-pack-to", ADDON_TO)),

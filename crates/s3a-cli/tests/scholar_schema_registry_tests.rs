@@ -127,15 +127,6 @@ fn scholar_registry_record_size_matches_struct() {
     let mut reg = TileTypeRegistry::new();
     register_pack_types(&mut reg).expect("register pack types");
     for (type_id, size) in scholar_types() {
-        // Flagged 027: tile 18 moved to s3a-core and is no longer registered
-        // by the scholar pack descriptors. Schema size is still checked above.
-        if type_id == ScholarTileType::AGENT_REGISTRY {
-            assert!(
-                reg.get(type_id).is_none(),
-                "scholar pack must not re-register core tile 18"
-            );
-            continue;
-        }
         let desc = reg
             .get(type_id)
             .unwrap_or_else(|| panic!("type {} not registered", type_id));
@@ -144,6 +135,13 @@ fn scholar_registry_record_size_matches_struct() {
             "type {}: registry record_size {} != size_of struct {}",
             type_id, desc.record_size, size
         );
+        // Flagged 028: register_pack_types installs tile 18 via
+        // s3a-agent-registry (not Scholar Pack, no ADDON_EDU).
+        if type_id == ScholarTileType::AGENT_REGISTRY {
+            assert_eq!(desc.required_addon, None);
+            assert_eq!(desc.owner_pack, "s3a-agent-registry");
+            assert_ne!(desc.owner_pack, "Scholar Pack");
+        }
     }
 }
 

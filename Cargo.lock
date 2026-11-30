@@ -2058,6 +2058,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9774ba4a74de5f7b1c1451ed6cd5285a32eddb5cccb8cc655a4e50009e06477f"
 
 [[package]]
+name = "s3a-agent-registry"
+version = "0.2.0"
+dependencies = [
+ "bytemuck",
+ "s3a-core",
+]
+
+[[package]]
 name = "s3a-cabi"
 version = "0.2.0"
 dependencies = [
@@ -2201,6 +2209,7 @@ dependencies = [
  "hex",
  "memmap2",
  "rand_core 0.6.4",
+ "s3a-agent-registry",
  "s3a-core",
  "s3a-engine",
  "s3a-pack-ontology",
@@ -2319,6 +2328,7 @@ dependencies = [
  "ed25519-dalek",
  "hex",
  "memmap2",
+ "s3a-agent-registry",
  "s3a-core",
  "s3a-engine",
  "s3a-harness",

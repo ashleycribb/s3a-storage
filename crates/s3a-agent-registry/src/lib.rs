@@ -1,15 +1,24 @@
+#![cfg_attr(not(feature = "std"), no_std)]
+
 //! Domain-neutral Tile 18 `AgentRegistryRecord` (64-byte POD).
 //!
-//! This type used to live in `s3a-pack-scholar`. It moved here so non-scholar
-//! profiles can write a named agent file without enabling `ADDON_EDU`. The
-//! wire layout, field offsets, and `TOOL_*` bit values are unchanged
-//! (`current_layout_version` stays 1). `s3a-pack-scholar` re-exports these
-//! items for compatibility.
+//! This type used to live in `s3a-pack-scholar`, then briefly in `s3a-core`
+//! (prompt 027). It lives in this crate so `s3a-core` can stay database-only
+//! and both `s3a-harness` and `s3a-pack-scholar` can depend on it without a
+//! cycle. The wire layout, field offsets, and `TOOL_*` bit values are
+//! unchanged (`current_layout_version` stays 1). `s3a-pack-scholar` re-exports
+//! these items for compatibility.
+//!
+//! The tile 18 descriptor is registered by [`register_types`] / [`ensure_registered`],
+//! not by `s3a-core::register_standard_pack_types`.
 
 use bytemuck::{Pod, Zeroable};
+use s3a_core::registry::{
+    RegistryError, TileLifecycle, TileTypeDescriptor, TileTypeFlags, TileTypeRegistry,
+};
 
 /// Hyper-Tile 18: Task Agent Registry (`AgentRegistryRecord`, 64 bytes).
-/// Formerly owned by the Scholar pack; now a domain-neutral core tile.
+/// Formerly owned by the Scholar pack, then by s3a-core; now this crate.
 pub const TILE_TYPE_AGENT_REGISTRY: u32 = 18;
 
 // Tool bitmask flags for AgentRegistryRecord.allowed_tool_mask and denied_tool_mask
@@ -89,6 +98,7 @@ pub struct AgentRegistryRecord {
 }
 
 impl AgentRegistryRecord {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         agent_id: u64,
         xapi_profile_iri_hash: u64,
@@ -117,6 +127,7 @@ impl AgentRegistryRecord {
     }
 
     /// Creates an unstamped legacy v1 record with all-zero reserved bytes.
+    #[allow(clippy::too_many_arguments)]
     pub fn new_legacy_unstamped(
         agent_id: u64,
         xapi_profile_iri_hash: u64,
@@ -245,5 +256,129 @@ impl AgentRegistryRecord {
             }
         }
         (self.flags & AGENT_FLAG_REQUIRES_HUMAN_GATE) != 0
+    }
+}
+
+/// Tile 18 descriptor: 64-byte POD, layout version 1, no required addon.
+/// `owner_pack` is this crate, not `"core"` and not `"Scholar Pack"`.
+pub const AGENT_REGISTRY_DESCRIPTOR: TileTypeDescriptor = TileTypeDescriptor {
+    tile_type: TILE_TYPE_AGENT_REGISTRY,
+    name: "agent_registry",
+    owner_pack: "s3a-agent-registry",
+    lifecycle: TileLifecycle::Active,
+    required_addon: None,
+    record_size: 64,
+    current_layout_version: 1,
+    min_supported_layout_version: 1,
+    flags: TileTypeFlags::from_bits_truncate(
+        TileTypeFlags::FIXED_POD.bits() | TileTypeFlags::COPY_THROUGH_COMPACT.bits(),
+    ),
+};
+
+/// Registers the Tile 18 descriptor into `reg`. Identical re-registration is a no-op.
+pub fn register_types(reg: &mut TileTypeRegistry) -> Result<(), RegistryError> {
+    reg.register(AGENT_REGISTRY_DESCRIPTOR.clone())
+}
+
+/// Installs the Tile 18 descriptor into the process-wide global registry.
+/// Safe to call repeatedly. No-op on `no_std` (there is no global registry).
+#[cfg(feature = "std")]
+pub fn ensure_registered() {
+    s3a_core::registry::with_global_registry_mut(|reg| {
+        let _ = register_types(reg);
+    });
+}
+
+#[cfg(not(feature = "std"))]
+pub fn ensure_registered() {}
+
+/// Auto-register tile 18 into the process-wide registry when this crate is
+/// linked. Existing tests and readers open Tile 18 files against
+/// `global_registry()`, which is initialized with `with_standard_types()` and
+/// (after this extraction) no longer includes tile 18. Without this hook,
+/// every such test would need a one-line `ensure_registered()` call.
+/// Explicit calls in harness and `s3a-pack-scholar::register_pack_types` are
+/// belt and suspenders in case the init-array entry is stripped from a
+/// given linkage.
+///
+/// Implemented without the `ctor` crate so the workspace stays offline-buildable.
+#[cfg(feature = "std")]
+#[used]
+#[cfg_attr(target_os = "linux", link_section = ".init_array")]
+#[cfg_attr(target_os = "windows", link_section = ".CRT$XCU")]
+#[cfg_attr(target_os = "macos", link_section = "__DATA,__mod_init_func")]
+static AUTO_REGISTER_TILE_18: extern "C" fn() = {
+    extern "C" fn init() {
+        ensure_registered();
+    }
+    init
+};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn layout_and_tool_bits_are_frozen() {
+        assert_eq!(core::mem::size_of::<AgentRegistryRecord>(), 64);
+        assert_eq!(core::mem::align_of::<AgentRegistryRecord>(), 8);
+        assert_eq!(core::mem::offset_of!(AgentRegistryRecord, agent_id), 0);
+        assert_eq!(
+            core::mem::offset_of!(AgentRegistryRecord, xapi_profile_iri_hash),
+            8
+        );
+        assert_eq!(
+            core::mem::offset_of!(AgentRegistryRecord, owl_ontology_iri_hash),
+            16
+        );
+        assert_eq!(
+            core::mem::offset_of!(AgentRegistryRecord, allowed_verb_mask),
+            24
+        );
+        assert_eq!(
+            core::mem::offset_of!(AgentRegistryRecord, allowed_tool_mask),
+            28
+        );
+        assert_eq!(
+            core::mem::offset_of!(AgentRegistryRecord, denied_tool_mask),
+            32
+        );
+        assert_eq!(core::mem::offset_of!(AgentRegistryRecord, agent_kind), 36);
+        assert_eq!(core::mem::offset_of!(AgentRegistryRecord, flags), 38);
+        assert_eq!(core::mem::offset_of!(AgentRegistryRecord, version), 40);
+        assert_eq!(core::mem::offset_of!(AgentRegistryRecord, _reserved), 48);
+
+        assert_eq!(TOOL_READ_FILE, 1 << 0);
+        assert_eq!(TOOL_OPENALEX_QUERY, 1 << 1);
+        assert_eq!(TOOL_EXTRACT_CLAIMS, 1 << 2);
+        assert_eq!(TOOL_SYNTHESIZE_EVIDENCE, 1 << 3);
+        assert_eq!(TOOL_CROSSREF_QUERY, 1 << 4);
+        assert_eq!(TOOL_EXPORT_SNAPSHOT, 1 << 5);
+        assert_eq!(TOOL_TA_SUPERVISOR_CALL, 1 << 6);
+        assert_eq!(TOOL_MUTATE_GRAPH, 1 << 7);
+        assert_eq!(TOOL_PUBLISH, 1 << 16);
+        assert_eq!(TOOL_CREDENTIAL_EXPORT, 1 << 17);
+        assert_eq!(TILE_TYPE_AGENT_REGISTRY, 18);
+        assert_eq!(AGENT_REGISTRY_DESCRIPTOR.record_size, 64);
+        assert_eq!(AGENT_REGISTRY_DESCRIPTOR.current_layout_version, 1);
+        assert_eq!(AGENT_REGISTRY_DESCRIPTOR.required_addon, None);
+        assert_eq!(AGENT_REGISTRY_DESCRIPTOR.owner_pack, "s3a-agent-registry");
+    }
+
+    #[test]
+    fn register_types_installs_tile_18_without_addon() {
+        let mut reg = TileTypeRegistry::with_standard_types();
+        assert!(reg.get(18).is_none());
+        register_types(&mut reg).expect("register tile 18");
+        let desc = reg.get(18).expect("tile 18 registered");
+        assert_eq!(desc.tile_type, 18);
+        assert_eq!(desc.name, "agent_registry");
+        assert_eq!(desc.owner_pack, "s3a-agent-registry");
+        assert_eq!(desc.required_addon, None);
+        assert_eq!(desc.record_size, 64);
+        assert_eq!(desc.current_layout_version, 1);
+        assert_eq!(desc.min_supported_layout_version, 1);
+        // Idempotent.
+        register_types(&mut reg).expect("identical re-register is a no-op");
     }
 }

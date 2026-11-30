@@ -72,6 +72,7 @@ pub fn init_named_agent_file(
     xapi_profile_iri: Option<&str>,
     owl_ontology_iri: Option<&str>,
 ) -> Result<(PathBuf, AgentRegistryRecord), StoreError> {
+    s3a_agent_registry::ensure_registered();
     let path = agent_file_path(root, name)?;
     if path.exists() {
         return Err(StoreError::Validation(format!(
@@ -129,6 +130,7 @@ pub fn init_named_agent_file(
 
 /// Reads Tile 18 `AgentRegistryRecord` entries directly from a named agent `.s3a` file.
 pub fn load_agent_registry_from_file(path: &Path) -> Result<Vec<AgentRegistryRecord>, StoreError> {
+    s3a_agent_registry::ensure_registered();
     if !path.exists() {
         return Err(StoreError::NotFound(format!(
             "Agent file not found: {}",
@@ -178,6 +180,7 @@ pub fn load_matching_tile18_record(
 /// Shared sealed-write guard for all harness writes to a named agent `.s3a` file.
 /// Fails closed if the file is sealed OR if `verify_sealed_archive` cannot parse/verify it.
 pub fn ensure_agent_file_writable(path: &Path) -> Result<(), StoreError> {
+    s3a_agent_registry::ensure_registered();
     if !path.exists() {
         return Err(StoreError::NotFound(format!(
             "Agent file not found: {}",

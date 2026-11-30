@@ -12,6 +12,7 @@ use s3a_harness::{
 use s3a_pack_scholar::SrsWorkspaceRecord;
 
 fn main() {
+    s3a_agent_registry::ensure_registered();
     let args: Vec<String> = env::args().collect();
     if args.len() < 2 {
         print_usage();

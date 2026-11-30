@@ -21,7 +21,7 @@ impl ScholarTileType {
     /// Hyper-Tile 15: Scholar Research Snapshot Manifest Header (SrsManifestHeader, 512 bytes)
     pub const SRS_MANIFEST: u32 = 15;
     /// Hyper-Tile 18: Task Agent Registry (AgentRegistryRecord, 64 bytes).
-    /// Compatibility alias: tile 18 moved to s3a-core (`TILE_TYPE_AGENT_REGISTRY`).
+    /// Compatibility alias: tile 18 lives in `s3a-agent-registry` (`TILE_TYPE_AGENT_REGISTRY`).
     /// The pack no longer owns this tile and no longer requires ADDON_EDU to write it.
     pub const AGENT_REGISTRY: u32 = 18;
     /// Hyper-Tile 20: Research Notes & Verified Claims (ScholarNoteClaimRecord, 160 bytes)
@@ -155,6 +155,10 @@ pub static SCHOLAR_DESCRIPTORS: &[TileTypeDescriptor] = &[
 
 /// Registers tile types for the Scholar Explorer domain pack into a registry.
 pub fn register_pack_types(reg: &mut TileTypeRegistry) -> Result<(), RegistryError> {
+    // Tile 18 is owned by s3a-agent-registry (no ADDON_EDU). Register it here
+    // so CLI / pack consumers still get the descriptor without s3a-core
+    // knowing the agent type. Identical re-registration is a no-op.
+    s3a_agent_registry::register_types(reg)?;
     for desc in SCHOLAR_DESCRIPTORS {
         reg.register(desc.clone())?;
     }
