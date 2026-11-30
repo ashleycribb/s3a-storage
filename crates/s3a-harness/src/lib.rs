@@ -4,6 +4,7 @@
 
 pub mod agent;
 pub mod agent_charter;
+pub mod agent_memory;
 pub mod config;
 pub mod decision;
 pub mod doctor;
@@ -43,6 +44,11 @@ pub use agent_charter::{
     load_agent_charter, load_agent_charter_with_manual, set_agent_charter, AgentCharter,
     AgentCharterInput, JobManualMeta, AGENT_CHARTER_KEY, AGENT_JOB_MANUAL_KEY,
 };
+pub use agent_memory::{
+    append_agent_memory, list_memory_sessions, load_agent_memory, long_memory_key,
+    short_memory_key, AgentMemoryEntry, AgentMemoryInput, AgentMemoryView, MemoryScope,
+    AGENT_MEMORY_KEY_PREFIX, AGENT_MEMORY_LONG_PREFIX, AGENT_MEMORY_SHORT_PREFIX,
+};
 pub use config::{AgentConfig, DecisionThresholds, RunLimits, SafeDefaults};
 pub use decision::{
     is_claim_judgment_call, DecisionEngine, DecisionKind, DecisionRequest, DecisionResult,
@@ -55,6 +61,7 @@ pub use model::{
     ChatMessage, CompletionRequest, CompletionResponse, MockModel, Model, ModelError,
     OpenAiHttpAdapter,
 };
+pub use named_agent::ensure_agent_file_writable;
 pub use proxy::{
     AuthType, CredentialProxy, EgressAuditRecord, EgressRequest, EgressResponse, HostAllowlist,
     MemorySecretStore, NamedConnection, OsSecretStore, ProxyDecision, ProxyError,

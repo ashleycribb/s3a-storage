@@ -1573,6 +1573,10 @@ fn run_agent_file_cli(args: &[String]) {
         run_agent_charter_cli(&args[1..]);
         return;
     }
+    if sub == "memory" {
+        run_agent_memory_cli(&args[1..]);
+        return;
+    }
     let mut root = PathBuf::from(".");
     let mut json_out = false;
     let mut profile_iri: Option<String> = None;
@@ -1686,7 +1690,7 @@ fn run_agent_file_cli(args: &[String]) {
         }
         other => {
             eprintln!(
-                "Unknown agent subcommand '{}'. Expected init, list, seal, or charter.",
+                "Unknown agent subcommand '{}'. Expected init, list, seal, charter, or memory.",
                 other
             );
             std::process::exit(1);
@@ -1849,6 +1853,216 @@ fn run_agent_charter_cli(args: &[String]) {
         other => {
             eprintln!(
                 "Unknown agent charter subcommand '{}'. Expected set or show.",
+                other
+            );
+            std::process::exit(1);
+        }
+    }
+}
+
+fn run_agent_memory_cli(args: &[String]) {
+    if args.is_empty() {
+        eprintln!("Usage: s3a-harness agent memory <add|show|sessions> ...");
+        std::process::exit(1);
+    }
+
+    let sub = args[0].as_str();
+    let mut root = PathBuf::from(".");
+    let mut is_long = false;
+    let mut is_short = false;
+    let mut session: Option<String> = None;
+    let mut text_arg: Option<String> = None;
+    let mut from_path: Option<PathBuf> = None;
+    let mut tags: Vec<String> = Vec::new();
+    let mut json_out = false;
+    let mut positional: Vec<String> = Vec::new();
+
+    let mut i = 1;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--root" if i + 1 < args.len() => {
+                root = PathBuf::from(&args[i + 1]);
+                i += 2;
+            }
+            "--long" => {
+                is_long = true;
+                i += 1;
+            }
+            "--short" => {
+                is_short = true;
+                i += 1;
+            }
+            "--session" if i + 1 < args.len() => {
+                session = Some(args[i + 1].clone());
+                i += 2;
+            }
+            "--text" if i + 1 < args.len() => {
+                text_arg = Some(args[i + 1].clone());
+                i += 2;
+            }
+            "--from" if i + 1 < args.len() => {
+                from_path = Some(PathBuf::from(&args[i + 1]));
+                i += 2;
+            }
+            "--tag" if i + 1 < args.len() => {
+                tags.push(args[i + 1].clone());
+                i += 2;
+            }
+            "--json" => {
+                json_out = true;
+                i += 1;
+            }
+            other => {
+                positional.push(other.to_string());
+                i += 1;
+            }
+        }
+    }
+
+    match sub {
+        "add" => {
+            let Some(name) = positional.first() else {
+                eprintln!(
+                    "Usage: s3a-harness agent memory add <Name> (--long | --short --session <uuid>) (--text <text> | --from <file>) [--tag <tag>]... [--root <dir>]"
+                );
+                std::process::exit(1);
+            };
+            let scope = match (is_long, is_short) {
+                (true, false) => s3a_harness::MemoryScope::LongTerm,
+                (false, true) => s3a_harness::MemoryScope::ShortTerm,
+                _ => {
+                    eprintln!("Specify exactly one of --long or --short.");
+                    std::process::exit(1);
+                }
+            };
+            let text = match (text_arg, from_path) {
+                (Some(t), None) => t,
+                (None, Some(p)) => match std::fs::read_to_string(&p) {
+                    Ok(s) => s,
+                    Err(e) => {
+                        eprintln!("Error reading memory input '{}': {}", p.display(), e);
+                        std::process::exit(1);
+                    }
+                },
+                _ => {
+                    eprintln!("Specify exactly one of --text <text> or --from <file>.");
+                    std::process::exit(1);
+                }
+            };
+            let input = s3a_harness::AgentMemoryInput {
+                text,
+                tags,
+                session_id: session,
+            };
+            match s3a_harness::append_agent_memory(&root, name, scope, &input) {
+                Ok(entry) => {
+                    let key = match entry.scope {
+                        s3a_harness::MemoryScope::LongTerm => {
+                            s3a_harness::long_memory_key(entry.seq)
+                        }
+                        s3a_harness::MemoryScope::ShortTerm => s3a_harness::short_memory_key(
+                            entry.session_id.as_deref().unwrap_or(""),
+                            entry.seq,
+                        ),
+                    };
+                    println!("Stored memory {} (seq={})", key, entry.seq);
+                }
+                Err(e) => {
+                    eprintln!("Error adding memory for '{}': {}", name, e);
+                    std::process::exit(1);
+                }
+            }
+        }
+        "show" => {
+            let Some(name) = positional.first() else {
+                eprintln!(
+                    "Usage: s3a-harness agent memory show <Name> [--session <uuid>] [--json] [--root <dir>]"
+                );
+                std::process::exit(1);
+            };
+            let path = match s3a_harness::named_agent::agent_file_path(&root, name) {
+                Ok(p) => p,
+                Err(e) => {
+                    eprintln!("Invalid agent name '{}': {}", name, e);
+                    std::process::exit(1);
+                }
+            };
+            match s3a_harness::load_agent_memory(&root, name, session.as_deref()) {
+                Ok(view) => {
+                    if json_out {
+                        println!("{}", serde_json::to_string_pretty(&view).unwrap());
+                    } else if view.long_term.is_empty() && view.short_term.is_empty() {
+                        println!("No memory stored in {}", path.display());
+                    } else {
+                        println!("Agent: {} ({})", view.agent_name, view.agent_id);
+                        if !view.long_term.is_empty() {
+                            println!("Long-term memory:");
+                            for e in &view.long_term {
+                                println!(
+                                    "  [seq={} ts={} tags=[{}]] {}",
+                                    e.seq,
+                                    e.written_at_ms,
+                                    e.tags.join(","),
+                                    e.text
+                                );
+                            }
+                        }
+                        if let Some(ref sess) = session {
+                            if view.short_term.is_empty() {
+                                println!("No short-term memory stored for session {}", sess);
+                            } else {
+                                println!("Short-term memory (session {}):", sess);
+                                for e in &view.short_term {
+                                    println!(
+                                        "  [seq={} ts={} tags=[{}]] {}",
+                                        e.seq,
+                                        e.written_at_ms,
+                                        e.tags.join(","),
+                                        e.text
+                                    );
+                                }
+                            }
+                        }
+                    }
+                }
+                Err(e) => {
+                    eprintln!("Error reading memory for '{}': {}", name, e);
+                    std::process::exit(1);
+                }
+            }
+        }
+        "sessions" => {
+            let Some(name) = positional.first() else {
+                eprintln!(
+                    "Usage: s3a-harness agent memory sessions <Name> [--json] [--root <dir>]"
+                );
+                std::process::exit(1);
+            };
+            match s3a_harness::list_memory_sessions(&root, name) {
+                Ok(sessions) => {
+                    if json_out {
+                        let json_list: Vec<serde_json::Value> = sessions
+                            .iter()
+                            .map(|(s, c)| serde_json::json!({ "session_id": s, "count": c }))
+                            .collect();
+                        println!("{}", serde_json::to_string_pretty(&json_list).unwrap());
+                    } else if sessions.is_empty() {
+                        println!("No memory sessions stored.");
+                    } else {
+                        for (s, c) in sessions {
+                            println!("{}\t{}", s, c);
+                        }
+                    }
+                }
+                Err(e) => {
+                    eprintln!("Error listing memory sessions for '{}': {}", name, e);
+                    std::process::exit(1);
+                }
+            }
+        }
+        other => {
+            eprintln!(
+                "Unknown agent memory subcommand '{}'. Expected add, show, or sessions.",
                 other
             );
             std::process::exit(1);

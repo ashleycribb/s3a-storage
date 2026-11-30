@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 use s3a_core::ADDON_EDU;
 use s3a_engine::concurrent_writer::ConcurrentTileWriter;
 use s3a_engine::{
-    append_schema_tile_if_missing, seal_archive_v2, MmapReader, QuerySieve, SealOptionsV2,
-    DEFAULT_SEAL_K, DEFAULT_SEAL_M,
+    append_schema_tile_if_missing, seal_archive_v2, verify_sealed_archive, MmapReader, QuerySieve,
+    SealOptionsV2, DEFAULT_SEAL_K, DEFAULT_SEAL_M,
 };
 use s3a_pack_scholar::records::{
     AgentRegistryRecord, AGENT_FLAG_ACTIVE, AGENT_FLAG_DISABLED, AGENT_FLAG_REQUIRES_HUMAN_GATE,
@@ -134,6 +134,53 @@ pub fn load_agent_registry_from_file(path: &Path) -> Result<Vec<AgentRegistryRec
         )));
     }
     Ok(records)
+}
+
+/// Canonical `0x%016X` formatting for Tile 18 `agent_id`.
+pub fn format_agent_id(agent_id: u64) -> String {
+    format!("0x{:016X}", agent_id)
+}
+
+/// Loads the Tile 18 `AgentRegistryRecord` matching `hash_iri(name)` from `path`.
+pub fn load_matching_tile18_record(
+    path: &Path,
+    name: &str,
+) -> Result<AgentRegistryRecord, StoreError> {
+    let expected_agent_id = hash_iri(name);
+    let records = load_agent_registry_from_file(path)?;
+    records
+        .into_iter()
+        .find(|r| r.agent_id == expected_agent_id)
+        .ok_or_else(|| {
+            StoreError::Validation(format!(
+                "Agent file '{}' has no Tile 18 record matching agent_id {}",
+                path.display(),
+                format_agent_id(expected_agent_id)
+            ))
+        })
+}
+
+/// Shared sealed-write guard for all harness writes to a named agent `.s3a` file.
+/// Fails closed if the file is sealed OR if `verify_sealed_archive` cannot parse/verify it.
+pub fn ensure_agent_file_writable(path: &Path) -> Result<(), StoreError> {
+    if !path.exists() {
+        return Err(StoreError::NotFound(format!(
+            "Agent file not found: {}",
+            path.display()
+        )));
+    }
+    match verify_sealed_archive(path, None) {
+        Ok(report) if report.is_sealed => Err(StoreError::Validation(format!(
+            "Refusing to write: agent file is sealed ({})",
+            path.display()
+        ))),
+        Ok(_) => Ok(()),
+        Err(e) => Err(StoreError::Validation(format!(
+            "Refusing to write: cannot verify seal state of '{}' ({})",
+            path.display(),
+            e
+        ))),
+    }
 }
 
 /// Lists all named agent `.s3a` files under `<root>/agents/` by reading Tile 18 from each file.

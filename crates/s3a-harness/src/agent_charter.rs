@@ -11,17 +11,17 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use s3a_core::document::{DOC_KIND_GENERIC_KV, DOC_KIND_JSON};
 use s3a_engine::document::{read_document_record, write_document_record_kind};
-use s3a_engine::verify_sealed_archive;
 use s3a_pack_scholar::records::{
     TOOL_CREDENTIAL_EXPORT, TOOL_CROSSREF_QUERY, TOOL_EXPORT_SNAPSHOT, TOOL_EXTRACT_CLAIMS,
     TOOL_MUTATE_GRAPH, TOOL_OPENALEX_QUERY, TOOL_PUBLISH, TOOL_READ_FILE, TOOL_SYNTHESIZE_EVIDENCE,
     TOOL_TA_SUPERVISOR_CALL,
 };
-use s3a_pack_scholar::xapi::hash_iri;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::named_agent::{agent_file_path, load_agent_registry_from_file};
+use crate::named_agent::{
+    agent_file_path, ensure_agent_file_writable, format_agent_id, load_matching_tile18_record,
+};
 use crate::store::StoreError;
 
 pub const AGENT_CHARTER_KEY: &str = "s3a-harness/agent/charter.v1.json";
@@ -123,15 +123,8 @@ pub fn set_agent_charter(
         )));
     }
 
-    // Fail closed if the agent file is sealed.
-    if let Ok(report) = verify_sealed_archive(&path, None) {
-        if report.is_sealed {
-            return Err(StoreError::Validation(format!(
-                "Refusing to write charter: agent file is sealed ({})",
-                path.display()
-            )));
-        }
-    }
+    // Fail closed if the agent file is sealed or unverifiable.
+    ensure_agent_file_writable(&path)?;
 
     // Validate required text fields.
     validate_non_empty("principal", &input.principal)?;
@@ -159,18 +152,7 @@ pub fn set_agent_charter(
     }
 
     // Read Tile 18 record for this named agent and check tool masks.
-    let expected_agent_id = hash_iri(name);
-    let records = load_agent_registry_from_file(&path)?;
-    let tile18_rec = records
-        .into_iter()
-        .find(|r| r.agent_id == expected_agent_id)
-        .ok_or_else(|| {
-            StoreError::Validation(format!(
-                "Agent file '{}' has no Tile 18 record matching agent_id 0x{:016X}",
-                path.display(),
-                expected_agent_id
-            ))
-        })?;
+    let tile18_rec = load_matching_tile18_record(&path, name)?;
 
     let mut seen_tools = HashSet::new();
     for tool_name in &input.tools {
@@ -220,7 +202,7 @@ pub fn set_agent_charter(
         schema: AGENT_CHARTER_SCHEMA.to_string(),
         version: AGENT_CHARTER_VERSION,
         agent_name: name.to_string(),
-        agent_id: format!("0x{:016X}", tile18_rec.agent_id),
+        agent_id: format_agent_id(tile18_rec.agent_id),
         principal: input.principal.clone(),
         job_description: input.job_description.clone(),
         prime_directive: input.prime_directive.clone(),
