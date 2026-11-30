@@ -3,6 +3,7 @@
 //! zero-overhead Rust engine operating over S3A Hyper-Tiles and SRS Snapshots.
 
 pub mod agent;
+pub mod agent_assessment;
 pub mod agent_charter;
 pub mod agent_memory;
 pub mod config;
@@ -39,6 +40,12 @@ pub use agent::{
     EpistemicConfidenceTier, GateRejectionLog, GateStatus, HallucinationRisk, HumanGateRequest,
     ResearchAction, ResearchLoopEngine, TaGuidance, TA_VERB_APPROVED_DRAFT, TA_VERB_ESCALATED,
     TA_VERB_PROVIDED_ANALOGY, TA_VERB_REDIRECTED,
+};
+pub use agent_assessment::{
+    append_agent_assessment, append_agent_rubric, assessment_key, load_agent_assessments,
+    rubric_key, AgentAssessmentEntry, AgentAssessmentInput, AgentAssessmentView, AgentRubricEntry,
+    AgentRubricInput, AssessmentScore, AssessmentScoreInput, Assessor, RubricCriterion,
+    RubricCriterionInput, AGENT_ASSESSMENT_PREFIX, AGENT_RUBRIC_PREFIX,
 };
 pub use agent_charter::{
     load_agent_charter, load_agent_charter_with_manual, set_agent_charter, AgentCharter,
