@@ -607,3 +607,32 @@ Notes:
   1. Confirmed `crates/s3a-harness/src/enforcement.rs` and `crates/s3a-harness/src/permissions.rs` were NOT modified or weakened.
   2. Confirmed `AgentRegistryRecord` layout in `crates/s3a-pack-scholar/src/records.rs` was NOT changed.
   3. Committed fail-first test file (`8a27212`) was not edited after commit.
+
+---
+
+## 021-agent-charter, 2026-11-29 19:28
+Status: done
+Base: origin/main e41413c
+Branch: feat/021-agent-charter
+Commit: 025e448 (fail-first test); 6cc88d3 (strengthened case9b SHA-256 test); 8163032 (implementation)
+Changed: crates/s3a-harness/tests/agent_charter_test.rs, crates/s3a-harness/src/agent_charter.rs, crates/s3a-harness/src/lib.rs, crates/s3a-harness/src/main.rs, prompts/LOG.md
+Tests:
+  - fail-first on 025e448 (`cargo test -p s3a-harness --test agent_charter_test`): failed to compile with `error[E0432]: unresolved import s3a_harness::load_agent_charter`
+  - `cargo test -p s3a-harness --test agent_charter_test`: 11 passed, 0 failed
+  - `cargo clippy --no-deps -p s3a-harness --tests -- -D warnings`: exit 0
+  - `rustfmt --check` on `agent_charter.rs`, `lib.rs`, `main.rs`, `agent_charter_test.rs`: exit 0
+  - `cargo test -p s3a-harness --no-fail-fast`: all unit (20) and integration tests passed except pre-existing `gate_approval_verbs_tests` (2 passed, 2 failed: `gate_rejected_by_reject_verb_high_score`, `gate_not_approved_by_high_score_without_verb`)
+  - `cargo test -p s3a-core -p s3a-engine -p s3a-pack-scholar --quiet`: exit 0 (all passed)
+  - Mutation checks (`cargo test -p s3a-harness --test agent_charter_test`):
+    1. Sidecar `charter.json` instead of Tile 23: 9 passed, 2 failed (`case1_round_trip_and_chunked_manual`, `case7_replace_rule_clears_old_manual_when_omitted`)
+    2. Hardcoded example charter when `None`: 10 passed, 1 failed (`case3_no_charter_means_no_charter`)
+    3. Skip Tile 18 tool-mask check: 10 passed, 1 failed (`case4_tool_rules_enforced_against_tile18`)
+    4. Skip sealed check: 10 passed, 1 failed (`case8_sealed_file_fails_closed_on_set_but_allows_show`)
+    5. Skip manual SHA-256 check on read: 10 passed, 1 failed (`case9b_tampered_same_length_manual_sha_fails_closed`)
+    6. Wrong `agent_id` (`hash_iri("agent:" + name)`): 10 passed, 1 failed (`case1_round_trip_and_chunked_manual`)
+    - Restored: 11 passed, 0 failed
+Notes:
+  1. Confirmed `crates/s3a-harness/src/enforcement.rs` and `crates/s3a-harness/src/permissions.rs` were NOT modified or weakened.
+  2. Confirmed `AgentRegistryRecord` and `DocumentRecordHeader` layouts were NOT changed, no new tile type was added, and `s3a-core` / `s3a-engine` source was NOT touched.
+  3. Freed 107.55 GB on `C:` by removing redundant `target/` build caches inside `_archive_duplicates/`.
+  4. Fail-first commit (`025e448`) was not amended; `case9b` was added in a separate commit (`6cc88d3`) after M5 revealed `case9` had different byte lengths.
