@@ -1598,6 +1598,18 @@ fn case9_copied_entries_fail() {
         .unwrap();
     assert!(!cc_show.status.success());
     assert!(!String::from_utf8_lossy(&cc_show.stdout).contains("RA_PRIVATE_NOTE"));
+
+    // Also copy ResearchAssistant's rubric 0 into a fresh TargetAgent's rubric 0
+    // (matching seq=0, prev_sha256=None, no rubric_sha256 or assessor_id) so only
+    // agent_name/agent_id verification can reject the cross-agent copy.
+    init_agent(root, "TargetAgent");
+    let target_path = root.join("agents").join("TargetAgent.s3a");
+    let ra_rubric_bytes = read_document_record(&ra_path, RUBRIC_0_KEY)
+        .unwrap()
+        .unwrap();
+    write_document_record_kind(&target_path, DOC_KIND_JSON, RUBRIC_0_KEY, &ra_rubric_bytes)
+        .unwrap();
+    assert!(load_agent_assessments(root, "TargetAgent", None).is_err());
 }
 
 #[test]
