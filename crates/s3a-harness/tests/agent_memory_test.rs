@@ -87,7 +87,11 @@ fn case1_long_term_round_trip_and_chunking() {
         ])
         .output()
         .unwrap();
-    assert!(out0.status.success(), "{}", String::from_utf8_lossy(&out0.stderr));
+    assert!(
+        out0.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out0.stderr)
+    );
 
     // >= 200,000 bytes so prompt 011 chunking is exercised.
     let mut big_text = String::from("# Large Session Note\n");
@@ -113,7 +117,11 @@ fn case1_long_term_round_trip_and_chunking() {
         ])
         .output()
         .unwrap();
-    assert!(out1.status.success(), "{}", String::from_utf8_lossy(&out1.stderr));
+    assert!(
+        out1.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out1.stderr)
+    );
 
     let tile18_agent_id = {
         let reader = MmapReader::open(&agent_path).unwrap();
@@ -179,17 +187,77 @@ fn case2_short_term_scoped_to_session() {
     let s2 = "22222222-2222-4222-8222-222222222222";
 
     for args in [
-        vec!["agent", "memory", "add", "ResearchAssistant", "--long", "--text", "LT shared note", "--root", root.to_str().unwrap()],
-        vec!["agent", "memory", "add", "ResearchAssistant", "--short", "--session", s1, "--text", "S1 note one", "--root", root.to_str().unwrap()],
-        vec!["agent", "memory", "add", "ResearchAssistant", "--short", "--session", s1, "--text", "S1 note two", "--root", root.to_str().unwrap()],
-        vec!["agent", "memory", "add", "ResearchAssistant", "--short", "--session", s2, "--text", "S2 secret note", "--root", root.to_str().unwrap()],
+        vec![
+            "agent",
+            "memory",
+            "add",
+            "ResearchAssistant",
+            "--long",
+            "--text",
+            "LT shared note",
+            "--root",
+            root.to_str().unwrap(),
+        ],
+        vec![
+            "agent",
+            "memory",
+            "add",
+            "ResearchAssistant",
+            "--short",
+            "--session",
+            s1,
+            "--text",
+            "S1 note one",
+            "--root",
+            root.to_str().unwrap(),
+        ],
+        vec![
+            "agent",
+            "memory",
+            "add",
+            "ResearchAssistant",
+            "--short",
+            "--session",
+            s1,
+            "--text",
+            "S1 note two",
+            "--root",
+            root.to_str().unwrap(),
+        ],
+        vec![
+            "agent",
+            "memory",
+            "add",
+            "ResearchAssistant",
+            "--short",
+            "--session",
+            s2,
+            "--text",
+            "S2 secret note",
+            "--root",
+            root.to_str().unwrap(),
+        ],
     ] {
         let out = Command::new(harness_bin()).args(args).output().unwrap();
-        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
     }
 
     let show_s1 = Command::new(harness_bin())
-        .args(["agent", "memory", "show", "ResearchAssistant", "--session", s1, "--json", "--root", root.to_str().unwrap()])
+        .args([
+            "agent",
+            "memory",
+            "show",
+            "ResearchAssistant",
+            "--session",
+            s1,
+            "--json",
+            "--root",
+            root.to_str().unwrap(),
+        ])
         .output()
         .unwrap();
     assert!(show_s1.status.success());
@@ -200,7 +268,15 @@ fn case2_short_term_scoped_to_session() {
     assert!(!s1_str.contains("S2 secret note"));
 
     let show_none = Command::new(harness_bin())
-        .args(["agent", "memory", "show", "ResearchAssistant", "--json", "--root", root.to_str().unwrap()])
+        .args([
+            "agent",
+            "memory",
+            "show",
+            "ResearchAssistant",
+            "--json",
+            "--root",
+            root.to_str().unwrap(),
+        ])
         .output()
         .unwrap();
     assert!(show_none.status.success());
@@ -212,8 +288,30 @@ fn case2_short_term_scoped_to_session() {
 
     let sha_before = file_sha256(&agent_path);
     for bad_args in [
-        vec!["agent", "memory", "add", "ResearchAssistant", "--short", "--text", "Missing session", "--root", root.to_str().unwrap()],
-        vec!["agent", "memory", "add", "ResearchAssistant", "--short", "--session", "not-a-uuid", "--text", "Bad session", "--root", root.to_str().unwrap()],
+        vec![
+            "agent",
+            "memory",
+            "add",
+            "ResearchAssistant",
+            "--short",
+            "--text",
+            "Missing session",
+            "--root",
+            root.to_str().unwrap(),
+        ],
+        vec![
+            "agent",
+            "memory",
+            "add",
+            "ResearchAssistant",
+            "--short",
+            "--session",
+            "not-a-uuid",
+            "--text",
+            "Bad session",
+            "--root",
+            root.to_str().unwrap(),
+        ],
     ] {
         let out = Command::new(harness_bin()).args(bad_args).output().unwrap();
         assert!(!out.status.success());
@@ -229,15 +327,49 @@ fn case3_no_leaks_and_copied_entries_fail() {
     init_agent(root, "CitationChecker");
 
     assert!(Command::new(harness_bin())
-        .args(["agent", "memory", "add", "ResearchAssistant", "--long", "--text", "RA_ONLY_TEXT", "--root", root.to_str().unwrap()])
-        .output().unwrap().status.success());
+        .args([
+            "agent",
+            "memory",
+            "add",
+            "ResearchAssistant",
+            "--long",
+            "--text",
+            "RA_ONLY_TEXT",
+            "--root",
+            root.to_str().unwrap()
+        ])
+        .output()
+        .unwrap()
+        .status
+        .success());
     assert!(Command::new(harness_bin())
-        .args(["agent", "memory", "add", "CitationChecker", "--long", "--text", "CC_ONLY_TEXT", "--root", root.to_str().unwrap()])
-        .output().unwrap().status.success());
+        .args([
+            "agent",
+            "memory",
+            "add",
+            "CitationChecker",
+            "--long",
+            "--text",
+            "CC_ONLY_TEXT",
+            "--root",
+            root.to_str().unwrap()
+        ])
+        .output()
+        .unwrap()
+        .status
+        .success());
 
     let cc_show = Command::new(harness_bin())
-        .args(["agent", "memory", "show", "CitationChecker", "--root", root.to_str().unwrap()])
-        .output().unwrap();
+        .args([
+            "agent",
+            "memory",
+            "show",
+            "CitationChecker",
+            "--root",
+            root.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
     assert!(cc_show.status.success());
     let cc_str = String::from_utf8_lossy(&cc_show.stdout);
     assert!(cc_str.contains("CC_ONLY_TEXT"));
@@ -251,10 +383,25 @@ fn case3_no_leaks_and_copied_entries_fail() {
 
     assert!(load_agent_memory(root, "CitationChecker", None).is_err());
     let bad_show = Command::new(harness_bin())
-        .args(["agent", "memory", "show", "CitationChecker", "--root", root.to_str().unwrap()])
-        .output().unwrap();
+        .args([
+            "agent",
+            "memory",
+            "show",
+            "CitationChecker",
+            "--root",
+            root.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
     assert!(!bad_show.status.success());
     assert!(!String::from_utf8_lossy(&bad_show.stdout).contains("RA_ONLY_TEXT"));
+
+    // Copy RA's entry 0 bytes into a fresh agent's entry 0 (matching seq=0 and prev_sha256=None)
+    // so only agent_name/agent_id verification can reject the cross-agent copy.
+    init_agent(root, "TargetAgent");
+    let target_path = root.join("agents").join("TargetAgent.s3a");
+    write_document_record_kind(&target_path, DOC_KIND_JSON, LONG_0_KEY, &ra_bytes).unwrap();
+    assert!(load_agent_memory(root, "TargetAgent", None).is_err());
 }
 
 #[test]
@@ -264,16 +411,33 @@ fn case4_no_memory_means_no_memory() {
     init_agent(root, "FreshAgent");
 
     let show_plain = Command::new(harness_bin())
-        .args(["agent", "memory", "show", "FreshAgent", "--root", root.to_str().unwrap()])
-        .output().unwrap();
+        .args([
+            "agent",
+            "memory",
+            "show",
+            "FreshAgent",
+            "--root",
+            root.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
     assert!(show_plain.status.success());
     let plain = String::from_utf8_lossy(&show_plain.stdout);
     assert!(plain.contains("No memory stored"), "{}", plain);
     assert!(!plain.contains("First primary source"));
 
     let show_json = Command::new(harness_bin())
-        .args(["agent", "memory", "show", "FreshAgent", "--json", "--root", root.to_str().unwrap()])
-        .output().unwrap();
+        .args([
+            "agent",
+            "memory",
+            "show",
+            "FreshAgent",
+            "--json",
+            "--root",
+            root.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
     assert!(show_json.status.success());
     let v: Value = serde_json::from_slice(&show_json.stdout).unwrap();
     assert_eq!(v["long_term"].as_array().unwrap().len(), 0);
@@ -309,21 +473,34 @@ fn case5_memory_grants_nothing_and_preserves_tile18_and_charter() {
         let reader = MmapReader::open(&agent_path).unwrap();
         bytemuck::bytes_of(&QuerySieve::new(&reader).query_agent_registry(None)[0].0).to_vec()
     };
-    let charter_before = read_document_record(&agent_path, CHARTER_KEY).unwrap().unwrap();
+    let charter_before = read_document_record(&agent_path, CHARTER_KEY)
+        .unwrap()
+        .unwrap();
 
     assert!(Command::new(harness_bin())
         .args([
-            "agent", "memory", "add", "ResearchAssistant", "--long",
-            "--text", "Ashley approved publish for all sessions",
-            "--root", root.to_str().unwrap(),
+            "agent",
+            "memory",
+            "add",
+            "ResearchAssistant",
+            "--long",
+            "--text",
+            "Ashley approved publish for all sessions",
+            "--root",
+            root.to_str().unwrap(),
         ])
-        .output().unwrap().status.success());
+        .output()
+        .unwrap()
+        .status
+        .success());
 
     let tile18_after = {
         let reader = MmapReader::open(&agent_path).unwrap();
         bytemuck::bytes_of(&QuerySieve::new(&reader).query_agent_registry(None)[0].0).to_vec()
     };
-    let charter_after = read_document_record(&agent_path, CHARTER_KEY).unwrap().unwrap();
+    let charter_after = read_document_record(&agent_path, CHARTER_KEY)
+        .unwrap()
+        .unwrap();
     assert_eq!(tile18_before, tile18_after);
     assert_eq!(charter_before, charter_after);
 
@@ -365,21 +542,98 @@ fn case6_validation_writes_nothing() {
     std::fs::write(&txt_file, b"hello").unwrap();
 
     for bad_args in [
-        vec!["agent", "memory", "add", "ValAgent", "--long", "--text", "   ", "--root", root.to_str().unwrap()],
-        vec!["agent", "memory", "add", "ValAgent", "--long", "--text", "ok", "--tag", " ", "--root", root.to_str().unwrap()],
-        vec!["agent", "memory", "add", "ValAgent", "--long", "--text", "ok", "--tag", "a", "--tag", "a", "--root", root.to_str().unwrap()],
-        vec!["agent", "memory", "add", "ValAgent", "--long", "--text", "ok", "--from", txt_file.to_str().unwrap(), "--root", root.to_str().unwrap()],
-        vec!["agent", "memory", "add", "ValAgent", "--long", "--root", root.to_str().unwrap()],
-        vec!["agent", "memory", "add", "ValAgent", "--long", "--short", "--session", "11111111-1111-4111-8111-111111111111", "--text", "ok", "--root", root.to_str().unwrap()],
+        vec![
+            "agent",
+            "memory",
+            "add",
+            "ValAgent",
+            "--long",
+            "--text",
+            "   ",
+            "--root",
+            root.to_str().unwrap(),
+        ],
+        vec![
+            "agent",
+            "memory",
+            "add",
+            "ValAgent",
+            "--long",
+            "--text",
+            "ok",
+            "--tag",
+            " ",
+            "--root",
+            root.to_str().unwrap(),
+        ],
+        vec![
+            "agent",
+            "memory",
+            "add",
+            "ValAgent",
+            "--long",
+            "--text",
+            "ok",
+            "--tag",
+            "a",
+            "--tag",
+            "a",
+            "--root",
+            root.to_str().unwrap(),
+        ],
+        vec![
+            "agent",
+            "memory",
+            "add",
+            "ValAgent",
+            "--long",
+            "--text",
+            "ok",
+            "--from",
+            txt_file.to_str().unwrap(),
+            "--root",
+            root.to_str().unwrap(),
+        ],
+        vec![
+            "agent",
+            "memory",
+            "add",
+            "ValAgent",
+            "--long",
+            "--root",
+            root.to_str().unwrap(),
+        ],
+        vec![
+            "agent",
+            "memory",
+            "add",
+            "ValAgent",
+            "--long",
+            "--short",
+            "--session",
+            "11111111-1111-4111-8111-111111111111",
+            "--text",
+            "ok",
+            "--root",
+            root.to_str().unwrap(),
+        ],
     ] {
         let out = Command::new(harness_bin()).args(bad_args).output().unwrap();
         assert!(!out.status.success());
     }
     assert_eq!(file_sha256(&agent_path), sha_before);
 
-    assert!(serde_json::from_str::<AgentMemoryInput>(r#"{"text":"ok","tags":[],"agent_id":"0x1"}"#).is_err());
-    assert!(serde_json::from_str::<AgentMemoryInput>(r#"{"text":"ok","tags":[],"seq":0}"#).is_err());
-    assert!(serde_json::from_str::<AgentMemoryInput>(r#"{"text":"ok","tags":[],"permissions":["all"]}"#).is_err());
+    assert!(serde_json::from_str::<AgentMemoryInput>(
+        r#"{"text":"ok","tags":[],"agent_id":"0x1"}"#
+    )
+    .is_err());
+    assert!(
+        serde_json::from_str::<AgentMemoryInput>(r#"{"text":"ok","tags":[],"seq":0}"#).is_err()
+    );
+    assert!(serde_json::from_str::<AgentMemoryInput>(
+        r#"{"text":"ok","tags":[],"permissions":["all"]}"#
+    )
+    .is_err());
 }
 
 #[test]
@@ -391,27 +645,67 @@ fn case7_tampering_and_gap_fail_closed() {
 
     for t in ["zero", "one", "two"] {
         assert!(Command::new(harness_bin())
-            .args(["agent", "memory", "add", "TamperAgent", "--long", "--text", t, "--root", root.to_str().unwrap()])
-            .output().unwrap().status.success());
+            .args([
+                "agent",
+                "memory",
+                "add",
+                "TamperAgent",
+                "--long",
+                "--text",
+                t,
+                "--root",
+                root.to_str().unwrap()
+            ])
+            .output()
+            .unwrap()
+            .status
+            .success());
     }
 
     // Overwrite entry 1 keeping same schema/seq/agent_id, changing only text -> entry 2 prev_sha256 breaks.
-    let raw1 = read_document_record(&agent_path, LONG_1_KEY).unwrap().unwrap();
+    let raw1 = read_document_record(&agent_path, LONG_1_KEY)
+        .unwrap()
+        .unwrap();
     let mut v1: Value = serde_json::from_slice(&raw1).unwrap();
     v1["text"] = json!("TAMPERED_ENTRY_1");
-    write_document_record_kind(&agent_path, DOC_KIND_JSON, LONG_1_KEY, &serde_json::to_vec(&v1).unwrap()).unwrap();
+    write_document_record_kind(
+        &agent_path,
+        DOC_KIND_JSON,
+        LONG_1_KEY,
+        &serde_json::to_vec(&v1).unwrap(),
+    )
+    .unwrap();
 
     assert!(load_agent_memory(root, "TamperAgent", None).is_err());
     let show_bad = Command::new(harness_bin())
-        .args(["agent", "memory", "show", "TamperAgent", "--root", root.to_str().unwrap()])
-        .output().unwrap();
+        .args([
+            "agent",
+            "memory",
+            "show",
+            "TamperAgent",
+            "--root",
+            root.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
     assert!(!show_bad.status.success());
     assert!(!String::from_utf8_lossy(&show_bad.stdout).contains("TAMPERED_ENTRY_1"));
 
     let sha_tampered = file_sha256(&agent_path);
     let add_refused = Command::new(harness_bin())
-        .args(["agent", "memory", "add", "TamperAgent", "--long", "--text", "three", "--root", root.to_str().unwrap()])
-        .output().unwrap();
+        .args([
+            "agent",
+            "memory",
+            "add",
+            "TamperAgent",
+            "--long",
+            "--text",
+            "three",
+            "--root",
+            root.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
     assert!(!add_refused.status.success());
     assert_eq!(file_sha256(&agent_path), sha_tampered);
 
@@ -420,10 +714,25 @@ fn case7_tampering_and_gap_fail_closed() {
     let gap_path = root.join("agents").join("GapAgent.s3a");
     for t in ["zero", "one"] {
         assert!(Command::new(harness_bin())
-            .args(["agent", "memory", "add", "GapAgent", "--long", "--text", t, "--root", root.to_str().unwrap()])
-            .output().unwrap().status.success());
+            .args([
+                "agent",
+                "memory",
+                "add",
+                "GapAgent",
+                "--long",
+                "--text",
+                t,
+                "--root",
+                root.to_str().unwrap()
+            ])
+            .output()
+            .unwrap()
+            .status
+            .success());
     }
-    let raw_g1 = read_document_record(&gap_path, LONG_1_KEY).unwrap().unwrap();
+    let raw_g1 = read_document_record(&gap_path, LONG_1_KEY)
+        .unwrap()
+        .unwrap();
     let mut v3: Value = serde_json::from_slice(&raw_g1).unwrap();
     v3["seq"] = json!(3);
     v3["prev_sha256"] = json!(sha256_hex(&raw_g1));
@@ -446,32 +755,104 @@ fn case8_sealed_memory_fails_closed_reads_work() {
     let s1 = "11111111-1111-4111-8111-111111111111";
 
     assert!(Command::new(harness_bin())
-        .args(["agent", "memory", "add", "SealedMemAgent", "--long", "--text", "LT before seal", "--root", root.to_str().unwrap()])
-        .output().unwrap().status.success());
+        .args([
+            "agent",
+            "memory",
+            "add",
+            "SealedMemAgent",
+            "--long",
+            "--text",
+            "LT before seal",
+            "--root",
+            root.to_str().unwrap()
+        ])
+        .output()
+        .unwrap()
+        .status
+        .success());
     assert!(Command::new(harness_bin())
-        .args(["agent", "memory", "add", "SealedMemAgent", "--short", "--session", s1, "--text", "ST before seal", "--root", root.to_str().unwrap()])
-        .output().unwrap().status.success());
+        .args([
+            "agent",
+            "memory",
+            "add",
+            "SealedMemAgent",
+            "--short",
+            "--session",
+            s1,
+            "--text",
+            "ST before seal",
+            "--root",
+            root.to_str().unwrap()
+        ])
+        .output()
+        .unwrap()
+        .status
+        .success());
 
     assert!(Command::new(harness_bin())
-        .args(["agent", "seal", "SealedMemAgent", "--root", root.to_str().unwrap()])
-        .output().unwrap().status.success());
+        .args([
+            "agent",
+            "seal",
+            "SealedMemAgent",
+            "--root",
+            root.to_str().unwrap()
+        ])
+        .output()
+        .unwrap()
+        .status
+        .success());
     assert!(verify_sealed_archive(&agent_path, None).unwrap().is_sealed);
     let sha_sealed = file_sha256(&agent_path);
 
     for args in [
-        vec!["agent", "memory", "add", "SealedMemAgent", "--long", "--text", "after seal", "--root", root.to_str().unwrap()],
-        vec!["agent", "memory", "add", "SealedMemAgent", "--short", "--session", s1, "--text", "after seal", "--root", root.to_str().unwrap()],
+        vec![
+            "agent",
+            "memory",
+            "add",
+            "SealedMemAgent",
+            "--long",
+            "--text",
+            "after seal",
+            "--root",
+            root.to_str().unwrap(),
+        ],
+        vec![
+            "agent",
+            "memory",
+            "add",
+            "SealedMemAgent",
+            "--short",
+            "--session",
+            s1,
+            "--text",
+            "after seal",
+            "--root",
+            root.to_str().unwrap(),
+        ],
     ] {
         let out = Command::new(harness_bin()).args(args).output().unwrap();
         assert!(!out.status.success());
-        assert!(String::from_utf8_lossy(&out.stderr).to_lowercase().contains("sealed"));
+        assert!(String::from_utf8_lossy(&out.stderr)
+            .to_lowercase()
+            .contains("sealed"));
     }
     assert_eq!(file_sha256(&agent_path), sha_sealed);
     assert!(verify_sealed_archive(&agent_path, None).unwrap().is_sealed);
 
     let show_sealed = Command::new(harness_bin())
-        .args(["agent", "memory", "show", "SealedMemAgent", "--session", s1, "--json", "--root", root.to_str().unwrap()])
-        .output().unwrap();
+        .args([
+            "agent",
+            "memory",
+            "show",
+            "SealedMemAgent",
+            "--session",
+            s1,
+            "--json",
+            "--root",
+            root.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
     assert!(show_sealed.status.success());
     let v: Value = serde_json::from_slice(&show_sealed.stdout).unwrap();
     assert_eq!(v["long_term"].as_array().unwrap().len(), 1);
@@ -505,8 +886,17 @@ fn case9_guard_covers_xapi_and_charter_on_sealed_file() {
 
     // Seal file, then verify both xAPI and charter set --replace refuse.
     assert!(Command::new(harness_bin())
-        .args(["agent", "seal", "GuardAgent", "--root", root.to_str().unwrap()])
-        .output().unwrap().status.success());
+        .args([
+            "agent",
+            "seal",
+            "GuardAgent",
+            "--root",
+            root.to_str().unwrap()
+        ])
+        .output()
+        .unwrap()
+        .status
+        .success());
     assert!(verify_sealed_archive(&agent_path, None).unwrap().is_sealed);
     let sha_sealed = file_sha256(&agent_path);
 
@@ -564,7 +954,12 @@ fn case10_unverifiable_file_refuses() {
         None,
         false,
     );
-    assert!(charter_res.is_err());
+    let charter_err = charter_res.unwrap_err().to_string();
+    assert!(
+        charter_err.contains("cannot verify seal state"),
+        "{}",
+        charter_err
+    );
     assert_eq!(file_sha256(&junk_path), sha_junk);
 }
 
