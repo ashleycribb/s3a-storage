@@ -108,6 +108,85 @@ fn test_keygen_writes_private_key_0600() {
 }
 
 #[test]
+fn test_keygen_preserves_existing_outputs() {
+    for (name, has_private, has_public) in [
+        ("private_only", true, false),
+        ("public_only", false, true),
+        ("both", true, true),
+    ] {
+        let tmp = unique_tmp(name);
+        let private = tmp.join("vault.key");
+        let public = tmp.join("vault.pub");
+        let originals = [
+            (&private, has_private, b"original private\n".as_slice()),
+            (&public, has_public, b"original public\n".as_slice()),
+        ];
+        for (path, exists, data) in originals {
+            if exists {
+                fs::write(path, data).unwrap();
+            }
+        }
+
+        let out = run_s3a(&tmp, &["keygen", "--out", private.to_str().unwrap()]);
+        assert!(
+            !out.status.success(),
+            "{name}: keygen must refuse a collision"
+        );
+        let error = String::from_utf8_lossy(&out.stderr);
+        let conflicting = if has_private { "vault.key" } else { "vault.pub" };
+        assert!(error.contains(conflicting), "{name}: {error}");
+        assert!(error.contains("unused"), "{name}: {error}");
+        for (path, exists, data) in originals {
+            if exists {
+                assert_eq!(fs::read(path).unwrap(), data, "{name}: {path:?}");
+            } else {
+                assert_eq!(
+                    fs::symlink_metadata(path).unwrap_err().kind(),
+                    std::io::ErrorKind::NotFound,
+                    "{name}: {path:?}"
+                );
+            }
+        }
+        fs::remove_dir_all(tmp).unwrap();
+    }
+}
+
+#[test]
+fn test_keygen_cleans_up_when_public_output_cannot_be_created() {
+    let tmp = unique_tmp("public_output_is_dir");
+    let private = tmp.join("vault.key");
+    let public = tmp.join("vault.pub");
+    fs::create_dir(&public).unwrap();
+    fs::write(public.join("keep.txt"), b"keep").unwrap();
+
+    let out = run_s3a(&tmp, &["keygen", "--out", private.to_str().unwrap()]);
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("vault.pub"));
+    assert!(!private.exists());
+    assert_eq!(fs::read(public.join("keep.txt")).unwrap(), b"keep");
+    fs::remove_dir_all(tmp).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn test_keygen_does_not_change_existing_output_directory_mode() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let tmp = unique_tmp("existing_dir_mode");
+    fs::set_permissions(&tmp, fs::Permissions::from_mode(0o750)).unwrap();
+    let private = tmp.join("vault.key");
+
+    let out = run_s3a(&tmp, &["keygen", "--out", private.to_str().unwrap()]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(fs::metadata(&tmp).unwrap().permissions().mode() & 0o777, 0o750);
+    fs::remove_dir_all(tmp).unwrap();
+}
+
+#[test]
 fn test_signed_seal_round_trips() {
     let tmp = unique_tmp("signed_rt");
     let home = tmp.join("home");
