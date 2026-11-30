@@ -1564,7 +1564,7 @@ fn run_eval_cli(args: &[String]) {
 
 fn run_agent_file_cli(args: &[String]) {
     if args.is_empty() {
-        eprintln!("Usage: s3a-harness agent <init|list|seal> ...");
+        eprintln!("Usage: s3a-harness agent <init|list|seal|charter|memory|rubric|assess> ...");
         std::process::exit(1);
     }
 
@@ -1575,6 +1575,14 @@ fn run_agent_file_cli(args: &[String]) {
     }
     if sub == "memory" {
         run_agent_memory_cli(&args[1..]);
+        return;
+    }
+    if sub == "rubric" {
+        run_agent_rubric_cli(&args[1..]);
+        return;
+    }
+    if sub == "assess" {
+        run_agent_assess_cli(&args[1..]);
         return;
     }
     let mut root = PathBuf::from(".");
@@ -1690,7 +1698,7 @@ fn run_agent_file_cli(args: &[String]) {
         }
         other => {
             eprintln!(
-                "Unknown agent subcommand '{}'. Expected init, list, seal, charter, or memory.",
+                "Unknown agent subcommand '{}'. Expected init, list, seal, charter, memory, rubric, or assess.",
                 other
             );
             std::process::exit(1);
@@ -2063,6 +2071,294 @@ fn run_agent_memory_cli(args: &[String]) {
         other => {
             eprintln!(
                 "Unknown agent memory subcommand '{}'. Expected add, show, or sessions.",
+                other
+            );
+            std::process::exit(1);
+        }
+    }
+}
+
+fn run_agent_rubric_cli(args: &[String]) {
+    if args.is_empty() {
+        eprintln!("Usage: s3a-harness agent rubric <add|show> ...");
+        std::process::exit(1);
+    }
+
+    let sub = args[0].as_str();
+    let mut root = PathBuf::from(".");
+    let mut from_path: Option<PathBuf> = None;
+    let mut json_out = false;
+    let mut positional: Vec<String> = Vec::new();
+
+    let mut i = 1;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--root" if i + 1 < args.len() => {
+                root = PathBuf::from(&args[i + 1]);
+                i += 2;
+            }
+            "--from" if i + 1 < args.len() => {
+                from_path = Some(PathBuf::from(&args[i + 1]));
+                i += 2;
+            }
+            "--json" => {
+                json_out = true;
+                i += 1;
+            }
+            other => {
+                positional.push(other.to_string());
+                i += 1;
+            }
+        }
+    }
+
+    match sub {
+        "add" => {
+            let (Some(name), Some(from)) = (positional.first(), from_path) else {
+                eprintln!(
+                    "Usage: s3a-harness agent rubric add <Name> --from <rubric.json> [--root <dir>]"
+                );
+                std::process::exit(1);
+            };
+            let raw = match std::fs::read(&from) {
+                Ok(b) => b,
+                Err(e) => {
+                    eprintln!("Error reading rubric '{}': {}", from.display(), e);
+                    std::process::exit(1);
+                }
+            };
+            let input: s3a_harness::AgentRubricInput = match serde_json::from_slice(&raw) {
+                Ok(v) => v,
+                Err(e) => {
+                    eprintln!("Invalid rubric JSON '{}': {}", from.display(), e);
+                    std::process::exit(1);
+                }
+            };
+            match s3a_harness::append_agent_rubric(&root, name, &input) {
+                Ok(entry) => {
+                    println!(
+                        "Stored rubric {} (seq={})",
+                        s3a_harness::rubric_key(entry.seq),
+                        entry.seq
+                    );
+                }
+                Err(e) => {
+                    eprintln!("Error adding rubric for '{}': {}", name, e);
+                    std::process::exit(1);
+                }
+            }
+        }
+        "show" => {
+            let Some(name) = positional.first() else {
+                eprintln!("Usage: s3a-harness agent rubric show <Name> [--json] [--root <dir>]");
+                std::process::exit(1);
+            };
+            let path = match s3a_harness::named_agent::agent_file_path(&root, name) {
+                Ok(p) => p,
+                Err(e) => {
+                    eprintln!("Invalid agent name '{}': {}", name, e);
+                    std::process::exit(1);
+                }
+            };
+            match s3a_harness::load_agent_assessments(&root, name, None) {
+                Ok(view) => {
+                    if json_out {
+                        let out = serde_json::json!({
+                            "agent_name": view.agent_name,
+                            "agent_id": view.agent_id,
+                            "rubrics": view.rubrics,
+                        });
+                        println!("{}", serde_json::to_string_pretty(&out).unwrap());
+                    } else if view.rubrics.is_empty() {
+                        println!("No rubric stored in {}", path.display());
+                    } else {
+                        println!("Agent: {} ({})", view.agent_name, view.agent_id);
+                        for r in &view.rubrics {
+                            println!("Rubric seq={} title=\"{}\"", r.seq, r.title);
+                            for c in &r.criteria {
+                                println!("  - {} [{}, {}]: {}", c.id, c.min, c.max, c.description);
+                            }
+                        }
+                    }
+                }
+                Err(e) => {
+                    eprintln!("Error reading rubric for '{}': {}", name, e);
+                    std::process::exit(1);
+                }
+            }
+        }
+        other => {
+            eprintln!(
+                "Unknown agent rubric subcommand '{}'. Expected add or show.",
+                other
+            );
+            std::process::exit(1);
+        }
+    }
+}
+
+fn run_agent_assess_cli(args: &[String]) {
+    if args.is_empty() {
+        eprintln!("Usage: s3a-harness agent assess <add|show> ...");
+        std::process::exit(1);
+    }
+
+    let sub = args[0].as_str();
+    let mut root = PathBuf::from(".");
+    let mut is_self = false;
+    let mut human_id: Option<String> = None;
+    let mut session: Option<String> = None;
+    let mut from_path: Option<PathBuf> = None;
+    let mut json_out = false;
+    let mut positional: Vec<String> = Vec::new();
+
+    let mut i = 1;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--root" if i + 1 < args.len() => {
+                root = PathBuf::from(&args[i + 1]);
+                i += 2;
+            }
+            "--self" => {
+                is_self = true;
+                i += 1;
+            }
+            "--human" if i + 1 < args.len() => {
+                human_id = Some(args[i + 1].clone());
+                i += 2;
+            }
+            "--session" if i + 1 < args.len() => {
+                session = Some(args[i + 1].clone());
+                i += 2;
+            }
+            "--from" if i + 1 < args.len() => {
+                from_path = Some(PathBuf::from(&args[i + 1]));
+                i += 2;
+            }
+            "--json" => {
+                json_out = true;
+                i += 1;
+            }
+            other => {
+                positional.push(other.to_string());
+                i += 1;
+            }
+        }
+    }
+
+    match sub {
+        "add" => {
+            let (Some(name), Some(sess), Some(from)) = (positional.first(), session, from_path)
+            else {
+                eprintln!(
+                    "Usage: s3a-harness agent assess add <Name> (--self | --human <assessor-id>) --session <uuid> --from <assessment.json> [--root <dir>]"
+                );
+                std::process::exit(1);
+            };
+            let assessor = match (is_self, human_id) {
+                (true, None) => s3a_harness::Assessor::SelfAssessment,
+                (false, Some(h)) => s3a_harness::Assessor::Human(h),
+                _ => {
+                    eprintln!("Specify exactly one of --self or --human <assessor-id>.");
+                    std::process::exit(1);
+                }
+            };
+            let raw = match std::fs::read(&from) {
+                Ok(b) => b,
+                Err(e) => {
+                    eprintln!("Error reading assessment '{}': {}", from.display(), e);
+                    std::process::exit(1);
+                }
+            };
+            let input: s3a_harness::AgentAssessmentInput = match serde_json::from_slice(&raw) {
+                Ok(v) => v,
+                Err(e) => {
+                    eprintln!("Invalid assessment JSON '{}': {}", from.display(), e);
+                    std::process::exit(1);
+                }
+            };
+            match s3a_harness::append_agent_assessment(&root, name, assessor, &sess, &input) {
+                Ok(entry) => {
+                    println!(
+                        "Stored assessment {} (seq={}, assessor_kind={})",
+                        s3a_harness::assessment_key(entry.seq),
+                        entry.seq,
+                        entry.assessor_kind
+                    );
+                }
+                Err(e) => {
+                    eprintln!("Error adding assessment for '{}': {}", name, e);
+                    std::process::exit(1);
+                }
+            }
+        }
+        "show" => {
+            let Some(name) = positional.first() else {
+                eprintln!(
+                    "Usage: s3a-harness agent assess show <Name> [--session <uuid>] [--json] [--root <dir>]"
+                );
+                std::process::exit(1);
+            };
+            let path = match s3a_harness::named_agent::agent_file_path(&root, name) {
+                Ok(p) => p,
+                Err(e) => {
+                    eprintln!("Invalid agent name '{}': {}", name, e);
+                    std::process::exit(1);
+                }
+            };
+            match s3a_harness::load_agent_assessments(&root, name, session.as_deref()) {
+                Ok(view) => {
+                    if json_out {
+                        println!("{}", serde_json::to_string_pretty(&view).unwrap());
+                    } else if view.assessments.is_empty() {
+                        println!("No assessments stored in {}", path.display());
+                    } else {
+                        println!("Agent: {} ({})", view.agent_name, view.agent_id);
+                        for a in &view.assessments {
+                            println!(
+                                "Assessment seq={} session_id={} rubric_seq={} written_at_ms={}",
+                                a.seq, a.session_id, a.rubric_seq, a.written_at_ms
+                            );
+                            if a.assessor_kind == "self" {
+                                println!(
+                                    "Assessor: self-assessment by {} (not a human judgment)",
+                                    a.assessor_id
+                                );
+                            } else {
+                                println!(
+                                    "Assessor: human {} (attribution recorded, not verified)",
+                                    a.assessor_id
+                                );
+                            }
+                            let rubric_opt = view.rubrics.get(a.rubric_seq);
+                            for s in &a.scores {
+                                let range = rubric_opt
+                                    .and_then(|r| r.criteria.iter().find(|c| c.id == s.criterion))
+                                    .map(|c| format!("[{}, {}]", c.min, c.max))
+                                    .unwrap_or_else(|| "[?, ?]".to_string());
+                                match &s.note {
+                                    Some(n) => println!(
+                                        "  - {}: {} {} (note: {})",
+                                        s.criterion, s.score, range, n
+                                    ),
+                                    None => println!("  - {}: {} {}", s.criterion, s.score, range),
+                                }
+                            }
+                            if let Some(ref sum) = a.summary {
+                                println!("Summary: {}", sum);
+                            }
+                        }
+                    }
+                }
+                Err(e) => {
+                    eprintln!("Error reading assessments for '{}': {}", name, e);
+                    std::process::exit(1);
+                }
+            }
+        }
+        other => {
+            eprintln!(
+                "Unknown agent assess subcommand '{}'. Expected add or show.",
                 other
             );
             std::process::exit(1);

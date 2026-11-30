@@ -78,13 +78,13 @@ pub struct AgentMemoryView {
     pub short_term: Vec<AgentMemoryEntry>,
 }
 
-fn sha256_hex(bytes: &[u8]) -> String {
+pub(crate) fn sha256_hex(bytes: &[u8]) -> String {
     let mut hasher = Sha256::new();
     hasher.update(bytes);
     hex::encode(hasher.finalize())
 }
 
-fn now_ms() -> u64 {
+pub(crate) fn now_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as u64)
@@ -97,7 +97,7 @@ pub fn normalize_session_uuid(raw: &str) -> Result<String, StoreError> {
     Ok(parsed.hyphenated().to_string())
 }
 
-fn parse_seq_filename(stem_and_ext: &str) -> Option<usize> {
+pub(crate) fn parse_seq_filename(stem_and_ext: &str) -> Option<usize> {
     let num_str = stem_and_ext.strip_suffix(".v1.json")?;
     if num_str.len() != 6 || !num_str.bytes().all(|b| b.is_ascii_digit()) {
         return None;
