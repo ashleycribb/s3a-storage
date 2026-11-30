@@ -685,3 +685,48 @@ fn case10_bad_targets_rejected() {
     }
     assert!(!root.join("agents").join("Ghost.s3a").exists());
 }
+
+#[test]
+fn case9b_tampered_same_length_manual_sha_fails_closed() {
+    let guard = TempDirGuard::new("s3a_charter_case9b");
+    let root = &guard.path;
+    init_agent(root, "TamperShaAgent");
+    let agent_path = root.join("agents").join("TamperShaAgent.s3a");
+
+    let c1 = root.join("c1.json");
+    std::fs::write(&c1, serde_json::to_vec(&example_charter_json()).unwrap()).unwrap();
+    let m1 = root.join("m1.md");
+    std::fs::write(&m1, b"Original trusted manual").unwrap(); // 23 bytes
+
+    assert!(Command::new(harness_bin())
+        .args([
+            "agent",
+            "charter",
+            "set",
+            "TamperShaAgent",
+            "--from",
+            c1.to_str().unwrap(),
+            "--manual",
+            m1.to_str().unwrap(),
+            "--root",
+            root.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap()
+        .status
+        .success());
+
+    // Tamper with exact same byte length (23 bytes) so only SHA-256 catches it.
+    write_document_record_kind(
+        &agent_path,
+        DOC_KIND_GENERIC_KV,
+        MANUAL_KEY,
+        b"Tampered trusted manual",
+    )
+    .unwrap();
+
+    assert!(
+        load_agent_charter(root, "TamperShaAgent").is_err(),
+        "load_agent_charter must reject same-length tampered manual via SHA-256"
+    );
+}
