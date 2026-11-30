@@ -110,21 +110,27 @@ fn read_utf8(path: &Path) -> String {
 /// as new as `s3a-core/src/lib.rs` are kept; if that filter is empty, the
 /// single newest rlib is used.
 fn s3a_core_rlibs() -> Vec<PathBuf> {
-    let target = std::env::var_os("CARGO_TARGET_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| workspace_root().join("target"));
-    let mut roots = vec![
-        target.join("debug").join("deps"),
-        target.join("debug").join("build").join("s3a-core"),
-    ];
-    // Windows GNU cross places artifacts under a triple subdirectory.
-    if let Ok(triple) = std::env::var("CARGO_BUILD_TARGET") {
-        if !triple.is_empty() {
-            let trip = target.join(&triple).join("debug");
-            roots.push(trip.join("deps"));
-            roots.push(trip.join("build").join("s3a-core"));
-        }
-    }
+    // Locate the profile dir this test binary was built into, e.g.
+    // `target/debug` or `target/x86_64-pc-windows-gnu/debug`. The test exe is
+    // under `<profile>/build/s3a-harness/<hash>/out/` (or `<profile>/deps/`).
+    // Scanning only that profile keeps a Windows cross run from reading
+    // stale host rlibs.
+    let exe = std::env::current_exe().expect("current_exe");
+    let profile = exe
+        .ancestors()
+        .find(|a| {
+            a.file_name()
+                .map(|n| n == "debug" || n == "release")
+                .unwrap_or(false)
+        })
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| {
+            std::env::var_os("CARGO_TARGET_DIR")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| workspace_root().join("target"))
+                .join("debug")
+        });
+    let roots = vec![profile.join("deps"), profile.join("build").join("s3a-core")];
     let mut found = Vec::new();
     for root in roots {
         collect_s3a_core_rlibs(&root, &mut found);
@@ -293,61 +299,69 @@ fn case2_s3a_agent_registry_crate_holds_the_record_and_register_fn() {
     );
 }
 
+/// Names listed under `[dependencies]` (and target-specific
+/// `[target.'…'.dependencies]`) in a crate manifest. Dev-dependencies are
+/// excluded. Parsed directly so the check also runs under a Windows cross
+/// (Wine cannot spawn the host `cargo`).
+fn manifest_deps(manifest: &Path) -> Vec<String> {
+    let text = read_utf8(manifest);
+    let mut in_deps = false;
+    let mut out = Vec::new();
+    for raw in text.lines() {
+        let line = raw.trim();
+        if line.starts_with('[') {
+            in_deps = line == "[dependencies]"
+                || (line.starts_with("[target.") && line.ends_with(".dependencies]"));
+            continue;
+        }
+        if !in_deps || line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        if let Some((name, _)) = line.split_once('=') {
+            out.push(name.trim().trim_matches('"').to_string());
+        }
+    }
+    out
+}
+
+fn workspace_members() -> Vec<String> {
+    let text = read_utf8(&workspace_root().join("Cargo.toml"));
+    let start = text.find("members = [").expect("workspace members");
+    let rest = &text[start..];
+    let end = rest.find(']').expect("members close");
+    rest[..end]
+        .split(|c| c == ',' || c == '\n')
+        .filter_map(|s| {
+            let s = s.trim().trim_start_matches("members = [").trim();
+            let s = s.trim_matches('"');
+            if s.is_empty() {
+                None
+            } else {
+                Some(s.to_string())
+            }
+        })
+        .collect()
+}
+
 #[test]
 fn case3_no_dependency_cycle_and_both_consumers_depend_on_the_new_crate() {
-    let metadata = Command::new(env!("CARGO"))
-        .args([
-            "metadata",
-            "--format-version",
-            "1",
-            "--no-deps",
-            "--offline",
-            "--manifest-path",
-        ])
-        .arg(workspace_root().join("Cargo.toml"))
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .output()
-        .expect("cargo metadata failed to spawn");
+    let members = workspace_members();
     assert!(
-        metadata.status.success(),
-        "cargo metadata failed: {}",
-        String::from_utf8_lossy(&metadata.stderr)
+        members.iter().any(|m| m == "crates/s3a-agent-registry"),
+        "workspace must contain crates/s3a-agent-registry (add it to [workspace].members), got {members:?}"
     );
-    let json: serde_json::Value =
-        serde_json::from_slice(&metadata.stdout).expect("cargo metadata JSON");
-    let packages = json["packages"]
-        .as_array()
-        .expect("cargo metadata packages");
+    assert!(members.iter().any(|m| m == "crates/s3a-core"));
 
-    let mut by_name = std::collections::BTreeMap::new();
-    for pkg in packages {
-        let name = pkg["name"].as_str().unwrap().to_string();
-        let deps: Vec<String> = pkg["dependencies"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .filter_map(|d| d["name"].as_str().map(|s| s.to_string()))
-            .collect();
-        by_name.insert(name, deps);
-    }
-
-    assert!(
-        by_name.contains_key("s3a-agent-registry"),
-        "workspace must contain package s3a-agent-registry (add it to [workspace].members)"
-    );
-    assert!(
-        by_name.contains_key("s3a-core"),
-        "workspace must still contain s3a-core"
-    );
-
-    let core_deps = &by_name["s3a-core"];
+    let crates = workspace_root().join("crates");
+    let core_deps = manifest_deps(&crates.join("s3a-core").join("Cargo.toml"));
     assert!(
         !core_deps.iter().any(|d| d == "s3a-agent-registry"),
         "s3a-core must not depend on s3a-agent-registry (cycle)"
     );
 
-    let reg_deps = &by_name["s3a-agent-registry"];
+    let reg_manifest = crates.join("s3a-agent-registry").join("Cargo.toml");
+    assert!(reg_manifest.exists(), "missing s3a-agent-registry manifest");
+    let reg_deps = manifest_deps(&reg_manifest);
     assert!(
         reg_deps.iter().any(|d| d == "s3a-core"),
         "s3a-agent-registry must depend on s3a-core"
@@ -359,17 +373,13 @@ fn case3_no_dependency_cycle_and_both_consumers_depend_on_the_new_crate() {
         "s3a-agent-registry must not depend on harness or s3a-pack-scholar (cycle)"
     );
 
-    let harness_deps = by_name
-        .get("s3a-harness")
-        .expect("workspace must contain s3a-harness");
+    let harness_deps = manifest_deps(&crates.join("s3a-harness").join("Cargo.toml"));
     assert!(
         harness_deps.iter().any(|d| d == "s3a-agent-registry"),
         "s3a-harness must depend on s3a-agent-registry"
     );
 
-    let pack_deps = by_name
-        .get("s3a-pack-scholar")
-        .expect("workspace must contain s3a-pack-scholar");
+    let pack_deps = manifest_deps(&crates.join("s3a-pack-scholar").join("Cargo.toml"));
     assert!(
         pack_deps.iter().any(|d| d == "s3a-agent-registry"),
         "s3a-pack-scholar must depend on s3a-agent-registry"
