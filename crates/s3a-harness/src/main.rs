@@ -1569,6 +1569,10 @@ fn run_agent_file_cli(args: &[String]) {
     }
 
     let sub = args[0].as_str();
+    if sub == "charter" {
+        run_agent_charter_cli(&args[1..]);
+        return;
+    }
     let mut root = PathBuf::from(".");
     let mut json_out = false;
     let mut profile_iri: Option<String> = None;
@@ -1682,7 +1686,169 @@ fn run_agent_file_cli(args: &[String]) {
         }
         other => {
             eprintln!(
-                "Unknown agent subcommand '{}'. Expected init, list, or seal.",
+                "Unknown agent subcommand '{}'. Expected init, list, seal, or charter.",
+                other
+            );
+            std::process::exit(1);
+        }
+    }
+}
+
+fn run_agent_charter_cli(args: &[String]) {
+    if args.is_empty() {
+        eprintln!("Usage: s3a-harness agent charter <set|show> ...");
+        std::process::exit(1);
+    }
+
+    let sub = args[0].as_str();
+    let mut root = PathBuf::from(".");
+    let mut json_out = false;
+    let mut replace = false;
+    let mut from_path: Option<PathBuf> = None;
+    let mut manual_path: Option<PathBuf> = None;
+    let mut positional: Vec<String> = Vec::new();
+
+    let mut i = 1;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--root" if i + 1 < args.len() => {
+                root = PathBuf::from(&args[i + 1]);
+                i += 2;
+            }
+            "--from" if i + 1 < args.len() => {
+                from_path = Some(PathBuf::from(&args[i + 1]));
+                i += 2;
+            }
+            "--manual" if i + 1 < args.len() => {
+                manual_path = Some(PathBuf::from(&args[i + 1]));
+                i += 2;
+            }
+            "--replace" => {
+                replace = true;
+                i += 1;
+            }
+            "--json" => {
+                json_out = true;
+                i += 1;
+            }
+            other => {
+                positional.push(other.to_string());
+                i += 1;
+            }
+        }
+    }
+
+    match sub {
+        "set" => {
+            let Some(name) = positional.first() else {
+                eprintln!(
+                    "Usage: s3a-harness agent charter set <Name> --from <charter.json> [--manual <manual.md>] [--replace] [--root <dir>]"
+                );
+                std::process::exit(1);
+            };
+            let Some(from) = from_path else {
+                eprintln!("Missing required --from <charter.json>");
+                std::process::exit(1);
+            };
+            let raw_input = match std::fs::read_to_string(&from) {
+                Ok(s) => s,
+                Err(e) => {
+                    eprintln!("Error reading charter input '{}': {}", from.display(), e);
+                    std::process::exit(1);
+                }
+            };
+            let input: s3a_harness::AgentCharterInput = match serde_json::from_str(&raw_input) {
+                Ok(v) => v,
+                Err(e) => {
+                    eprintln!("Invalid charter JSON '{}': {}", from.display(), e);
+                    std::process::exit(1);
+                }
+            };
+            let manual_text = match manual_path {
+                Some(ref mp) => match std::fs::read_to_string(mp) {
+                    Ok(s) => Some(s),
+                    Err(e) => {
+                        eprintln!("Error reading manual '{}': {}", mp.display(), e);
+                        std::process::exit(1);
+                    }
+                },
+                None => None,
+            };
+
+            match s3a_harness::set_agent_charter(
+                &root,
+                name,
+                &input,
+                manual_text.as_deref(),
+                replace,
+            ) {
+                Ok(charter) => {
+                    println!(
+                        "Stored charter for '{}' (agent_id={})",
+                        charter.agent_name, charter.agent_id
+                    );
+                }
+                Err(e) => {
+                    eprintln!("Error setting charter for '{}': {}", name, e);
+                    std::process::exit(1);
+                }
+            }
+        }
+        "show" => {
+            let Some(name) = positional.first() else {
+                eprintln!("Usage: s3a-harness agent charter show <Name> [--json] [--root <dir>]");
+                std::process::exit(1);
+            };
+            let path = match s3a_harness::named_agent::agent_file_path(&root, name) {
+                Ok(p) => p,
+                Err(e) => {
+                    eprintln!("Invalid agent name '{}': {}", name, e);
+                    std::process::exit(1);
+                }
+            };
+            match s3a_harness::load_agent_charter_with_manual(&root, name) {
+                Ok(None) => {
+                    if json_out {
+                        println!("null");
+                    } else {
+                        println!("No charter stored in {}", path.display());
+                    }
+                }
+                Ok(Some((charter, manual_opt))) => {
+                    if json_out {
+                        let mut val = serde_json::to_value(&charter).unwrap();
+                        if let Some(text) = manual_opt {
+                            val["job_manual_text"] = serde_json::Value::String(text);
+                        }
+                        println!("{}", serde_json::to_string_pretty(&val).unwrap());
+                    } else {
+                        println!(
+                            "Agent:           {} ({})",
+                            charter.agent_name, charter.agent_id
+                        );
+                        println!("Principal:       {}", charter.principal);
+                        println!("Job description: {}", charter.job_description);
+                        println!("Prime directive: {}", charter.prime_directive);
+                        println!("Goals:           {}", charter.goals.join("; "));
+                        println!("Skills:          {}", charter.skills.join(", "));
+                        println!("Tools:           {}", charter.tools.join(", "));
+                        match charter.job_manual {
+                            Some(m) => {
+                                println!("Job manual:      {} bytes (sha256={})", m.bytes, m.sha256)
+                            }
+                            None => println!("Job manual:      no job manual"),
+                        }
+                    }
+                }
+                Err(e) => {
+                    eprintln!("Error reading charter for '{}': {}", name, e);
+                    std::process::exit(1);
+                }
+            }
+        }
+        other => {
+            eprintln!(
+                "Unknown agent charter subcommand '{}'. Expected set or show.",
                 other
             );
             std::process::exit(1);
