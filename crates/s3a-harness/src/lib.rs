@@ -15,6 +15,7 @@ pub mod mcp;
 pub mod model;
 pub mod named_agent;
 pub mod permissions;
+pub mod profile;
 pub mod proxy;
 pub mod repair;
 pub mod runtime;
@@ -69,6 +70,11 @@ pub use model::{
     OpenAiHttpAdapter,
 };
 pub use named_agent::ensure_agent_file_writable;
+pub use profile::{
+    known_profile_ids, parse_profile_id, profile_for, Profile, ProfileError, ProfileId,
+    PROFILE_ID_ADMIN_OFFICE, PROFILE_ID_BOOKKEEPING, PROFILE_ID_MAINTENANCE, PROFILE_ID_RESELLER,
+    PROFILE_ID_SCHOLAR, SCHOLAR_DECLARED_CAPABILITIES,
+};
 pub use proxy::{
     AuthType, CredentialProxy, EgressAuditRecord, EgressRequest, EgressResponse, HostAllowlist,
     MemorySecretStore, NamedConnection, OsSecretStore, ProxyDecision, ProxyError,
