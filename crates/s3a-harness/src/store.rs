@@ -81,6 +81,7 @@ pub trait Store: Send + Sync {
 pub struct LocalStore {
     db_path: PathBuf,
     read_only: bool,
+    is_named_agent: bool,
     agent_registry: Vec<AgentRegistryRecord>,
 }
 
@@ -89,6 +90,7 @@ impl LocalStore {
         Self {
             db_path: db_path.as_ref().to_path_buf(),
             read_only,
+            is_named_agent: false,
             agent_registry: seed_default_agents(),
         }
     }
@@ -104,6 +106,7 @@ impl LocalStore {
         Ok(Self {
             db_path: path,
             read_only,
+            is_named_agent: true,
             agent_registry,
         })
     }
@@ -117,6 +120,9 @@ impl Store for LocalStore {
     fn record_xapi_statement(&self, statement: &Value) -> Result<String, StoreError> {
         if self.read_only {
             return Err(StoreError::ReadOnly);
+        }
+        if self.is_named_agent {
+            crate::named_agent::ensure_agent_file_writable(&self.db_path)?;
         }
 
         // 1. Validate compliance with research traceability / scholar profile
