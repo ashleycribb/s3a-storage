@@ -548,9 +548,8 @@ fn write_new_key_file(path: &Path, hex: &str, _mode: u32) -> Result<(), String> 
         options.mode(_mode);
     }
 
-    let io_error = |error: io::Error| {
-        format!("could not write key output '{}': {}", path.display(), error)
-    };
+    let io_error =
+        |error: io::Error| format!("could not write key output '{}': {}", path.display(), error);
     let mut file = options.open(path).map_err(&io_error)?;
     let written: io::Result<()> = (|| {
         #[cfg(unix)]

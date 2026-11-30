@@ -133,7 +133,11 @@ fn test_keygen_preserves_existing_outputs() {
             "{name}: keygen must refuse a collision"
         );
         let error = String::from_utf8_lossy(&out.stderr);
-        let conflicting = if has_private { "vault.key" } else { "vault.pub" };
+        let conflicting = if has_private {
+            "vault.key"
+        } else {
+            "vault.pub"
+        };
         assert!(error.contains(conflicting), "{name}: {error}");
         assert!(error.contains("unused"), "{name}: {error}");
         for (path, exists, data) in originals {
@@ -182,7 +186,10 @@ fn test_keygen_does_not_change_existing_output_directory_mode() {
         "{}",
         String::from_utf8_lossy(&out.stderr)
     );
-    assert_eq!(fs::metadata(&tmp).unwrap().permissions().mode() & 0o777, 0o750);
+    assert_eq!(
+        fs::metadata(&tmp).unwrap().permissions().mode() & 0o777,
+        0o750
+    );
     fs::remove_dir_all(tmp).unwrap();
 }
 
