@@ -54,6 +54,7 @@ pub fn print_stack_help() {
     println!();
     println!("COMMANDS:");
     println!("  init     Initialize stack.toml and docker-compose.yml");
+    println!("           --profile <id>   Required domain profile (no default, no fallback)");
     println!("           [--provider <local|gemini|anthropic|gateway>]");
     println!("  up       Start all stack services and verify live health");
     println!("           [--docker] [--native] [--foreground] [--config <path>]");
@@ -74,18 +75,25 @@ pub fn print_stack_help() {
 
 fn handle_init(args: &[String], _verbose: bool) {
     let mut provider = None;
+    let mut profile = None;
     let mut i = 0;
     while i < args.len() {
         if args[i] == "--provider" && i + 1 < args.len() {
             provider = Some(args[i + 1].as_str());
             i += 2;
+        } else if args[i] == "--profile" && i + 1 < args.len() {
+            profile = Some(args[i + 1].as_str());
+            i += 2;
+        } else if args[i] == "--profile" {
+            eprintln!("error: --profile is required (no default, no fallback)");
+            std::process::exit(1);
         } else {
             i += 1;
         }
     }
 
     let mgr = StackManager::new(".");
-    match mgr.init(provider) {
+    match mgr.init(provider, profile) {
         Ok((cfg, compose)) => {
             println!("Initialized S3A self-hosted stack configuration:");
             println!("  Config:  {}", cfg.display());
@@ -137,7 +145,7 @@ fn handle_up(args: &[String], _verbose: bool) {
             config_path.display()
         );
         let mgr = StackManager::new(".");
-        if let Err(e) = mgr.init(None) {
+        if let Err(e) = mgr.init(None, None) {
             eprintln!("Failed to initialize stack: {}", e);
             std::process::exit(1);
         }

@@ -64,6 +64,8 @@ fn test_agent_init_list_delete_and_empty_dir() {
             "ResearchAssistant",
             "--root",
             root.to_str().unwrap(),
+            "--profile",
+            "scholar",
         ])
         .output()
         .unwrap();
@@ -80,6 +82,8 @@ fn test_agent_init_list_delete_and_empty_dir() {
             "CitationChecker",
             "--root",
             root.to_str().unwrap(),
+            "--profile",
+            "scholar",
         ])
         .output()
         .unwrap();
@@ -106,8 +110,14 @@ fn test_agent_init_list_delete_and_empty_dir() {
         ra_rec.flags,
         AGENT_FLAG_ACTIVE | AGENT_FLAG_REQUIRES_HUMAN_GATE
     );
-    assert_eq!(ra_rec.xapi_profile_iri_hash, hash_iri(SCHOLAR_XAPI_PROFILE_IRI));
-    assert_eq!(ra_rec.owl_ontology_iri_hash, hash_iri(SCHOLAR_OWL_ONTOLOGY_IRI));
+    assert_eq!(
+        ra_rec.xapi_profile_iri_hash,
+        hash_iri(SCHOLAR_XAPI_PROFILE_IRI)
+    );
+    assert_eq!(
+        ra_rec.owl_ontology_iri_hash,
+        hash_iri(SCHOLAR_OWL_ONTOLOGY_IRI)
+    );
 
     let cc_reader = MmapReader::open(&cc_path).unwrap();
     let cc_sieve = QuerySieve::new(&cc_reader);
@@ -137,7 +147,11 @@ fn test_agent_init_list_delete_and_empty_dir() {
         .unwrap();
     assert!(after_del.status.success());
     let after_stdout = String::from_utf8_lossy(&after_del.stdout);
-    assert!(after_stdout.contains("ResearchAssistant"), "{}", after_stdout);
+    assert!(
+        after_stdout.contains("ResearchAssistant"),
+        "{}",
+        after_stdout
+    );
     assert!(
         !after_stdout.contains("CitationChecker"),
         "Deleted agent must disappear from agent list: {}",
@@ -152,7 +166,15 @@ fn test_agent_init_rejects_invalid_names_and_duplicates() {
 
     for bad in ["../escape", "foo/bar", "foo\\bar", "bad name", ".."] {
         let out = Command::new(harness_bin())
-            .args(["agent", "init", bad, "--root", root.to_str().unwrap()])
+            .args([
+                "agent",
+                "init",
+                bad,
+                "--root",
+                root.to_str().unwrap(),
+                "--profile",
+                "scholar",
+            ])
             .output()
             .unwrap();
         assert!(
@@ -169,6 +191,8 @@ fn test_agent_init_rejects_invalid_names_and_duplicates() {
             "ResearchAssistant",
             "--root",
             root.to_str().unwrap(),
+            "--profile",
+            "scholar",
         ])
         .output()
         .unwrap();
@@ -177,7 +201,9 @@ fn test_agent_init_rejects_invalid_names_and_duplicates() {
     let ra_path = root.join("agents").join("ResearchAssistant.s3a");
     let before_id = {
         let reader = MmapReader::open(&ra_path).unwrap();
-        QuerySieve::new(&reader).query_agent_registry(None)[0].0.agent_id
+        QuerySieve::new(&reader).query_agent_registry(None)[0]
+            .0
+            .agent_id
     };
 
     let dup = Command::new(harness_bin())
@@ -187,6 +213,8 @@ fn test_agent_init_rejects_invalid_names_and_duplicates() {
             "ResearchAssistant",
             "--root",
             root.to_str().unwrap(),
+            "--profile",
+            "scholar",
         ])
         .output()
         .unwrap();
@@ -194,7 +222,9 @@ fn test_agent_init_rejects_invalid_names_and_duplicates() {
 
     let after_id = {
         let reader = MmapReader::open(&ra_path).unwrap();
-        QuerySieve::new(&reader).query_agent_registry(None)[0].0.agent_id
+        QuerySieve::new(&reader).query_agent_registry(None)[0]
+            .0
+            .agent_id
     };
     assert_eq!(before_id, after_id);
 }
@@ -206,7 +236,15 @@ fn test_named_agent_xapi_isolation_and_seal_verify() {
 
     for name in ["ResearchAssistant", "CitationChecker"] {
         let out = Command::new(harness_bin())
-            .args(["agent", "init", name, "--root", root.to_str().unwrap()])
+            .args([
+                "agent",
+                "init",
+                name,
+                "--root",
+                root.to_str().unwrap(),
+                "--profile",
+                "scholar",
+            ])
             .output()
             .unwrap();
         assert!(
@@ -295,5 +333,8 @@ fn test_named_agent_xapi_isolation_and_seal_verify() {
 
     let ra_path = root.join("agents").join("ResearchAssistant.s3a");
     let report = verify_sealed_archive(&ra_path, None).unwrap();
-    assert!(report.is_sealed, "Sealed agent archive must pass verify_sealed_archive");
+    assert!(
+        report.is_sealed,
+        "Sealed agent archive must pass verify_sealed_archive"
+    );
 }
