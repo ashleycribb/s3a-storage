@@ -127,6 +127,15 @@ fn scholar_registry_record_size_matches_struct() {
     let mut reg = TileTypeRegistry::new();
     register_pack_types(&mut reg).expect("register pack types");
     for (type_id, size) in scholar_types() {
+        // Flagged 027: tile 18 moved to s3a-core and is no longer registered
+        // by the scholar pack descriptors. Schema size is still checked above.
+        if type_id == ScholarTileType::AGENT_REGISTRY {
+            assert!(
+                reg.get(type_id).is_none(),
+                "scholar pack must not re-register core tile 18"
+            );
+            continue;
+        }
         let desc = reg
             .get(type_id)
             .unwrap_or_else(|| panic!("type {} not registered", type_id));

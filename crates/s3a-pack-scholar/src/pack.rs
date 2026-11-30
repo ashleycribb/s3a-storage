@@ -20,7 +20,9 @@ impl ScholarTileType {
     pub const SRS_WORKSPACE: u32 = 14;
     /// Hyper-Tile 15: Scholar Research Snapshot Manifest Header (SrsManifestHeader, 512 bytes)
     pub const SRS_MANIFEST: u32 = 15;
-    /// Hyper-Tile 18: Task Agent Registry (AgentRegistryRecord, 64 bytes)
+    /// Hyper-Tile 18: Task Agent Registry (AgentRegistryRecord, 64 bytes).
+    /// Compatibility alias: tile 18 moved to s3a-core (`TILE_TYPE_AGENT_REGISTRY`).
+    /// The pack no longer owns this tile and no longer requires ADDON_EDU to write it.
     pub const AGENT_REGISTRY: u32 = 18;
     /// Hyper-Tile 20: Research Notes & Verified Claims (ScholarNoteClaimRecord, 160 bytes)
     pub const NOTE_CLAIMS: u32 = 20;
@@ -97,19 +99,6 @@ pub static SCHOLAR_DESCRIPTORS: &[TileTypeDescriptor] = &[
     TileTypeDescriptor {
         tile_type: ScholarTileType::SRS_MANIFEST,
         name: "srs_manifest",
-        owner_pack: "Scholar Pack",
-        lifecycle: TileLifecycle::Active,
-        required_addon: Some(ADDON_EDU),
-        record_size: 64,
-        current_layout_version: 1,
-        min_supported_layout_version: 1,
-        flags: TileTypeFlags::from_bits_truncate(
-            TileTypeFlags::FIXED_POD.bits() | TileTypeFlags::COPY_THROUGH_COMPACT.bits(),
-        ),
-    },
-    TileTypeDescriptor {
-        tile_type: ScholarTileType::AGENT_REGISTRY,
-        name: "agent_registry",
         owner_pack: "Scholar Pack",
         lifecycle: TileLifecycle::Active,
         required_addon: Some(ADDON_EDU),

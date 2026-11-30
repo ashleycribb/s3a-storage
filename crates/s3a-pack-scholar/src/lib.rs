@@ -3,14 +3,16 @@
 //! Provides educational, academic literature, cognitive provenance, and SRS/LRS semantics
 //! as an independent domain pack for S3A Database.
 //!
-//! Owns Hyper-Tiles 10..=18:
+//! Owns Hyper-Tiles 10..=15, 20, 32 (and committee tile 96). Tile 18
+//! (`AgentRegistryRecord`) moved to `s3a-core` so non-scholar profiles can
+//! write a named agent file without `ADDON_EDU`. This pack still re-exports
+//! the record type and keeps `ScholarTileType::AGENT_REGISTRY = 18` as an alias.
 //! - Tile 10: Human Researcher Decision Ledger (`HumanLrsRecord`)
 //! - Tile 11: AI Agent Step Trace Log (`AiTraceRecord`)
 //! - Tile 12: Academic Paper Corpus (`AcademicPaperRecord`)
 //! - Tile 13: Research Knowledge Graph (`ResearchGraphEdgeRecord`)
 //! - Tile 14: Scholar Research Workspace Context (`SrsWorkspaceRecord`)
 //! - Tile 15: Scholar Research Snapshot Manifest (`SrsManifestHeader`)
-//! - Tile 18: Task Agent Registry (`AgentRegistryRecord`)
 
 pub mod add_paper;
 pub mod committee;

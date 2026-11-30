@@ -79,12 +79,6 @@ pub fn init_named_agent_file(
             path.display()
         )));
     }
-    if profile.addon_mask() == 0 {
-        return Err(StoreError::Validation(format!(
-            "profile '{}' is a stub with no MCP or agent-file pack; Tile 18 AgentRegistryRecord still belongs to the scholar pack and requires addon 0x0001. Refusing to enable scholar ADDON_EDU or write scholar IRIs (no fallback)",
-            profile.id().as_str()
-        )));
-    }
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
