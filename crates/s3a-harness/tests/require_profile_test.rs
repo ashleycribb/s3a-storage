@@ -257,6 +257,10 @@ fn case6_agent_init_profile_scholar_uses_today_s_constants() {
 
 #[test]
 fn case7_agent_init_stub_profile_does_not_write_scholar_iris() {
+    // Flagged 027 edit: once Tile 18 is a core tile, stub agent init must
+    // succeed and write a file with no scholar IRIs, no ADDON_EDU, and zero
+    // scholar tool bits (it used to fail closed because tile 18 required
+    // ADDON_EDU).
     let guard = TempDirGuard::new("init_stub");
     let root = guard.path.to_str().unwrap();
     for (name, id) in [
@@ -268,29 +272,24 @@ fn case7_agent_init_stub_profile_does_not_write_scholar_iris() {
         let out = run_harness(&["agent", "init", name, "--root", root, "--profile", id]);
         let text = combined_output(&out);
         assert!(
-            !out.status.success(),
-            "agent init --profile {id} must fail closed until Tile 18 moves out of the scholar pack: {text}"
+            out.status.success(),
+            "agent init --profile {id} must succeed once Tile 18 is core: {text}"
         );
-        let lower = text.to_ascii_lowercase();
+        let path = guard.path.join("agents").join(format!("{name}.s3a"));
         assert!(
-            lower.contains(id),
-            "error must name the stub profile {id}: {text}"
+            path.exists(),
+            "stub init for {id} must create a named agent file"
         );
-        assert!(
-            lower.contains("stub")
-                || lower.contains("addon")
-                || lower.contains("tile 18")
-                || lower.contains("no fallback"),
-            "error must explain the stub cannot write a scholar Tile 18 / ADDON_EDU file: {text}"
+        let reader = MmapReader::open(&path).unwrap();
+        assert_eq!(
+            reader.addon_mask() & ADDON_EDU,
+            0,
+            "stub file for {id} must not enable ADDON_EDU"
         );
-        assert!(
-            !guard
-                .path
-                .join("agents")
-                .join(format!("{name}.s3a"))
-                .exists(),
-            "stub init for {id} must not create a named agent file"
-        );
+        let rec = QuerySieve::new(&reader).query_agent_registry(None)[0].0;
+        assert_eq!(rec.xapi_profile_iri_hash, 0);
+        assert_eq!(rec.owl_ontology_iri_hash, 0);
+        assert_eq!(rec.allowed_tool_mask, 0);
         assert_ne!(
             parse_profile_id(Some(id)),
             Err(ProfileError::Missing),
