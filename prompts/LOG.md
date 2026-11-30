@@ -636,3 +636,112 @@ Notes:
   2. Confirmed `AgentRegistryRecord` and `DocumentRecordHeader` layouts were NOT changed, no new tile type was added, and `s3a-core` / `s3a-engine` source was NOT touched.
   3. Freed 107.55 GB on `C:` by removing redundant `target/` build caches inside `_archive_duplicates/`.
   4. Fail-first commit (`025e448`) was not amended; `case9b` was added in a separate commit (`6cc88d3`) after M5 revealed `case9` had different byte lengths.
+
+
+---
+
+## 022-navigator-hit-test, 2026-11-29 19:42
+Status: partial
+Base: origin/build/navigator at df2835d (`git merge-base --is-ancestor origin/feat/020-navigator-wire-geometry origin/build/navigator` exited 0; PR #5 already merged)
+Branch: feat/022-navigator-hit-test
+Commit: 1a0560d (fail-first test); 3ee6487 (implementation)
+Changed: kite-pack-tests/tests/canvas6_hit_test.rs (unmodified copy, SHA-256 215a6271f06101d9e50548b5f28716bd7f831ac5eeedb252a2fcca5e6055cb1f), crates/s3a-pack-kite/src/board_hit.rs, crates/s3a-pack-kite/src/lib.rs, crates/s3a-pack-kite/src/types.rs, crates/s3a-kite/src/server.rs
+OS: Windows (x86_64-pc-windows-gnu)
+Tests:
+  - base on df2835d (`kite-pack-tests` portable + `canvas1`..`canvas5`): 182 passed, 1 failed (`step8b_at10_cli::at10_cli_oracle`, `S3A_CLI_BIN` unset, pre-existing); `step9_open_path` & `step10_open_path` Unix-only (not run on Windows)
+  - fail-first on 1a0560d (`cargo test --test canvas6_hit_test` in `kite-pack-tests`): failed to compile with `E0432` unresolved imports (`hit_test_board`, `NodeRect`, `PortAnchor`, `WirePath`) and `E0599` missing `Hit` variants (`Port`, `Wire`, `Node`, `Board`)
+  - final on 3ee6487:
+    - `cargo test --test canvas6_hit_test`: 34 passed, 0 failed
+    - `cargo test --test canvas5_wire_geometry`: 19 passed, 0 failed
+    - `cargo test --test canvas4_viewport`: 16 passed, 0 failed
+    - `cargo test --test canvas3_check_connect`: 28 passed, 0 failed
+    - `cargo test --test canvas2_graph_document`: 21 passed, 0 failed
+    - `cargo test --test canvas1_port_types`: 15 passed, 0 failed
+    - `cargo test --no-fail-fast` (portable + canvas1..6 in `kite-pack-tests`): 216 passed, 1 failed (`step8b_at10_cli::at10_cli_oracle`, pre-existing `S3A_CLI_BIN` unset); `step9_open_path` & `step10_open_path` Unix-only (not run on Windows)
+    - `cargo clippy --test canvas6_hit_test -- -D warnings`: exit 0
+    - `rustfmt --edition 2021 --check crates/s3a-pack-kite/src/board_hit.rs crates/s3a-pack-kite/src/types.rs`: exit 0
+    - `s3a-kite` check: not run (Windows)
+  - mutation check (`cargo test --test canvas6_hit_test`, 43 variants):
+    1. Node layer before ports: 30 passed, 4 failed (`port_beats_wire_and_node_even_when_they_are_closer`, `port_that_overflows_view_space_is_an_error_not_skipped`, `wire_beats_node`, `wire_that_overflows_view_space_is_an_error_not_skipped`)
+    2. Wire layer before ports: 33 passed, 1 failed (`port_beats_wire_and_node_even_when_they_are_closer`)
+    3. Node layer before wires: 32 passed, 2 failed (`wire_beats_node`, `wire_that_overflows_view_space_is_an_error_not_skipped`)
+    4. Miss returns `Hit::None`: 20 passed, 14 failed (including `empty_slices_return_board_not_none`, `a_miss_on_every_layer_returns_board`)
+    5. Last port wins: 33 passed, 1 failed (`first_port_in_slice_order_wins`)
+    6. Last wire wins: 33 passed, 1 failed (`first_wire_in_slice_order_wins`)
+    7. Last node wins: 32 passed, 2 failed (`first_node_in_slice_order_wins`, `node_that_overflows_is_an_error_not_skipped`)
+    8. Nearest port wins: 33 passed, 1 failed (`first_port_in_slice_order_wins`)
+    9. Port compare in graph space: 32 passed, 2 failed (`port_radius_is_in_view_units`, `port_that_overflows_view_space_is_an_error_not_skipped`)
+    10. Port raw graph pos (no `to_view`): 32 passed, 2 failed (`port_radius_is_in_view_units`, `port_that_overflows_view_space_is_an_error_not_skipped`)
+    11. Port ignore viewport origin: 32 passed, 2 failed (`port_position_is_mapped_through_the_viewport_origin`, `port_that_overflows_view_space_is_an_error_not_skipped`)
+    12. Wire compare in graph space: 32 passed, 2 failed (`wire_that_overflows_view_space_is_an_error_not_skipped`, `wire_threshold_is_in_view_units`)
+    13. Wire samples no `to_view`: 32 passed, 2 failed (`wire_that_overflows_view_space_is_an_error_not_skipped`, `wire_threshold_is_in_view_units`)
+    14. Node no viewport: 32 passed, 2 failed (`node_that_overflows_is_an_error_not_skipped`, `node_size_scales_through_the_viewport`)
+    15. Node far corner unscaled: 33 passed, 1 failed (`node_size_scales_through_the_viewport`)
+    16. Node far = `view origin + width * scale`: 34 passed, 0 failed (at `identity()` `scale = 1.0`, `MAX + MAX * 1.0` still overflows to `+inf` in `node_that_overflows_is_an_error_not_skipped`; real code computes graph-space far corner first)
+    17. Node swap width and height: 31 passed, 3 failed (`node_hit_is_inclusive_on_every_edge`, `node_size_scales_through_the_viewport`, `node_that_overflows_is_an_error_not_skipped`)
+    18. Port radius fixed 5.0: 32 passed, 2 failed (`port_hit_is_euclidean_and_inclusive`, `port_radius_zero_hits_only_the_exact_point`)
+    19. Wire threshold fixed 3.0: 33 passed, 1 failed (`wire_threshold_zero_hits_only_the_polyline`)
+    20. Port `<` instead of `<=`: 29 passed, 5 failed (including `port_hit_is_euclidean_and_inclusive`)
+    21. Wire `<` instead of `<=`: 26 passed, 8 failed (including `straight_wire_hits_on_and_near_the_line`)
+    22. Node all edges exclusive: 32 passed, 2 failed (`node_size_scales_through_the_viewport`, `node_hit_is_inclusive_on_every_edge`)
+    23. Node right/bottom edges exclusive: 32 passed, 2 failed (`node_hit_is_inclusive_on_every_edge`, `node_size_scales_through_the_viewport`)
+    24. Port Chebyshev distance: 33 passed, 1 failed (`port_hit_is_euclidean_and_inclusive`)
+    25. Wire distance no clamp: 32 passed, 2 failed (`wire_distance_is_clamped_to_the_segment_ends`, `wire_threshold_is_in_view_units`)
+    26. `Hit::Port` wrong port name: 28 passed, 6 failed (including `port_hit_is_euclidean_and_inclusive`)
+    27. Always 1 segment: 33 passed, 1 failed (`bent_wire_follows_the_curve_samples_not_the_chord`)
+    28. Always 16 segments: 33 passed, 1 failed (`bent_wire_follows_the_curve_samples_not_the_chord`)
+    29. Miss last sample (`1..wire_segments`): 29 passed, 5 failed (including `wire_end_points_are_on_the_wire`)
+    30. Accept 0 segments: 33 passed, 1 failed (`zero_wire_segments_is_rejected_and_one_is_enough`)
+    31. Clamp negative radius to 0: 32 passed, 2 failed (`bad_port_radius_is_rejected_not_clamped`, `validation_order_is_pointer_radius_threshold_segments`)
+    32. `abs()` of radius: 32 passed, 2 failed (`bad_port_radius_is_rejected_not_clamped`, `validation_order_is_pointer_radius_threshold_segments`)
+    33. Clamp negative threshold to 0: 32 passed, 2 failed (`bad_wire_threshold_is_rejected_not_clamped`, `validation_order_is_pointer_radius_threshold_segments`)
+    34. Accept NaN/∞ radius: 33 passed, 1 failed (`bad_port_radius_is_rejected_not_clamped`)
+    35. Reject `-0.0` radius: 33 passed, 1 failed (`port_radius_zero_hits_only_the_exact_point`)
+    36. Accept non-finite pointer: 32 passed, 2 failed (`non_finite_pointer_is_invalid_param`, `validation_order_is_pointer_radius_threshold_segments`)
+    37. Threshold before radius: 33 passed, 1 failed (`validation_order_is_pointer_radius_threshold_segments`)
+    38. `NodeRect::new` accepts zero size: 33 passed, 1 failed (`node_rect_rejects_bad_sizes`)
+    39. `NodeRect::new` takes `abs()` of size: 33 passed, 1 failed (`node_rect_rejects_bad_sizes`)
+    40. `NodeRect::new` accepts NaN/∞: 33 passed, 1 failed (`node_rect_rejects_bad_sizes`)
+    41. Skip port `to_view` error: 33 passed, 1 failed (`port_that_overflows_view_space_is_an_error_not_skipped`)
+    42. Skip wire `to_view` error: 33 passed, 1 failed (`wire_that_overflows_view_space_is_an_error_not_skipped`)
+    43. Skip node corner/`to_view` error: 33 passed, 1 failed (`node_that_overflows_is_an_error_not_skipped`)
+    - Restored: 34 passed, 0 failed
+Test changes: none (no existing tests, fixtures, or frozen vectors touched; `canvas6_hit_test.rs` is byte-identical to `prompts/022-tests/canvas6_hit_test.rs`).
+Notes:
+  1. `gh` CLI is not authenticated on this machine, so the PR against `build/navigator` was not opened via CLI; compare URL: `https://github.com/ashleycribb/s3a-navigator-build/compare/build/navigator...feat/022-navigator-hit-test`.
+
+
+---
+
+## 022-agent-memory, 2026-11-29 19:52
+Status: done
+Base: origin/main 05a0665
+Branch: feat/022-agent-memory
+Commit: 1289ded (fail-first test); d0e55ac (strengthened case3 & case10 assertions); 44e92e2 (implementation)
+Changed: crates/s3a-harness/tests/agent_memory_test.rs, crates/s3a-harness/src/agent_memory.rs, crates/s3a-harness/src/named_agent.rs, crates/s3a-harness/src/agent_charter.rs, crates/s3a-harness/src/store.rs, crates/s3a-harness/src/lib.rs, crates/s3a-harness/src/main.rs, prompts/LOG.md
+Tests:
+  - fail-first on 1289ded (`cargo test -p s3a-harness --test agent_memory_test`): failed to compile with `error[E0432]: unresolved imports s3a_harness::ensure_agent_file_writable, s3a_harness::list_memory_sessions, s3a_harness::load_agent_memory, s3a_harness::AgentMemoryInput`
+  - `cargo test -p s3a-harness --test agent_memory_test`: 11 passed, 0 failed
+  - `cargo test -p s3a-harness --test agent_charter_test`: 11 passed, 0 failed
+  - `cargo test -p s3a-harness --test named_agent_files_test`: 3 passed, 0 failed
+  - `rustfmt --check` on all 7 touched `.rs` files: exit 0
+  - `cargo clippy --no-deps -p s3a-harness --tests -- -D warnings`: exit 0 (0 warnings in `s3a-harness`)
+  - `cargo test -p s3a-harness --no-fail-fast`: 148 passed, 2 failed (both pre-existing in `gate_approval_verbs_tests`: `gate_not_approved_by_high_score_without_verb`, `gate_rejected_by_reject_verb_high_score`)
+  - `cargo test -p s3a-core -p s3a-engine -p s3a-pack-scholar`: `s3a-core` 34 passed, `s3a-engine` 238 passed (3 ignored), `s3a-pack-scholar` 96 passed, 0 failed
+  - Mutation checks (all 10 killed):
+    1. M1 (sidecar `memory.json` instead of Tile 23): 5 passed, 6 failed (`case1`, `case2`, `case3`, `case7`, `case8`, `case10`)
+    2. M2 (`load_agent_memory` ignores `session_id`): 9 passed, 2 failed (`case2`, `case10`)
+    3. M3 (skip `agent_name`/`agent_id` check): 9 passed, 2 failed (`case3`, `case10`)
+    4. M4 (skip `prev_sha256` check): 9 passed, 2 failed (`case7`, `case10`)
+    5. M5 (accept gap in `seq`): 9 passed, 2 failed (`case7`, `case10`)
+    6. M6 (remove guard from `append_agent_memory`): 9 passed, 2 failed (`case8`, `case10`)
+    7. M7 (remove guard from `record_xapi_statement`): 9 passed, 2 failed (`case9`, `case10`)
+    8. M8 (guard treats `verify_sealed_archive` `Err` as writable): 10 passed, 1 failed (`case10`)
+    9. M9 (return hardcoded example entry when empty): 9 passed, 2 failed (`case4`, `case10`)
+    10. M10 (old inline `if let Ok` in `set_agent_charter`): `agent_charter_test` 11 passed; `agent_memory_test` 10 passed, 1 failed (`case10`)
+    - Restored: `agent_memory_test` 11 passed, 0 failed
+Notes:
+  1. Unchanged invariants: `crates/s3a-harness/src/enforcement.rs`, `crates/s3a-harness/src/permissions.rs`, `AgentRegistryRecord`, `DocumentRecordHeader`, `s3a-core`, and `s3a-engine` were NOT modified or weakened.
+  2. Guarded write paths: `set_agent_charter`, `append_agent_memory`, and `LocalStore::record_xapi_statement` when constructed via `LocalStore::for_named_agent` (`is_named_agent == true`). `LocalStore::new` (`is_named_agent == false`) remains unguarded for non-named-agent workspace stores.
+  3. Unsealed tail-replacement limit: before sealing, an append-only stream cannot prevent an offline writer with raw archive access from replacing the tail entry and subsequent entries if it recomputes valid `prev_sha256` links; sealing (`agent seal`) makes the entire archive immutable and fail-closed.
+  4. Fail-first commit (`1289ded`) was not amended; `case3` and `case10` were strengthened in `d0e55ac` after M3 and M10 initially survived.
