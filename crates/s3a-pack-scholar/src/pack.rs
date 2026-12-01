@@ -32,6 +32,12 @@ impl ScholarTileType {
     /// Human judgments on submitted work; NOT a trace tile and NOT consent-gated.
     /// Allocated in the pack band (>= 64) because 10..=32 is full.
     pub const COMMITTEE_DECISION: u32 = 96;
+    /// Hyper-Tile 97: 3Pass visual page (variable payload).
+    /// Per-page render image, positioned text layer, page class/markers, and
+    /// held-overlay refs, each with source-PDF SHA-256, 0-based page index,
+    /// and source record id. Allocated in the pack band (>= 64) because
+    /// 10..=32 is full. Does not replace or renumber tile 96.
+    pub const VISUAL_PAGE: u32 = 97;
 }
 
 pub static SCHOLAR_DESCRIPTORS: &[TileTypeDescriptor] = &[
@@ -151,6 +157,21 @@ pub static SCHOLAR_DESCRIPTORS: &[TileTypeDescriptor] = &[
             TileTypeFlags::FIXED_POD.bits() | TileTypeFlags::COPY_THROUGH_COMPACT.bits(),
         ),
     },
+    TileTypeDescriptor {
+        tile_type: ScholarTileType::VISUAL_PAGE,
+        name: "visual_page",
+        owner_pack: "Scholar Pack",
+        lifecycle: TileLifecycle::Active,
+        required_addon: Some(ADDON_EDU),
+        // Variable payload: chunk header + render/text/held bytes. record_size 0
+        // matches core BLOB / PROVENANCE variable types.
+        record_size: 0,
+        current_layout_version: 1,
+        min_supported_layout_version: 1,
+        flags: TileTypeFlags::from_bits_truncate(
+            TileTypeFlags::VARIABLE_PAYLOAD.bits() | TileTypeFlags::COPY_THROUGH_COMPACT.bits(),
+        ),
+    },
 ];
 
 /// Registers tile types for the Scholar Explorer domain pack into a registry.
@@ -187,5 +208,14 @@ impl S3AAddon for ScholarPack {
 
     fn descriptors(&self) -> &'static [TileTypeDescriptor] {
         SCHOLAR_DESCRIPTORS
+    }
+}
+
+impl ScholarPack {
+    /// Scholar types allocated in the pack band (>= 64) because `10..=32` is full.
+    /// Tile 96 is committee decisions; tile 97 is 3Pass visual pages.
+    /// This range does not change `tile_range()` (`10..=32`).
+    pub fn pack_band_tile_range() -> RangeInclusive<u32> {
+        96..=97
     }
 }

@@ -13,6 +13,8 @@ crate-type = ["cdylib"]
 [dependencies]
 pyo3 = { version = "0.23", features = ["extension-module", "abi3-py38"] }
 s3a-engine = { path = "../../crates/s3a-engine" }
+s3a-pack-scholar = { path = "../../crates/s3a-pack-scholar" }
+s3a-core = { path = "../../crates/s3a-core" }
 s3a-spec-vectors = { path = "../../crates/s3a-spec-vectors" }
 serde_json = "1.0"
 

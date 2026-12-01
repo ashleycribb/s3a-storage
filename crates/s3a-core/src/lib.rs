@@ -318,6 +318,10 @@ pub fn required_addon_for_tile(tile_type: u32) -> Option<(&'static str, u32)> {
             5 => Some(("s3a-pack-gis", ADDON_GIS)),
             6 => Some(("s3a-pack-da", ADDON_DA)),
             10..=15 | 20 => Some(("s3a-pack-scholar", ADDON_EDU)),
+            // Tile 97 is the 3Pass visual_page type (pack band). 32 and 96
+            // keep their existing no_std fall-through so this does not change
+            // prior no_std lookup behaviour for those IDs.
+            97 => Some(("s3a-pack-scholar", ADDON_EDU)),
             // Tile 18 is registered by s3a-agent-registry, not by s3a-core.
             // Unregistered / no-addon types (including 18) fall through to None.
             16..=17 => Some(("s3a-pack-ontology", ADDON_ONTOLOGY)),

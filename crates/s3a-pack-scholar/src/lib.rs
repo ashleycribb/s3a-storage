@@ -3,7 +3,7 @@
 //! Provides educational, academic literature, cognitive provenance, and SRS/LRS semantics
 //! as an independent domain pack for S3A Database.
 //!
-//! Owns Hyper-Tiles 10..=15, 20, 32 (and committee tile 96). Tile 18
+//! Owns Hyper-Tiles 10..=15, 20, 32 (and pack-band tiles 96 and 97). Tile 18
 //! (`AgentRegistryRecord`) lives in `s3a-agent-registry` so `s3a-core` can
 //! stay database-only and non-scholar profiles can write a named agent file
 //! without `ADDON_EDU`. This pack still re-exports the record type, registers
@@ -31,6 +31,7 @@ pub mod records;
 pub mod sift_render;
 pub mod snapshot;
 pub mod sync;
+pub mod visual_page;
 pub mod xapi;
 
 pub use add_paper::{
@@ -55,6 +56,14 @@ pub use evidence::{
 pub use ext::{ScholarCrudExt, ScholarQueryExt};
 pub use ingest::{ingest_scholar_intermediate_dir, ScholarIngestStats};
 pub use pack::{register_pack_types, ScholarPack, ScholarTileType};
+pub use visual_page::{
+    read_visual_page, read_visual_pages, write_visual_page, VisualHeldOverlay, VisualPage,
+    VisualPageBlobHeader, VisualPageError, VisualTextSpan, PAGE_CLASS_BLANK,
+    PAGE_CLASS_BORN_DIGITAL, PAGE_CLASS_SCANNED, VISUAL_FLAG_HAS_OCR_HELD,
+    VISUAL_FLAG_HAS_TEXT_LAYER, VISUAL_FLAG_HAS_VECTOR, VISUAL_MARKER_BLANK, VISUAL_MARKER_NONE,
+    VISUAL_MARKER_SCANNED_NO_TEXT_LAYER, VISUAL_PAGE_LAYOUT_V1,
+};
+
 #[cfg(not(target_arch = "wasm32"))]
 pub use recheck::{
     recheck_archive, MockScholarServer, RecheckItem, RecheckOptions, RecheckReport, RecheckStatus,
