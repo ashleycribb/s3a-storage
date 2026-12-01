@@ -1118,6 +1118,21 @@ pub fn register_standard_pack_types(reg: &mut TileTypeRegistry) -> Result<(), Re
         flags: TileTypeFlags::FIXED_POD | TileTypeFlags::COPY_THROUGH_COMPACT,
     })?;
 
+    // Tile 97: 3Pass visual page (variable payload). Codec and record
+    // types live in s3a-pack-scholar; this is the registry row so the
+    // write gate can resolve ADDON_EDU, matching tile 96.
+    reg.register(TileTypeDescriptor {
+        tile_type: 97,
+        name: "visual_page",
+        owner_pack: "Scholar Pack",
+        lifecycle: TileLifecycle::Active,
+        required_addon: Some(crate::ADDON_EDU),
+        record_size: 0,
+        current_layout_version: 1,
+        min_supported_layout_version: 1,
+        flags: TileTypeFlags::VARIABLE_PAYLOAD | TileTypeFlags::COPY_THROUGH_COMPACT,
+    })?;
+
     Ok(())
 }
 

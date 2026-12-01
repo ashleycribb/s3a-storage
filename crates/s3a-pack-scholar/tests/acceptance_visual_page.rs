@@ -80,9 +80,7 @@ fn pin_page() -> VisualPage {
 
 fn open_edu_archive(path: &PathBuf) -> S3ACrudEngine {
     let engine = S3ACrudEngine::open_or_create(path).expect("create archive");
-    engine
-        .enable_addon(ADDON_EDU)
-        .expect("enable ADDON_EDU");
+    engine.enable_addon(ADDON_EDU).expect("enable ADDON_EDU");
     engine
 }
 
@@ -187,7 +185,8 @@ fn at_vp_04_write_rejects_missing_provenance() {
 
     let mut zero_id = pin_page();
     zero_id.source_record_id = [0u8; 16];
-    let err = write_visual_page(&path, &zero_id).expect_err("zero source record id must be rejected");
+    let err =
+        write_visual_page(&path, &zero_id).expect_err("zero source record id must be rejected");
     assert!(
         matches!(err, VisualPageError::MissingProvenance { .. })
             || err.to_string().to_ascii_lowercase().contains("provenance")
