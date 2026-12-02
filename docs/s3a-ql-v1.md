@@ -153,6 +153,14 @@ FUSE TILES FROM ("day1.s3a", "day2.s3a") INTO "week.s3a"
 WITH (PURGE_TOMBSTONES = TRUE, RESOLVE_VERSIONED_UPDATES = TRUE);
 ```
 
+### 3.6 Graph Statements (`TRAVERSE`, `NEIGHBORS`, `PATH`)
+```sql
+TRAVERSE FROM <node> [VIA <type>] DEPTH <n> IN <archive>;
+NEIGHBORS <node> FROM <archive>;
+PATH <from> TO <to> [VIA <type>] FROM <archive>;
+```
+The archive path (`IN <archive>` / `FROM <archive>`) is **required**. A graph statement without an archive path fails with `parse_error` (`"Missing archive path in <STATEMENT> statement: expected <IN|FROM> \"<archive>\""`).
+
 ---
 
 ## 4. Error Model & Machine-Readable JSON

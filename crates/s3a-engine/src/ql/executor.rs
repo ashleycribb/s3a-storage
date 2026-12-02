@@ -320,8 +320,24 @@ impl S3AQLEngine {
         })
     }
 
+    fn require_graph_archive_path<'a>(
+        archive_path: Option<&'a str>,
+        stmt: &str,
+        keyword: &str,
+    ) -> Result<&'a str, QlError> {
+        archive_path.ok_or_else(|| QlError::Parse {
+            message: format!(
+                "Missing archive path in {} statement: expected {} \"<archive>\"",
+                stmt, keyword
+            ),
+            line: 0,
+            col: 0,
+        })
+    }
+
     fn execute_traverse(traverse: &TraverseStatement) -> Result<QueryResult, QlError> {
-        let path = traverse.archive_path.as_deref().unwrap_or("my.s3a");
+        let path =
+            Self::require_graph_archive_path(traverse.archive_path.as_deref(), "TRAVERSE", "IN")?;
         let index = crate::graph::GraphIndex::build_from_file(path).map_err(QlError::Io)?;
         let (visited_nodes, edges) = index.traverse(
             &traverse.from_node,
@@ -338,7 +354,11 @@ impl S3AQLEngine {
     }
 
     fn execute_neighbors(neighbors: &NeighborsStatement) -> Result<QueryResult, QlError> {
-        let path = neighbors.archive_path.as_deref().unwrap_or("my.s3a");
+        let path = Self::require_graph_archive_path(
+            neighbors.archive_path.as_deref(),
+            "NEIGHBORS",
+            "FROM",
+        )?;
         let index = crate::graph::GraphIndex::build_from_file(path).map_err(QlError::Io)?;
         let results = index.neighbors(&neighbors.node);
         Ok(QueryResult::GraphNeighbors {
@@ -348,7 +368,8 @@ impl S3AQLEngine {
     }
 
     fn execute_path(path_stmt: &PathStatement) -> Result<QueryResult, QlError> {
-        let path = path_stmt.archive_path.as_deref().unwrap_or("my.s3a");
+        let path =
+            Self::require_graph_archive_path(path_stmt.archive_path.as_deref(), "PATH", "FROM")?;
         let index = crate::graph::GraphIndex::build_from_file(path).map_err(QlError::Io)?;
         let opt = index.find_path(
             &path_stmt.from_node,
