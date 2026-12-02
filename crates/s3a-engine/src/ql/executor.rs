@@ -500,11 +500,13 @@ impl S3AQLEngine {
     }
 }
 
+type ComposeSpec<'a> = (&'a Vec<f32>, f32, Option<[f32; 3]>, f32, Option<f64>, f32);
+
 struct EmbeddingsFilter<'a> {
     target_vec: Option<&'a Vec<f32>>,
     metric: SimilarityMetric,
     threshold: f32,
     min_t: u64,
     max_t: u64,
-    compose_opt: Option<(&'a Vec<f32>, f32, Option<[f32; 3]>, f32, Option<f64>, f32)>,
+    compose_opt: Option<ComposeSpec<'a>>,
 }
