@@ -110,6 +110,15 @@ Usage:
 
   s3a-harness loop-demo
     Run autonomous inquiry demo with confidence tiers
+
+  s3a-harness agent human <add|revoke|list> [OPTIONS]
+    Manage Ed25519 human public keys in <root>/humans/registry.s3a
+    add <HumanId> --pub <path.pub> [--root <dir>]
+    revoke <HumanId> --pub <path.pub> [--root <dir>]
+    list [--json] [--root <dir>]
+
+  s3a-harness agent assess sign <Name> --seq <n> --human <HumanId> --key <path.key> [--root <dir>]
+    Sign a recorded human assessment with an Ed25519 private key file
 ```
 
 ---
