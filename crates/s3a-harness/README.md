@@ -139,6 +139,8 @@ Usage:
 | `s3a_viewer_get_history` | Get version control commit history and branch timeline from `s3a-vcs`. |
 | `s3a_viewer_get_approval_status` | Get cryptographic signature, SHA-256 fingerprint, and human approval status. |
 
+The viewer tools (and the `ui://viewer` / `ui://record-viewer` resources) only read files inside the sandbox root. A relative `file` (also accepted as `file_path` or `path`) is resolved relative to the root, not the process working directory. `..` components, paths outside the root, and symlinks or junctions that leave the root are refused with a `Sandbox violation:` result (a JSON-RPC `-32602` error for `resources/read`). When `file` is omitted the sandbox default db is used, as before.
+
 ### Scholar MCP tools (--profile scholar only)
 
 | Tool Name | Description |
