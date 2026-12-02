@@ -165,29 +165,10 @@ impl S3AQLEngine {
                 })
             }
             SiftDomain::Telemetry => {
+                let (min_ts, max_ts, sensor_id, metric_id) =
+                    Self::parse_telemetry_conditions(&sift.conditions)?;
                 let reader = MmapReader::open(&sift.from_path).map_err(QlError::Io)?;
                 let sieve = QuerySieve::new(&reader);
-
-                let mut min_ts = 0u64;
-                let mut max_ts = u64::MAX;
-                let mut sensor_id = None;
-                let mut metric_id = None;
-
-                for cond in &sift.conditions {
-                    match cond {
-                        Condition::TimeBetween(min, max) => {
-                            min_ts = *min;
-                            max_ts = *max;
-                        }
-                        Condition::SensorId(sid) => {
-                            sensor_id = Some(*sid);
-                        }
-                        Condition::MetricId(mid) => {
-                            metric_id = Some(*mid);
-                        }
-                        _ => {}
-                    }
-                }
 
                 let records =
                     sieve.query_telemetry_with_coords(min_ts, max_ts, sensor_id, metric_id);
@@ -198,49 +179,14 @@ impl S3AQLEngine {
                 Ok(QueryResult::TelemetryList(limited))
             }
             SiftDomain::Embeddings => {
+                let filter = Self::parse_embeddings_conditions(&sift.conditions)?;
+                let target_vec = filter.target_vec;
+                let metric = filter.metric;
+                let threshold = filter.threshold;
+                let min_t = filter.min_t;
+                let max_t = filter.max_t;
+                let compose_opt = filter.compose_opt;
                 let reader = MmapReader::open(&sift.from_path).map_err(QlError::Io)?;
-                let mut target_vec = None;
-                let mut metric = SimilarityMetric::Cosine;
-                let mut threshold = 0.0f32;
-                let mut min_t = 0u64;
-                let mut max_t = u64::MAX;
-                let mut compose_opt = None;
-
-                for cond in &sift.conditions {
-                    match cond {
-                        Condition::TimeBetween(min, max) => {
-                            min_t = *min;
-                            max_t = *max;
-                        }
-                        Condition::Similarity {
-                            vector,
-                            metric: m,
-                            threshold: t,
-                        } => {
-                            target_vec = Some(vector);
-                            metric = *m;
-                            threshold = *t;
-                        }
-                        Condition::AlgebraicCompose {
-                            vector,
-                            vector_weight,
-                            spatial_target,
-                            spatial_weight,
-                            halflife_secs,
-                            time_weight,
-                        } => {
-                            compose_opt = Some((
-                                vector,
-                                *vector_weight,
-                                *spatial_target,
-                                *spatial_weight,
-                                *halflife_secs,
-                                *time_weight,
-                            ));
-                        }
-                        _ => {}
-                    }
-                }
 
                 let mut results = Vec::new();
 
@@ -426,4 +372,139 @@ impl S3AQLEngine {
             }),
         }
     }
+
+    fn condition_keyword(cond: &Condition) -> &'static str {
+        match cond {
+            Condition::TimeBetween(..) => "TIME",
+            Condition::SensorId(..) => "SENSOR_ID",
+            Condition::MetricId(..) => "METRIC_ID",
+            Condition::ActorId(..) => "ACTOR_ID",
+            Condition::VerbId(..) => "VERB_ID",
+            Condition::SpatialBoxSimplex { .. } => "SPATIAL_BOX",
+            Condition::GisLatitudeBetween(..) => "LATITUDE",
+            Condition::GisLongitudeBetween(..) => "LONGITUDE",
+            Condition::GisElevationBetween(..) => "ELEVATION",
+            Condition::Similarity { .. } => "SIMILARITY",
+            Condition::AlgebraicCompose { .. } => "COMPOSE",
+            Condition::BlockHeightBetween(..) => "BLOCK_HEIGHT",
+        }
+    }
+
+    fn parse_telemetry_conditions(
+        conditions: &[Condition],
+    ) -> Result<(u64, u64, Option<u32>, Option<u32>), QlError> {
+        let mut min_ts = 0u64;
+        let mut max_ts = u64::MAX;
+        let mut sensor_id = None;
+        let mut metric_id = None;
+
+        for cond in conditions {
+            match cond {
+                Condition::TimeBetween(min, max) => {
+                    min_ts = *min;
+                    max_ts = *max;
+                }
+                Condition::SensorId(sid) => {
+                    sensor_id = Some(*sid);
+                }
+                Condition::MetricId(mid) => {
+                    metric_id = Some(*mid);
+                }
+                Condition::ActorId(..)
+                | Condition::VerbId(..)
+                | Condition::SpatialBoxSimplex { .. }
+                | Condition::GisLatitudeBetween(..)
+                | Condition::GisLongitudeBetween(..)
+                | Condition::GisElevationBetween(..)
+                | Condition::Similarity { .. }
+                | Condition::AlgebraicCompose { .. }
+                | Condition::BlockHeightBetween(..) => {
+                    return Err(QlError::UnsupportedCondition {
+                        domain: SiftDomain::Telemetry.as_str(),
+                        condition: Self::condition_keyword(cond),
+                    });
+                }
+            }
+        }
+
+        Ok((min_ts, max_ts, sensor_id, metric_id))
+    }
+
+    fn parse_embeddings_conditions<'a>(
+        conditions: &'a [Condition],
+    ) -> Result<EmbeddingsFilter<'a>, QlError> {
+        let mut target_vec = None;
+        let mut metric = SimilarityMetric::Cosine;
+        let mut threshold = 0.0f32;
+        let mut min_t = 0u64;
+        let mut max_t = u64::MAX;
+        let mut compose_opt = None;
+
+        for cond in conditions {
+            match cond {
+                Condition::TimeBetween(min, max) => {
+                    min_t = *min;
+                    max_t = *max;
+                }
+                Condition::Similarity {
+                    vector,
+                    metric: m,
+                    threshold: t,
+                } => {
+                    target_vec = Some(vector);
+                    metric = *m;
+                    threshold = *t;
+                }
+                Condition::AlgebraicCompose {
+                    vector,
+                    vector_weight,
+                    spatial_target,
+                    spatial_weight,
+                    halflife_secs,
+                    time_weight,
+                } => {
+                    compose_opt = Some((
+                        vector,
+                        *vector_weight,
+                        *spatial_target,
+                        *spatial_weight,
+                        *halflife_secs,
+                        *time_weight,
+                    ));
+                }
+                Condition::SensorId(..)
+                | Condition::MetricId(..)
+                | Condition::ActorId(..)
+                | Condition::VerbId(..)
+                | Condition::SpatialBoxSimplex { .. }
+                | Condition::GisLatitudeBetween(..)
+                | Condition::GisLongitudeBetween(..)
+                | Condition::GisElevationBetween(..)
+                | Condition::BlockHeightBetween(..) => {
+                    return Err(QlError::UnsupportedCondition {
+                        domain: SiftDomain::Embeddings.as_str(),
+                        condition: Self::condition_keyword(cond),
+                    });
+                }
+            }
+        }
+
+        Ok(EmbeddingsFilter {
+            target_vec,
+            metric,
+            threshold,
+            min_t,
+            max_t,
+            compose_opt,
+        })
+    }
+}
+
+struct EmbeddingsFilter<'a> {
+    target_vec: Option<&'a Vec<f32>>,
+    metric: SimilarityMetric,
+    threshold: f32,
+    min_t: u64,
+    max_t: u64,
+    compose_opt: Option<(&'a Vec<f32>, f32, Option<[f32; 3]>, f32, Option<f64>, f32)>,
 }

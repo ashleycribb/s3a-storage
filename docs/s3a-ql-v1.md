@@ -8,7 +8,7 @@ This specification defines the frozen versioned query and operations grammar for
 
 - **Storage-Direct & Analytical**: Direct zero-copy projection into SIMD-friendly Morton and Hilbert-arranged 128 KB Hyper-Tiles.
 - **Fail-Closed Domain Handoff**: Domain-specific query domains (`KINEMATICS`, `GIS_MESH`, `DA_COMMITMENTS`, `HUMAN_LRS`, `AI_TRACES`, `ACADEMIC_PAPERS`) either execute through their registered domain pack handler or fail with an explicit, actionable error.
-- **Machine-Readable Errors**: Typed `QlError` with stable error codes (`parse_error`, `pack_required`, `addon_required`, `unsupported_layout`, `not_found`, `io_error`, `internal_error`) and standard JSON serialization.
+- **Machine-Readable Errors**: Typed `QlError` with stable error codes (`parse_error`, `pack_required`, `addon_required`, `unsupported_layout`, `not_found`, `unsupported_condition`, `io_error`, `internal_error`) and standard JSON serialization.
 - **Optional Version Preamble**: Explicit `VERSION 1;` or `PRAGMA VERSION 1;` preambles allow callers to assert version compatibility upfront.
 
 ---
@@ -99,6 +99,15 @@ COMPOSE SIMILARITY TO [0.12, 0.45, -0.23, ...] WEIGHT 0.70
 LIMIT 20;
 ```
 
+#### Conditions per core domain
+
+| Core Domain | Supported `WHERE` Conditions | Other Conditions |
+|:---|:---|:---|
+| `TELEMETRY` | `TIME`, `SENSOR_ID`, `METRIC_ID` | Refused with `unsupported_condition` |
+| `EMBEDDINGS` | `TIME`, `SIMILARITY`, `COMPOSE` | Refused with `unsupported_condition` |
+
+Pack domains (`KINEMATICS`, `GIS_MESH`, `DA_COMMITMENTS`, `HUMAN_LRS`, `AI_TRACES`, `ACADEMIC_PAPERS`, `LEARNING_ACTIVITIES`) validate their own conditions inside their registered pack handlers.
+
 ### 3.4 Domain Pack SIFT Handshake
 When querying pack domains, S3A-QL delegates execution to the registered pack handler. If the pack is missing or unlinked, it fails closed with `pack_required`. If the archive does not have the capability bit enabled in its `addon_mask`, it fails closed with `addon_required`.
 
@@ -157,6 +166,7 @@ All errors emitted by the query parser or engine return typed `QlError` instance
 | `addon_required` | Archive `addon_mask` lacks required capability | `"Archive does not have capability 0x0001 ('scholar / edu') enabled"` |
 | `unsupported_layout` | Tile layout version newer than reader capabilities | `"Unsupported record layout version 2 for tile type 10"` |
 | `not_found` | Coordinate or address out of bounds | `"Record not found at coordinate L0:T999:R0"` |
+| `unsupported_condition` | `WHERE` condition not handled by this core SIFT domain | `"SIFT telemetry does not support condition 'ACTOR_ID'"` |
 | `io_error` | Filesystem or memory map error | `"The system cannot find the file specified"` |
 | `internal_error` | Unexpected engine or compactor failure | `"Compaction lock contention"` |
 
