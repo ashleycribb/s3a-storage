@@ -35,7 +35,8 @@ fn create_test_dispatcher(sandbox: Sandbox, read_only: bool) -> S3AMcpDispatcher
     let store: Arc<dyn Store> = Arc::new(LocalStore::new(&db_path, read_only));
     let p_uuid = [0x1111222233334444, 0x5555666677778888];
     let s_uuid = [0xAAAABBBBCCCCDDDD, 0xEEEEFFFF00001111];
-    let d = S3AMcpDispatcher::new(sandbox, store, p_uuid, s_uuid, 42);
+    let scholar = s3a_harness::profile_for(s3a_harness::parse_profile_id(Some("scholar")).unwrap());
+    let d = S3AMcpDispatcher::new(sandbox, store, p_uuid, s_uuid, 42, scholar);
     // The enforcement gate denies writes by default; these protocol tests install an explicit
     // policy and register a test human who can sign off human-only actions.
     let mut policy = s3a_harness::permissions::PermissionPolicy::new(

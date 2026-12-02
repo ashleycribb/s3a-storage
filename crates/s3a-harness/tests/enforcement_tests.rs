@@ -315,7 +315,8 @@ fn audit_write_failure_denies_the_call() {
 fn dispatcher(t: &Tmp) -> S3AMcpDispatcher {
     let sandbox = Sandbox::new(&t.0, false).unwrap();
     let store: Arc<dyn Store> = Arc::new(LocalStore::new(sandbox.default_db(), false));
-    S3AMcpDispatcher::new(sandbox, store, [1, 2], [3, 4], 42)
+    let scholar = s3a_harness::profile_for(s3a_harness::parse_profile_id(Some("scholar")).unwrap());
+    S3AMcpDispatcher::new(sandbox, store, [1, 2], [3, 4], 42, scholar)
 }
 fn mcp_call(d: &S3AMcpDispatcher, name: &str, args: Value) -> Value {
     let req = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": name, "arguments": args } });
