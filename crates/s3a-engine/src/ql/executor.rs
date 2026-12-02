@@ -291,7 +291,8 @@ impl S3AQLEngine {
     }
 
     fn execute_delete(del: &DeleteStatement) -> Result<QueryResult, QlError> {
-        let engine = S3ACrudEngine::open_or_create(&del.from_path).map_err(QlError::Io)?;
+        let engine = S3ACrudEngine::open(&del.from_path)
+            .map_err(|e| Self::archive_error(&del.from_path, e))?;
 
         let success = engine
             .delete_telemetry(del.sensor_id, del.metric_id, del.timestamp)
@@ -301,7 +302,8 @@ impl S3AQLEngine {
     }
 
     fn execute_compact(comp: &CompactStatement) -> Result<QueryResult, QlError> {
-        let engine = S3ACrudEngine::open_or_create(&comp.archive_path).map_err(QlError::Io)?;
+        let engine = S3ACrudEngine::open(&comp.archive_path)
+            .map_err(|e| Self::archive_error(&comp.archive_path, e))?;
 
         let new_tile_count = engine
             .purge_and_compact()
