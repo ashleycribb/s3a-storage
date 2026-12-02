@@ -1228,7 +1228,8 @@ fn case5_tampering_fails_closed() {
             .success());
         let mut s0: Value =
             serde_json::from_slice(&read_document_record(&p, SIG_0_KEY).unwrap().unwrap()).unwrap();
-        s0["human_id"] = json!("Bob");
+        let old_ts = s0["written_at_ms"].as_u64().unwrap_or(0);
+        s0["written_at_ms"] = json!(old_ts + 1);
         write_document_record_kind(
             &p,
             DOC_KIND_JSON,
@@ -1505,6 +1506,33 @@ fn case6_copied_signatures_fail() {
         DOC_KIND_JSON,
         SIG_0_KEY,
         &serde_json::to_vec(&forged).unwrap(),
+    )
+    .unwrap();
+    assert!(load_agent_assessments(root, "CitationChecker", None).is_err());
+
+    // Also test a signature entry claiming ResearchAssistant's agent_name/agent_id with a valid
+    // cryptographic signature over CitationChecker's assessment_sha256 -> only agent_name/agent_id rejects it.
+    let mut cross_agent: Value = serde_json::from_slice(&ra_sig).unwrap();
+    let cc_a0_sha = sha256_hex(&cc_a0);
+    let ra_id = cross_agent["agent_id"].as_str().unwrap().to_string();
+    let pk_hex = cross_agent["public_key_hex"].as_str().unwrap().to_string();
+    let msg = expected_signed_msg(
+        "ResearchAssistant",
+        &ra_id,
+        0,
+        &cc_a0_sha,
+        "Ashley",
+        &pk_hex,
+    );
+    let ashley_sk = SigningKey::from_bytes(&ASHLEY_SEED);
+    use ed25519_dalek::Signer;
+    cross_agent["assessment_sha256"] = json!(cc_a0_sha);
+    cross_agent["signature_hex"] = json!(hex::encode(ashley_sk.sign(&msg).to_bytes()));
+    write_document_record_kind(
+        &cc_path,
+        DOC_KIND_JSON,
+        SIG_0_KEY,
+        &serde_json::to_vec(&cross_agent).unwrap(),
     )
     .unwrap();
     assert!(load_agent_assessments(root, "CitationChecker", None).is_err());
@@ -1942,13 +1970,16 @@ fn case9_sealed_files_fail_closed_reads_work() {
     let tmp_reg = reg_path.with_extension("sealed.tmp.s3a");
     let opts = SealOptionsV2 {
         enable_parity: true,
+        k: s3a_engine::DEFAULT_SEAL_K,
+        m: s3a_engine::DEFAULT_SEAL_M,
+        prev_seal_hash: [0u8; 32],
+        seal_generation: 1,
+        write_manifest: true,
         embed_spec: true,
         title: Some("Human key registry".to_string()),
         creator: Some("s3a-harness".to_string()),
         record_roots: true,
         about: true,
-        signing_key: None,
-        signer_key_bytes: None,
     };
     seal_archive_v2(&reg_path, &tmp_reg, &opts).unwrap();
     std::fs::rename(&tmp_reg, &reg_path).unwrap();
