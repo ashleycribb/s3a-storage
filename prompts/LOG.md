@@ -789,3 +789,52 @@ Notes:
   3. Human assessor attribution is recorded as given and is NOT cryptographically verified; a session UUID does NOT need xAPI records to be assessed.
   4. Unsealed tail-replacement limit: on an unsealed file, someone with raw write access could replace or delete the last entry of a stream and the chain cannot see it because the engine keeps only the latest record per key (replacing the last rubric version is caught if any assessment pins it with `rubric_sha256`); sealing (`agent seal`) covers the file bytes.
   5. Fail-first commit (`0c73a98`) was not amended; `case9` was strengthened in `256ab3f` after M5 initially survived.
+
+
+---
+
+## 030-signed-human-assessments, 2026-12-01 19:08
+Status: done
+OS: Windows (`x86_64-pc-windows-gnu`)
+Base: origin/main f5067fa
+Branch: feat/030-signed-human-assessments
+Commit: b6d7238 (fail-first test); 751467b (fixed `SealOptionsV2` in `case9` and strengthened `case5(b)`/`case6` to kill M8/M10); f0e083b (implementation + README)
+Changed: crates/s3a-harness/tests/signed_assessment_test.rs, crates/s3a-harness/src/human_keys.rs, crates/s3a-harness/src/agent_assessment.rs, crates/s3a-harness/src/lib.rs, crates/s3a-harness/src/main.rs, crates/s3a-harness/README.md, prompts/LOG.md
+Test changes: none (no existing tests, fixtures, or frozen vectors touched)
+Tests:
+  - Baseline on f5067fa (`cargo test -p s3a-harness --no-fail-fast`): 186 passed, 2 failed (pre-existing `gate_approval_verbs_tests`: `gate_not_approved_by_high_score_without_verb`, `gate_rejected_by_reject_verb_high_score`; `proxy_tests`: 4 passed, 0 failed)
+  - fail-first on b6d7238 (`cargo test -p s3a-harness --test signed_assessment_test`): failed to compile with `error[E0432]` (unresolved `human_keys` / `sign_agent_assessment` imports), `error[E0609]` (`no field signatures on AgentAssessmentView`), and `error[E0560]` (`SealOptionsV2` field mismatch)
+  - `cargo test -p s3a-harness --test signed_assessment_test`: 11 passed, 0 failed (`case11_unix_key_permissions` is `#[cfg(unix)]`, not compiled on Windows)
+  - `cargo test -p s3a-harness --test agent_assessment_test`: 11 passed, 0 failed
+  - `cargo test -p s3a-harness --test agent_memory_test`: 11 passed, 0 failed
+  - `cargo test -p s3a-harness --test agent_charter_test`: 11 passed, 0 failed
+  - `cargo test -p s3a-harness --test named_agent_files_test`: 3 passed, 0 failed
+  - `rustfmt --check` on `human_keys.rs`, `agent_assessment.rs`, `lib.rs`, `main.rs`, `signed_assessment_test.rs`: exit 0
+  - `cargo clippy --no-deps -p s3a-harness --lib --bins --test signed_assessment_test -- -D warnings`: exit 0 (0 warnings; `--tests` only hits pre-existing `manual-pattern-char-comparison` warning in `tests/agent_registry_crate_test.rs:333`)
+  - Anti-fabrication grep on `crates/s3a-harness/src/*.rs` for test human ids (`Ashley`, `Bob`, `Carol`, `Dave`), seeds, criterion ids, notes, and summaries: 0 matches in `human_keys.rs`, `agent_assessment.rs`, `lib.rs`, `main.rs` (only pre-existing `ghcr.io/ashleycribb/...` and `ashley-e-cribb.workers.dev` URLs in `stack.rs` and `tools.rs`)
+  - `cargo test -p s3a-harness --no-fail-fast`: 197 passed, 2 failed (same 2 pre-existing `gate_approval_verbs_tests` failures; `proxy_tests`: 4 passed, 0 failed)
+  - `cargo test -p s3a-core -p s3a-engine -p s3a-pack-scholar -p s3a-agent-registry`: `s3a-agent-registry` 2 passed, `s3a-core` 34 passed, `s3a-engine` 238 passed (3 ignored), `s3a-pack-scholar` 105 passed, 0 failed
+  - Mutation checks (`cargo test -p s3a-harness --test signed_assessment_test`, 16 active killed on Windows, #17 Unix-only):
+    1. M1 (sidecar `humans/registry.json` instead of Tile 23): 2 passed, 9 failed (including `case1_registry_round_trip_from_file`)
+    2. M2 (skip signature verification on read): 9 passed, 2 failed (`case5_tampering_fails_closed`, `case6_copied_signatures_fail`)
+    3. M3 (omit `assessment_sha256` from `signed_assessment_message`): 9 passed, 2 failed (`case2_sign_then_verify_independently`, `case5_tampering_fails_closed`)
+    4. M4 (ignore `revoke` entries when computing status): 10 passed, 1 failed (`case4_revocation_and_absence_labeled_not_hidden`)
+    5. M5 (skip `--key` public key equals registered key): 10 passed, 1 failed (`case3_refusals_write_nothing`)
+    6. M6 (allow signing a self-assessment): 10 passed, 1 failed (`case3_refusals_write_nothing`)
+    7. M7 (allow signing when `assessor_id` differs from `human_id`): 10 passed, 1 failed (`case3_refusals_write_nothing`)
+    8. M8 (skip `prev_sha256` on signature stream): 10 passed, 1 failed (`case5_tampering_fails_closed`)
+    9. M9 (skip `prev_sha256` on registry stream): 10 passed, 1 failed (`case5_tampering_fails_closed`)
+    10. M10 (skip `agent_name`/`agent_id` check on signature entries): 10 passed, 1 failed (`case6_copied_signatures_fail`)
+    11. M11 (remove `ensure_agent_file_writable` from `sign_agent_assessment`): 10 passed, 1 failed (`case9_sealed_files_fail_closed_reads_work`)
+    12. M12 (remove `ensure_agent_file_writable` from `add_human_key`): 10 passed, 1 failed (`case9_sealed_files_fail_closed_reads_work`)
+    13. M13 (report `verified` when registry is missing): 10 passed, 1 failed (`case4_revocation_and_absence_labeled_not_hidden`)
+    14. M14 (call `load_human_keys` from `enforcement.rs`): 10 passed, 1 failed (`case7_signatures_grant_nothing`)
+    15. M15 (store signer seed hex in signature entry): 10 passed, 1 failed (`case8_no_secrets_stored_or_printed`)
+    16. M16 (modify stored `AgentAssessmentEntry` when signed): 6 passed, 5 failed (including `case2_sign_then_verify_independently`)
+    17. M17 (Unix-only: skip private-key permission check): not run (Windows)
+    - Restored: `signed_assessment_test` 11 passed, 0 failed
+Notes:
+  1. Confirmed NONE of the files under "Coordination with Dave's work" (`mcp.rs`, `tools.rs`, `store.rs`, `agent.rs`, `profile.rs`, `enforcement.rs`, `permissions.rs`, `named_agent.rs`, `viewer.rs`, `s3a-agent-registry`, `s3a-pack-scholar`, `s3a-core`, `s3a-engine`) were modified.
+  2. Confirmed `ensure_agent_file_writable`, `AgentRegistryRecord`, `DocumentRecordHeader`, and the 023 stored formats were NOT changed; no new tile type was added; no MCP or agent-facing tool reads or writes keys or signatures; and `EnforcementGate` does not read the registry.
+  3. Known limits: (1) `<root>/humans/registry.s3a` is only as trustworthy as write access to `<root>/humans/`, and on an unsealed file the last entry of any stream can be replaced without breaking the chain because the engine keeps only the latest record per key; (2) a replaced assessment tail is caught when a signature pins it with `assessment_sha256`; (3) human assessor attribution on unsigned assessments is still unverified.
+  4. Fail-first commit (`b6d7238`) was not amended; test fixes/strengthening were committed separately in `751467b`.

@@ -311,9 +311,13 @@ fn run_mcp_server(args: &[String]) {
         profile_raw.as_deref()
     };
     let profile = require_cli_profile(profile_arg);
-    if profile.tool_name_map().is_empty() {
+    if lrs_endpoint.is_some()
+        && !profile
+            .mcp_tool_packs()
+            .contains(&s3a_harness::McpToolPack::Scholar)
+    {
         eprintln!(
-            "error: profile '{}' is a stub with no MCP tool pack; refusing to start scholar MCP tools (no fallback)",
+            "error: --lrs-endpoint is only supported for the 'scholar' profile (not '{}')",
             profile.id().as_str()
         );
         std::process::exit(1);
@@ -345,7 +349,14 @@ fn run_mcp_server(args: &[String]) {
         Arc::new(LocalStore::new(&db_path, read_only))
     };
 
-    let dispatcher = S3AMcpDispatcher::new(sandbox, store, project_uuid, session_uuid, agent_id);
+    let dispatcher = S3AMcpDispatcher::new(
+        sandbox,
+        store,
+        project_uuid,
+        session_uuid,
+        agent_id,
+        profile,
+    );
 
     if let Some(port) = http_port {
         serve_mcp_http(dispatcher, port, root_dir);
@@ -1623,7 +1634,9 @@ fn run_eval_cli(args: &[String]) {
 
 fn run_agent_file_cli(args: &[String]) {
     if args.is_empty() {
-        eprintln!("Usage: s3a-harness agent <init|list|seal|charter|memory|rubric|assess> ...");
+        eprintln!(
+            "Usage: s3a-harness agent <init|list|seal|charter|memory|rubric|assess|human> ..."
+        );
         std::process::exit(1);
     }
 
@@ -1642,6 +1655,10 @@ fn run_agent_file_cli(args: &[String]) {
     }
     if sub == "assess" {
         run_agent_assess_cli(&args[1..]);
+        return;
+    }
+    if sub == "human" {
+        run_agent_human_cli(&args[1..]);
         return;
     }
     let mut root = PathBuf::from(".");
@@ -1771,7 +1788,7 @@ fn run_agent_file_cli(args: &[String]) {
         }
         other => {
             eprintln!(
-                "Unknown agent subcommand '{}'. Expected init, list, seal, charter, memory, rubric, or assess.",
+                "Unknown agent subcommand '{}'. Expected init, list, seal, charter, memory, rubric, assess, or human.",
                 other
             );
             std::process::exit(1);
@@ -2272,7 +2289,7 @@ fn run_agent_rubric_cli(args: &[String]) {
 
 fn run_agent_assess_cli(args: &[String]) {
     if args.is_empty() {
-        eprintln!("Usage: s3a-harness agent assess <add|show> ...");
+        eprintln!("Usage: s3a-harness agent assess <add|show|sign> ...");
         std::process::exit(1);
     }
 
@@ -2282,6 +2299,8 @@ fn run_agent_assess_cli(args: &[String]) {
     let mut human_id: Option<String> = None;
     let mut session: Option<String> = None;
     let mut from_path: Option<PathBuf> = None;
+    let mut seq_arg: Option<usize> = None;
+    let mut key_path: Option<PathBuf> = None;
     let mut json_out = false;
     let mut positional: Vec<String> = Vec::new();
 
@@ -2306,6 +2325,20 @@ fn run_agent_assess_cli(args: &[String]) {
             }
             "--from" if i + 1 < args.len() => {
                 from_path = Some(PathBuf::from(&args[i + 1]));
+                i += 2;
+            }
+            "--seq" if i + 1 < args.len() => {
+                match args[i + 1].parse::<usize>() {
+                    Ok(n) => seq_arg = Some(n),
+                    Err(e) => {
+                        eprintln!("Invalid --seq '{}': {}", args[i + 1], e);
+                        std::process::exit(1);
+                    }
+                }
+                i += 2;
+            }
+            "--key" if i + 1 < args.len() => {
+                key_path = Some(PathBuf::from(&args[i + 1]));
                 i += 2;
             }
             "--json" => {
@@ -2398,10 +2431,34 @@ fn run_agent_assess_cli(args: &[String]) {
                                     a.assessor_id
                                 );
                             } else {
-                                println!(
-                                    "Assessor: human {} (attribution recorded, not verified)",
-                                    a.assessor_id
-                                );
+                                let matching_sigs: Vec<&s3a_harness::AssessmentSignatureView> =
+                                    view.signatures
+                                        .iter()
+                                        .filter(|s| s.assessment_seq == a.seq)
+                                        .collect();
+                                if matching_sigs.is_empty() {
+                                    println!(
+                                        "Assessor: human {} (attribution recorded, not verified)",
+                                        a.assessor_id
+                                    );
+                                } else {
+                                    for sig in matching_sigs {
+                                        match sig.status.as_str() {
+                                            "verified" => println!(
+                                                "Assessor: human {} (signed; signature verified against registered key {})",
+                                                a.assessor_id, sig.public_key_hex
+                                            ),
+                                            "key_revoked" => println!(
+                                                "Assessor: human {} (signed; key revoked in registry, not verified)",
+                                                a.assessor_id
+                                            ),
+                                            _ => println!(
+                                                "Assessor: human {} (signed; key not in registry, not verified)",
+                                                a.assessor_id
+                                            ),
+                                        }
+                                    }
+                                }
                             }
                             let rubric_opt = view.rubrics.get(a.rubric_seq);
                             for s in &a.scores {
@@ -2429,9 +2486,164 @@ fn run_agent_assess_cli(args: &[String]) {
                 }
             }
         }
+        "sign" => {
+            let (Some(name), Some(seq), Some(hid), Some(kp)) =
+                (positional.first(), seq_arg, human_id, key_path)
+            else {
+                eprintln!(
+                    "Usage: s3a-harness agent assess sign <Name> --seq <n> --human <HumanId> --key <path.key> [--root <dir>]"
+                );
+                std::process::exit(1);
+            };
+            let sk = match s3a_harness::load_signing_key_file(&kp) {
+                Ok(k) => k,
+                Err(e) => {
+                    eprintln!("Error loading signing key: {}", e);
+                    std::process::exit(1);
+                }
+            };
+            match s3a_harness::sign_agent_assessment(&root, name, seq, &hid, &sk) {
+                Ok(entry) => {
+                    println!(
+                        "Signed assessment {} (seq={}, assessment_seq={})",
+                        s3a_harness::assessment_signature_key(entry.seq),
+                        entry.seq,
+                        entry.assessment_seq
+                    );
+                }
+                Err(e) => {
+                    eprintln!("Error signing assessment for '{}': {}", name, e);
+                    std::process::exit(1);
+                }
+            }
+        }
         other => {
             eprintln!(
-                "Unknown agent assess subcommand '{}'. Expected add or show.",
+                "Unknown agent assess subcommand '{}'. Expected add, show, or sign.",
+                other
+            );
+            std::process::exit(1);
+        }
+    }
+}
+
+fn run_agent_human_cli(args: &[String]) {
+    if args.is_empty() {
+        eprintln!("Usage: s3a-harness agent human <add|revoke|list> ...");
+        std::process::exit(1);
+    }
+
+    let sub = args[0].as_str();
+    let mut root = PathBuf::from(".");
+    let mut pub_path: Option<PathBuf> = None;
+    let mut json_out = false;
+    let mut positional: Vec<String> = Vec::new();
+
+    let mut i = 1;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--root" if i + 1 < args.len() => {
+                root = PathBuf::from(&args[i + 1]);
+                i += 2;
+            }
+            "--pub" if i + 1 < args.len() => {
+                pub_path = Some(PathBuf::from(&args[i + 1]));
+                i += 2;
+            }
+            "--json" => {
+                json_out = true;
+                i += 1;
+            }
+            other => {
+                positional.push(other.to_string());
+                i += 1;
+            }
+        }
+    }
+
+    match sub {
+        "add" => {
+            let (Some(human_id), Some(pp)) = (positional.first(), pub_path) else {
+                eprintln!(
+                    "Usage: s3a-harness agent human add <HumanId> --pub <path.pub> [--root <dir>]"
+                );
+                std::process::exit(1);
+            };
+            let pk_hex = match s3a_harness::load_public_key_hex_file(&pp) {
+                Ok(h) => h,
+                Err(e) => {
+                    eprintln!("Error reading public key: {}", e);
+                    std::process::exit(1);
+                }
+            };
+            match s3a_harness::add_human_key(&root, human_id, &pk_hex) {
+                Ok(entry) => {
+                    println!(
+                        "Registered human key seq={} in {}",
+                        entry.seq,
+                        s3a_harness::human_registry_path(&root).display()
+                    );
+                }
+                Err(e) => {
+                    eprintln!("Error adding human key for '{}': {}", human_id, e);
+                    std::process::exit(1);
+                }
+            }
+        }
+        "revoke" => {
+            let (Some(human_id), Some(pp)) = (positional.first(), pub_path) else {
+                eprintln!(
+                    "Usage: s3a-harness agent human revoke <HumanId> --pub <path.pub> [--root <dir>]"
+                );
+                std::process::exit(1);
+            };
+            let pk_hex = match s3a_harness::load_public_key_hex_file(&pp) {
+                Ok(h) => h,
+                Err(e) => {
+                    eprintln!("Error reading public key: {}", e);
+                    std::process::exit(1);
+                }
+            };
+            match s3a_harness::revoke_human_key(&root, human_id, &pk_hex) {
+                Ok(entry) => {
+                    println!(
+                        "Revoked human key seq={} in {}",
+                        entry.seq,
+                        s3a_harness::human_registry_path(&root).display()
+                    );
+                }
+                Err(e) => {
+                    eprintln!("Error revoking human key for '{}': {}", human_id, e);
+                    std::process::exit(1);
+                }
+            }
+        }
+        "list" => {
+            let reg_path = s3a_harness::human_registry_path(&root);
+            match s3a_harness::load_human_keys(&root) {
+                Ok(view) => {
+                    if json_out {
+                        println!("{}", serde_json::to_string_pretty(&view).unwrap());
+                    } else if view.keys.is_empty() {
+                        println!("No human keys registered in {}", reg_path.display());
+                    } else {
+                        for k in &view.keys {
+                            println!(
+                                "{}\t{}\t{}\tadd_seq={}",
+                                k.human_id, k.public_key_hex, k.status, k.add_seq
+                            );
+                        }
+                    }
+                }
+                Err(e) => {
+                    eprintln!("Error reading human key registry: {}", e);
+                    std::process::exit(1);
+                }
+            }
+        }
+        other => {
+            eprintln!(
+                "Unknown agent human subcommand '{}'. Expected add, revoke, or list.",
                 other
             );
             std::process::exit(1);

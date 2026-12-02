@@ -158,34 +158,7 @@ fn case3_mcp_profile_scholar_starts() {
     );
 }
 
-#[test]
-fn case4_mcp_stub_profiles_do_not_start_scholar_tools() {
-    for id in ["admin_office", "bookkeeping", "maintenance", "reseller"] {
-        let out = run_harness(&["mcp", "--profile", id]);
-        let text = combined_output(&out);
-        assert!(
-            !out.status.success(),
-            "mcp --profile {id} must not start the scholar MCP tool pack (no fallback): {}",
-            text
-        );
-        let lower = text.to_ascii_lowercase();
-        assert!(
-            !lower.contains("mcp server ready"),
-            "stub profile {id} must not report MCP ready as scholar: {}",
-            text
-        );
-        assert!(
-            lower.contains(id) || lower.contains("stub") || lower.contains("no mcp"),
-            "error for {id} must name the stub profile and not look like a missing-id error: {}",
-            text
-        );
-        assert_ne!(
-            parse_profile_id(Some(id)),
-            Err(ProfileError::Missing),
-            "{id} is a known stub id, not Missing"
-        );
-    }
-}
+// 029 owns stub MCP behaviour (stub profiles now start a core-only MCP server).
 
 #[test]
 fn case5_agent_init_missing_profile_is_an_error_and_writes_nothing() {

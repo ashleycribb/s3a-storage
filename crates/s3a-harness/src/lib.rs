@@ -11,7 +11,9 @@ pub mod decision;
 pub mod doctor;
 pub mod enforcement;
 pub mod eval;
+pub mod human_keys;
 pub mod mcp;
+pub mod mcp_scholar;
 pub mod model;
 pub mod named_agent;
 pub mod permissions;
@@ -43,10 +45,12 @@ pub use agent::{
     TA_VERB_PROVIDED_ANALOGY, TA_VERB_REDIRECTED,
 };
 pub use agent_assessment::{
-    append_agent_assessment, append_agent_rubric, assessment_key, load_agent_assessments,
-    rubric_key, AgentAssessmentEntry, AgentAssessmentInput, AgentAssessmentView, AgentRubricEntry,
-    AgentRubricInput, AssessmentScore, AssessmentScoreInput, Assessor, RubricCriterion,
-    RubricCriterionInput, AGENT_ASSESSMENT_PREFIX, AGENT_RUBRIC_PREFIX,
+    append_agent_assessment, append_agent_rubric, assessment_key, assessment_signature_key,
+    load_agent_assessments, rubric_key, sign_agent_assessment, signed_assessment_message,
+    AgentAssessmentEntry, AgentAssessmentInput, AgentAssessmentView, AgentRubricEntry,
+    AgentRubricInput, AssessmentScore, AssessmentScoreInput, AssessmentSignatureEntry,
+    AssessmentSignatureView, Assessor, RubricCriterion, RubricCriterionInput,
+    AGENT_ASSESSMENT_PREFIX, AGENT_ASSESSMENT_SIGNATURE_PREFIX, AGENT_RUBRIC_PREFIX,
 };
 pub use agent_charter::{
     load_agent_charter, load_agent_charter_with_manual, set_agent_charter, AgentCharter,
@@ -64,6 +68,11 @@ pub use decision::{
 };
 pub use doctor::{run_doctor, CheckResult, DoctorReport};
 pub use eval::{run_eval_set, EvalCase, EvalCaseResult, EvalResultSet};
+pub use human_keys::{
+    add_human_key, human_key_record_key, human_registry_path, load_human_keys,
+    load_public_key_hex_file, load_signing_key_file, revoke_human_key, HumanKeyEntry,
+    HumanKeyRegistryView, HumanKeyStatus, HUMAN_KEY_PREFIX,
+};
 pub use mcp::S3AMcpDispatcher;
 pub use model::{
     ChatMessage, CompletionRequest, CompletionResponse, MockModel, Model, ModelError,
@@ -76,9 +85,9 @@ pub use s3a_agent_registry::{
 };
 
 pub use profile::{
-    known_profile_ids, parse_profile_id, profile_for, Profile, ProfileError, ProfileId,
-    PROFILE_ID_ADMIN_OFFICE, PROFILE_ID_BOOKKEEPING, PROFILE_ID_MAINTENANCE, PROFILE_ID_RESELLER,
-    PROFILE_ID_SCHOLAR, SCHOLAR_DECLARED_CAPABILITIES,
+    known_profile_ids, parse_profile_id, profile_for, McpToolPack, Profile, ProfileError,
+    ProfileId, PROFILE_ID_ADMIN_OFFICE, PROFILE_ID_BOOKKEEPING, PROFILE_ID_MAINTENANCE,
+    PROFILE_ID_RESELLER, PROFILE_ID_SCHOLAR, SCHOLAR_DECLARED_CAPABILITIES,
 };
 pub use proxy::{
     AuthType, CredentialProxy, EgressAuditRecord, EgressRequest, EgressResponse, HostAllowlist,
@@ -229,14 +238,17 @@ mod tests {
         let live_db = TempArchive::new();
         let path_str = live_db.path.to_str().unwrap();
 
+        let scholar =
+            crate::profile::profile_for(crate::profile::parse_profile_id(Some("scholar")).unwrap());
+
         // 1. Initialize
         let init_req = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05"}}"#;
-        let init_resp = S3AMcpDispatcher::handle_request(init_req, path_str).unwrap();
+        let init_resp = S3AMcpDispatcher::handle_request(init_req, path_str, scholar).unwrap();
         assert!(init_resp.contains("s3a-academic-harness"));
 
         // 2. Tools List
         let list_req = r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#;
-        let list_resp = S3AMcpDispatcher::handle_request(list_req, path_str).unwrap();
+        let list_resp = S3AMcpDispatcher::handle_request(list_req, path_str, scholar).unwrap();
         assert!(list_resp.contains("s3a_search_library"));
         assert!(list_resp.contains("s3a_get_synthesis_matrix"));
         assert!(list_resp.contains("s3a_export_srs"));
