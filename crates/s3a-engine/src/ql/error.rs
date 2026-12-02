@@ -1,3 +1,8 @@
+#![deny(
+    clippy::match_wildcard_for_single_variants,
+    clippy::wildcard_enum_match_arm
+)]
+
 use std::fmt;
 use std::io;
 
@@ -168,7 +173,14 @@ impl std::error::Error for QlError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             QlError::Io(err) => Some(err),
-            _ => None,
+            QlError::Parse { .. }
+            | QlError::PackRequired { .. }
+            | QlError::AddonRequired { .. }
+            | QlError::UnsupportedLayout { .. }
+            | QlError::NotFound { .. }
+            | QlError::UnsupportedCondition { .. }
+            | QlError::ArchiveNotFound { .. }
+            | QlError::Internal(_) => None,
         }
     }
 }

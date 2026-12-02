@@ -1,3 +1,8 @@
+#![deny(
+    clippy::match_wildcard_for_single_variants,
+    clippy::wildcard_enum_match_arm
+)]
+
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock, RwLock};
 

@@ -1,3 +1,8 @@
+#![deny(
+    clippy::match_wildcard_for_single_variants,
+    clippy::wildcard_enum_match_arm
+)]
+
 use s3a_core::S3ACoordinate;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
