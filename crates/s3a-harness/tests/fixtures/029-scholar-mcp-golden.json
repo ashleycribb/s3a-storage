@@ -1,0 +1,369 @@
+{
+  "_comment": "Captured from s3a-storage origin/main f5067fa: s3a-harness mcp --profile scholar. Frozen by prompt 029.",
+  "initialize": {
+    "capabilities": {
+      "resources": {},
+      "tools": {}
+    },
+    "protocolVersion": "2024-11-05",
+    "serverInfo": {
+      "name": "s3a-academic-harness",
+      "version": "0.1.0"
+    }
+  },
+  "resources_list": {
+    "resources": [
+      {
+        "description": "Interactive Multi-View S3A Record Viewer (Scholar Research, Technical Data / TDP, Aura Backups & Devices, Manifest)",
+        "mimeType": "text/html;profile=mcp-app",
+        "name": "S3A Record Viewer",
+        "uri": "ui://viewer"
+      },
+      {
+        "description": "Interactive Multi-View S3A Record Viewer (Scholar Research, Technical Data / TDP, Aura Backups & Devices, Manifest)",
+        "mimeType": "text/html;profile=mcp-app",
+        "name": "S3A Record Viewer (Alias)",
+        "uri": "ui://record-viewer"
+      }
+    ]
+  },
+  "tools_list": {
+    "tools": [
+      {
+        "description": "Search academic research papers across 3D topic and methodology space with Skilling Hilbert curve ranking",
+        "inputSchema": {
+          "properties": {
+            "max_year": {
+              "description": "Maximum publication year",
+              "type": "integer"
+            },
+            "min_year": {
+              "description": "Minimum publication year",
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        },
+        "name": "s3a_search_library"
+      },
+      {
+        "description": "Retrieve multi-dimensional research synthesis matrix showing papers, citation counts, and evidence edges",
+        "inputSchema": {
+          "properties": {},
+          "type": "object"
+        },
+        "name": "s3a_get_synthesis_matrix"
+      },
+      {
+        "description": "Fetch dual-actor provenance cross-trace matching human oversight actions to AI agent runs via 128-bit session UUID",
+        "inputSchema": {
+          "properties": {
+            "session_uuid": {
+              "description": "Optional hexadecimal 128-bit session UUID; defaults to active session",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "name": "s3a_get_vault_audit_trail"
+      },
+      {
+        "description": "Export portable Scholar Research Snapshot container to <root>/exports/ for offline exchange or peer review",
+        "inputSchema": {
+          "properties": {},
+          "type": "object"
+        },
+        "name": "s3a_export_srs"
+      },
+      {
+        "description": "Zero-copy intake and mount of a Scholar Research Snapshot container within the sandbox root",
+        "inputSchema": {
+          "properties": {
+            "snapshot_id": {
+              "description": "Snapshot identifier or filename located within exports/ or root",
+              "type": "string"
+            }
+          },
+          "required": [
+            "snapshot_id"
+          ],
+          "type": "object"
+        },
+        "name": "s3a_intake_srs"
+      },
+      {
+        "description": "Validate and record an xAPI statement compliant with research_traceability profile and agent allowlist",
+        "inputSchema": {
+          "properties": {
+            "statement": {
+              "description": "xAPI statement object",
+              "type": "object"
+            }
+          },
+          "required": [
+            "statement"
+          ],
+          "type": "object"
+        },
+        "name": "record_xapi_statement"
+      },
+      {
+        "description": "Retrieve active research session context, participant metrics, and recent events",
+        "inputSchema": {
+          "properties": {
+            "session_id": {
+              "description": "Optional session UUID; defaults to active session",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "name": "get_session_context"
+      },
+      {
+        "description": "List all registered academic and Teacher Assistant xAPI verbs in the Scholar Explorer ontology",
+        "inputSchema": {
+          "properties": {},
+          "type": "object"
+        },
+        "name": "list_academic_verbs"
+      },
+      {
+        "description": "Retrieve an ordered timeline of researcher decisions and AI reasoning steps",
+        "inputSchema": {
+          "properties": {
+            "agent_id": {
+              "description": "Optional filter by agent ID",
+              "type": "string"
+            },
+            "limit": {
+              "description": "Maximum number of events (default: 100)",
+              "type": "integer"
+            },
+            "session_id": {
+              "description": "Optional filter by session UUID",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "name": "get_researcher_timeline"
+      },
+      {
+        "description": "Evaluate preflight hallucination risk on a candidate draft before emission",
+        "inputSchema": {
+          "properties": {
+            "candidate_confidence": {
+              "description": "Epistemic confidence score (0.00 to 1.00)",
+              "type": "number"
+            },
+            "has_vetted_analogy": {
+              "description": "Whether analogy is ontology-grounded",
+              "type": "boolean"
+            },
+            "unbound_entities": {
+              "description": "Unbound entity hashes",
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "candidate_confidence"
+          ],
+          "type": "object"
+        },
+        "name": "preflight_check"
+      },
+      {
+        "description": "Request human supervisor gate approval for a critical action (returns pending; agent must wait)",
+        "inputSchema": {
+          "properties": {
+            "action_type": {
+              "description": "Type of action requiring approval",
+              "type": "string"
+            },
+            "details": {
+              "description": "Optional action payload details",
+              "type": "object"
+            },
+            "reason": {
+              "description": "Reason human gate is needed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "action_type",
+            "reason"
+          ],
+          "type": "object"
+        },
+        "name": "request_human_gate"
+      },
+      {
+        "description": "Record human supervisor decision approving, refining, or rejecting an agent action",
+        "inputSchema": {
+          "properties": {
+            "actor_id": {
+              "description": "Human actor identifier",
+              "type": "integer"
+            },
+            "ai_coord": {
+              "description": "Optional AI coordinate being reviewed",
+              "type": "string"
+            },
+            "decision_score": {
+              "description": "Decision score (1.0 = approve, 0.0 = reject)",
+              "type": "number"
+            },
+            "gate_id": {
+              "description": "Optional gate ID to resolve",
+              "type": "string"
+            },
+            "target_object_id": {
+              "description": "Target entity or concept ID",
+              "type": "integer"
+            },
+            "verb_id": {
+              "description": "Verb ID (e.g. 0x00E1 ta-approved-draft, 0x0003 approved)",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "actor_id",
+            "verb_id",
+            "decision_score"
+          ],
+          "type": "object"
+        },
+        "name": "record_human_decision"
+      },
+      {
+        "description": "Record an AI reasoning step. Gated actions without matching human decision are rejected and logged.",
+        "inputSchema": {
+          "properties": {
+            "confidence": {
+              "description": "Agent confidence score (0.00 to 1.00)",
+              "type": "number"
+            },
+            "gate_id": {
+              "description": "Gate ID if this action was gated",
+              "type": "string"
+            },
+            "hilbert_index": {
+              "description": "Hilbert spatial index",
+              "type": "integer"
+            },
+            "human_coord": {
+              "description": "Linked human decision coordinate",
+              "type": "string"
+            },
+            "step_type": {
+              "description": "Step category identifier",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "step_type",
+            "confidence"
+          ],
+          "type": "object"
+        },
+        "name": "record_ai_step"
+      },
+      {
+        "description": "Open an S3A archive in the MCP Record Viewer, auto-detect domain view pack, and return full structured state",
+        "inputSchema": {
+          "properties": {
+            "file": {
+              "description": "Optional path to .s3a archive",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "name": "s3a_viewer_open"
+      },
+      {
+        "description": "Get hierarchical record navigation tree for an S3A archive",
+        "inputSchema": {
+          "properties": {
+            "file": {
+              "description": "Optional path to .s3a archive",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "name": "s3a_viewer_get_tree"
+      },
+      {
+        "description": "Get item metadata, domain properties, and advanced developer diagnostics for a tree node",
+        "inputSchema": {
+          "properties": {
+            "file": {
+              "description": "Optional path to .s3a archive",
+              "type": "string"
+            },
+            "node_id": {
+              "description": "Tree node identifier",
+              "type": "string"
+            }
+          },
+          "required": [
+            "node_id"
+          ],
+          "type": "object"
+        },
+        "name": "s3a_viewer_get_properties"
+      },
+      {
+        "description": "Get document preview (PDF text, SVG image, or formatted text) for a tree node",
+        "inputSchema": {
+          "properties": {
+            "file": {
+              "description": "Optional path to .s3a archive",
+              "type": "string"
+            },
+            "node_id": {
+              "description": "Tree node identifier",
+              "type": "string"
+            }
+          },
+          "required": [
+            "node_id"
+          ],
+          "type": "object"
+        },
+        "name": "s3a_viewer_get_preview"
+      },
+      {
+        "description": "Get version control commit history and branch timeline from s3a-vcs",
+        "inputSchema": {
+          "properties": {
+            "file": {
+              "description": "Optional path to .s3a archive",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "name": "s3a_viewer_get_history"
+      },
+      {
+        "description": "Get cryptographic signature, SHA-256 fingerprint, and human approval status",
+        "inputSchema": {
+          "properties": {
+            "file": {
+              "description": "Optional path to .s3a archive",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "name": "s3a_viewer_get_approval_status"
+      }
+    ]
+  }
+}
