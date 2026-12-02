@@ -1,3 +1,8 @@
+#![deny(
+    clippy::match_wildcard_for_single_variants,
+    clippy::wildcard_enum_match_arm
+)]
+
 use crate::ql::error::QlError;
 use std::fmt;
 
