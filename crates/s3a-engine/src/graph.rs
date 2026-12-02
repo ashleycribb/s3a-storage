@@ -137,10 +137,14 @@ impl GraphIndex {
     }
 
     /// Builds an adjacency index from an archive file on disk.
+    /// Returns [`io::ErrorKind::NotFound`] if the file does not exist; an existing archive with no edges returns an empty index.
     pub fn build_from_file<P: AsRef<Path>>(path: P) -> io::Result<Self> {
         let path_ref = path.as_ref();
         if !path_ref.exists() {
-            return Ok(Self::new());
+            return Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                format!("Archive not found: {}", path_ref.display()),
+            ));
         }
         let reader = MmapReader::open(path_ref)?;
         Ok(Self::build_from_reader(&reader))

@@ -335,10 +335,21 @@ impl S3AQLEngine {
         })
     }
 
+    fn archive_error(path: &str, err: std::io::Error) -> QlError {
+        if err.kind() == std::io::ErrorKind::NotFound {
+            QlError::ArchiveNotFound {
+                path: path.to_string(),
+            }
+        } else {
+            QlError::Io(err)
+        }
+    }
+
     fn execute_traverse(traverse: &TraverseStatement) -> Result<QueryResult, QlError> {
         let path =
             Self::require_graph_archive_path(traverse.archive_path.as_deref(), "TRAVERSE", "IN")?;
-        let index = crate::graph::GraphIndex::build_from_file(path).map_err(QlError::Io)?;
+        let index = crate::graph::GraphIndex::build_from_file(path)
+            .map_err(|e| Self::archive_error(path, e))?;
         let (visited_nodes, edges) = index.traverse(
             &traverse.from_node,
             traverse.via_edge_type.as_deref(),
@@ -359,7 +370,8 @@ impl S3AQLEngine {
             "NEIGHBORS",
             "FROM",
         )?;
-        let index = crate::graph::GraphIndex::build_from_file(path).map_err(QlError::Io)?;
+        let index = crate::graph::GraphIndex::build_from_file(path)
+            .map_err(|e| Self::archive_error(path, e))?;
         let results = index.neighbors(&neighbors.node);
         Ok(QueryResult::GraphNeighbors {
             node: neighbors.node.clone(),
@@ -370,7 +382,8 @@ impl S3AQLEngine {
     fn execute_path(path_stmt: &PathStatement) -> Result<QueryResult, QlError> {
         let path =
             Self::require_graph_archive_path(path_stmt.archive_path.as_deref(), "PATH", "FROM")?;
-        let index = crate::graph::GraphIndex::build_from_file(path).map_err(QlError::Io)?;
+        let index = crate::graph::GraphIndex::build_from_file(path)
+            .map_err(|e| Self::archive_error(path, e))?;
         let opt = index.find_path(
             &path_stmt.from_node,
             &path_stmt.to_node,
