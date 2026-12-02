@@ -116,6 +116,22 @@ Usage:
 
 ## Available MCP Tools
 
+`--profile` is required to start the MCP server, and a scholar tool under any other profile is rejected like an unregistered tool name.
+
+### Core MCP tools (every profile)
+
+| Tool Name | Description |
+|---|---|
+| `request_human_gate` | Request supervisor clearance (returns pending; agent waits). |
+| `s3a_viewer_open` | Open an S3A archive in the MCP Record Viewer and return structured state. |
+| `s3a_viewer_get_tree` | Get hierarchical record navigation tree for an S3A archive. |
+| `s3a_viewer_get_properties` | Get item metadata, domain properties, and diagnostics for a tree node. |
+| `s3a_viewer_get_preview` | Get document preview (PDF text, SVG image, or text) for a tree node. |
+| `s3a_viewer_get_history` | Get version control commit history and branch timeline from `s3a-vcs`. |
+| `s3a_viewer_get_approval_status` | Get cryptographic signature, SHA-256 fingerprint, and human approval status. |
+
+### Scholar MCP tools (--profile scholar only)
+
 | Tool Name | Description |
 |---|---|
 | `s3a_search_library` | Spatial 3D Hilbert topic/methodology search across literature corpus. |
@@ -128,7 +144,6 @@ Usage:
 | `list_academic_verbs` | List registered academic and Teacher Assistant verbs. |
 | `get_researcher_timeline` | Chronologically ordered timeline of human and AI research actions. |
 | `preflight_check` | Detect Type 1-4 hallucination risks before emitting text. |
-| `request_human_gate` | Request supervisor clearance (returns pending; agent waits). |
 | `record_human_decision` | Record human supervisor approval or rejection of a gate. |
 | `record_ai_step` | Record AI step; unapproved gated actions are rejected and logged. |
 

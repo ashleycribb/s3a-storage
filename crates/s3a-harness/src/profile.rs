@@ -94,6 +94,11 @@ pub fn profile_for(id: ProfileId) -> &'static dyn Profile {
     unreachable!("ProfileId is only constructed for known catalog ids")
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum McpToolPack {
+    Scholar,
+}
+
 pub trait Profile: Send + Sync {
     fn id(&self) -> ProfileId;
     fn addon_mask(&self) -> u32;
@@ -102,6 +107,7 @@ pub trait Profile: Send + Sync {
     fn tool_name_map(&self) -> &'static [(&'static str, u32)];
     fn declared_capabilities(&self) -> &'static [&'static str];
     fn records_financial_data(&self) -> bool;
+    fn mcp_tool_packs(&self) -> &'static [McpToolPack];
 }
 
 struct ScholarProfile;
@@ -133,6 +139,10 @@ impl Profile for ScholarProfile {
 
     fn records_financial_data(&self) -> bool {
         false
+    }
+
+    fn mcp_tool_packs(&self) -> &'static [McpToolPack] {
+        &[McpToolPack::Scholar]
     }
 }
 
@@ -167,6 +177,10 @@ impl Profile for StubProfile {
 
     fn records_financial_data(&self) -> bool {
         false
+    }
+
+    fn mcp_tool_packs(&self) -> &'static [McpToolPack] {
+        &[]
     }
 }
 

@@ -12,6 +12,7 @@ pub mod doctor;
 pub mod enforcement;
 pub mod eval;
 pub mod mcp;
+pub mod mcp_scholar;
 pub mod model;
 pub mod named_agent;
 pub mod permissions;
@@ -76,9 +77,9 @@ pub use s3a_agent_registry::{
 };
 
 pub use profile::{
-    known_profile_ids, parse_profile_id, profile_for, Profile, ProfileError, ProfileId,
-    PROFILE_ID_ADMIN_OFFICE, PROFILE_ID_BOOKKEEPING, PROFILE_ID_MAINTENANCE, PROFILE_ID_RESELLER,
-    PROFILE_ID_SCHOLAR, SCHOLAR_DECLARED_CAPABILITIES,
+    known_profile_ids, parse_profile_id, profile_for, McpToolPack, Profile, ProfileError,
+    ProfileId, PROFILE_ID_ADMIN_OFFICE, PROFILE_ID_BOOKKEEPING, PROFILE_ID_MAINTENANCE,
+    PROFILE_ID_RESELLER, PROFILE_ID_SCHOLAR, SCHOLAR_DECLARED_CAPABILITIES,
 };
 pub use proxy::{
     AuthType, CredentialProxy, EgressAuditRecord, EgressRequest, EgressResponse, HostAllowlist,
@@ -229,14 +230,17 @@ mod tests {
         let live_db = TempArchive::new();
         let path_str = live_db.path.to_str().unwrap();
 
+        let scholar =
+            crate::profile::profile_for(crate::profile::parse_profile_id(Some("scholar")).unwrap());
+
         // 1. Initialize
         let init_req = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05"}}"#;
-        let init_resp = S3AMcpDispatcher::handle_request(init_req, path_str).unwrap();
+        let init_resp = S3AMcpDispatcher::handle_request(init_req, path_str, scholar).unwrap();
         assert!(init_resp.contains("s3a-academic-harness"));
 
         // 2. Tools List
         let list_req = r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#;
-        let list_resp = S3AMcpDispatcher::handle_request(list_req, path_str).unwrap();
+        let list_resp = S3AMcpDispatcher::handle_request(list_req, path_str, scholar).unwrap();
         assert!(list_resp.contains("s3a_search_library"));
         assert!(list_resp.contains("s3a_get_synthesis_matrix"));
         assert!(list_resp.contains("s3a_export_srs"));
