@@ -26,6 +26,8 @@ pub enum QlError {
         domain: &'static str,
         condition: &'static str,
     },
+    /// The archive file named by a statement does not exist.
+    ArchiveNotFound { path: String },
     /// Underlying filesystem or memory mapping I/O error.
     Io(io::Error),
     /// Internal execution or engine failure.
@@ -42,6 +44,7 @@ impl QlError {
             QlError::UnsupportedLayout { .. } => "unsupported_layout",
             QlError::NotFound { .. } => "not_found",
             QlError::UnsupportedCondition { .. } => "unsupported_condition",
+            QlError::ArchiveNotFound { .. } => "archive_not_found",
             QlError::Io(_) => "io_error",
             QlError::Internal(_) => "internal_error",
         }
@@ -86,6 +89,13 @@ impl QlError {
                 format!(
                     r#"{{"ok":false,"code":"unsupported_condition","message":"SIFT {} does not support condition '{}'","domain":"{}","condition":"{}"}}"#,
                     domain, condition, domain, condition
+                )
+            }
+            QlError::ArchiveNotFound { path } => {
+                let escaped = escape_json(path);
+                format!(
+                    r#"{{"ok":false,"code":"archive_not_found","message":"Archive not found: {}","path":"{}"}}"#,
+                    escaped, escaped
                 )
             }
             QlError::Io(err) => {
@@ -140,6 +150,9 @@ impl fmt::Display for QlError {
                     "Unsupported condition: SIFT {} does not support condition '{}'",
                     domain, condition
                 )
+            }
+            QlError::ArchiveNotFound { path } => {
+                write!(f, "Archive not found: '{}'", path)
             }
             QlError::Io(err) => {
                 write!(f, "I/O error: {}", err)

@@ -8,7 +8,7 @@ This specification defines the frozen versioned query and operations grammar for
 
 - **Storage-Direct & Analytical**: Direct zero-copy projection into SIMD-friendly Morton and Hilbert-arranged 128 KB Hyper-Tiles.
 - **Fail-Closed Domain Handoff**: Domain-specific query domains (`KINEMATICS`, `GIS_MESH`, `DA_COMMITMENTS`, `HUMAN_LRS`, `AI_TRACES`, `ACADEMIC_PAPERS`) either execute through their registered domain pack handler or fail with an explicit, actionable error.
-- **Machine-Readable Errors**: Typed `QlError` with stable error codes (`parse_error`, `pack_required`, `addon_required`, `unsupported_layout`, `not_found`, `unsupported_condition`, `io_error`, `internal_error`) and standard JSON serialization.
+- **Machine-Readable Errors**: Typed `QlError` with stable error codes (`parse_error`, `pack_required`, `addon_required`, `unsupported_layout`, `not_found`, `unsupported_condition`, `archive_not_found`, `io_error`, `internal_error`) and standard JSON serialization.
 - **Optional Version Preamble**: Explicit `VERSION 1;` or `PRAGMA VERSION 1;` preambles allow callers to assert version compatibility upfront.
 
 ---
@@ -175,6 +175,7 @@ All errors emitted by the query parser or engine return typed `QlError` instance
 | `unsupported_layout` | Tile layout version newer than reader capabilities | `"Unsupported record layout version 2 for tile type 10"` |
 | `not_found` | Coordinate or address out of bounds | `"Record not found at coordinate L0:T999:R0"` |
 | `unsupported_condition` | `WHERE` condition not handled by this core SIFT domain | `"SIFT telemetry does not support condition 'ACTOR_ID'"` |
+| `archive_not_found` | The archive a graph statement names does not exist | `"Archive not found: 'C:\\data\\papers.s3a'"` |
 | `io_error` | Filesystem or memory map error | `"The system cannot find the file specified"` |
 | `internal_error` | Unexpected engine or compactor failure | `"Compaction lock contention"` |
 
