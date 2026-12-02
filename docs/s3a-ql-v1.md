@@ -175,7 +175,7 @@ All errors emitted by the query parser or engine return typed `QlError` instance
 | `unsupported_layout` | Tile layout version newer than reader capabilities | `"Unsupported record layout version 2 for tile type 10"` |
 | `not_found` | Coordinate or address out of bounds | `"Record not found at coordinate L0:T999:R0"` |
 | `unsupported_condition` | `WHERE` condition not handled by this core SIFT domain | `"SIFT telemetry does not support condition 'ACTOR_ID'"` |
-| `archive_not_found` | The archive a graph statement names does not exist | `"Archive not found: 'C:\\data\\papers.s3a'"` |
+| `archive_not_found` | The archive a graph, DELETE or COMPACT statement names does not exist | `"Archive not found: 'C:\\data\\papers.s3a'"` |
 | `io_error` | Filesystem or memory map error | `"The system cannot find the file specified"` |
 | `internal_error` | Unexpected engine or compactor failure | `"Compaction lock contention"` |
 
