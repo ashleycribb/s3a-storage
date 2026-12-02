@@ -311,9 +311,13 @@ fn run_mcp_server(args: &[String]) {
         profile_raw.as_deref()
     };
     let profile = require_cli_profile(profile_arg);
-    if profile.tool_name_map().is_empty() {
+    if lrs_endpoint.is_some()
+        && !profile
+            .mcp_tool_packs()
+            .contains(&s3a_harness::McpToolPack::Scholar)
+    {
         eprintln!(
-            "error: profile '{}' is a stub with no MCP tool pack; refusing to start scholar MCP tools (no fallback)",
+            "error: --lrs-endpoint is only supported for the 'scholar' profile (not '{}')",
             profile.id().as_str()
         );
         std::process::exit(1);
@@ -345,7 +349,14 @@ fn run_mcp_server(args: &[String]) {
         Arc::new(LocalStore::new(&db_path, read_only))
     };
 
-    let dispatcher = S3AMcpDispatcher::new(sandbox, store, project_uuid, session_uuid, agent_id);
+    let dispatcher = S3AMcpDispatcher::new(
+        sandbox,
+        store,
+        project_uuid,
+        session_uuid,
+        agent_id,
+        profile,
+    );
 
     if let Some(port) = http_port {
         serve_mcp_http(dispatcher, port, root_dir);
