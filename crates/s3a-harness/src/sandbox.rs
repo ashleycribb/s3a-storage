@@ -168,6 +168,75 @@ impl Sandbox {
         Ok(canonical)
     }
 
+    /// Resolves a caller-passed READ path (viewer `file` argument) to a canonical
+    /// path that is guaranteed to be inside the sandbox root.
+    ///
+    /// The string is deliberately not trimmed or rewritten. A relative path is
+    /// joined onto the root (never the process working directory). A missing
+    /// path inside the root returns the original `Io` error; a missing path
+    /// outside the root returns `OutsideRoot`, the same as an existing one, so
+    /// a refusal never reveals whether an outside path exists. Callers must open
+    /// the returned path, not the caller's string.
+    pub fn resolve_read_path(&self, requested: &str) -> Result<PathBuf, SandboxError> {
+        if requested.contains('\0') {
+            return Err(SandboxError::PathTraversalDetected(
+                requested.replace('\0', "\\0"),
+            ));
+        }
+        #[cfg(not(windows))]
+        {
+            let b = requested.as_bytes();
+            let drive = b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':';
+            if drive || requested.starts_with("\\\\") {
+                return Err(SandboxError::PathTraversalDetected(requested.to_string()));
+            }
+        }
+        if requested.split(['/', '\\']).any(|c| c == "..") {
+            return Err(SandboxError::PathTraversalDetected(requested.to_string()));
+        }
+        let p = Path::new(requested);
+        let joined = if p.is_absolute() {
+            p.to_path_buf()
+        } else {
+            self.root_dir.join(p)
+        };
+        match joined.canonicalize() {
+            Ok(c) => {
+                if c.starts_with(&self.root_dir) {
+                    Ok(c)
+                } else {
+                    Err(SandboxError::OutsideRoot(requested.to_string()))
+                }
+            }
+            Err(e) => {
+                // Do not reveal whether an outside path exists: canonicalize the
+                // deepest existing ancestor and judge the rest lexically.
+                let mut rest = Vec::new();
+                let mut cur = joined.as_path();
+                loop {
+                    if let Ok(c) = cur.canonicalize() {
+                        let mut full = c;
+                        for part in rest.iter().rev() {
+                            full.push(part);
+                        }
+                        return if full.starts_with(&self.root_dir) {
+                            Err(SandboxError::Io(e))
+                        } else {
+                            Err(SandboxError::OutsideRoot(requested.to_string()))
+                        };
+                    }
+                    match (cur.parent(), cur.file_name()) {
+                        (Some(parent), Some(name)) => {
+                            rest.push(name.to_os_string());
+                            cur = parent;
+                        }
+                        _ => return Err(SandboxError::OutsideRoot(requested.to_string())),
+                    }
+                }
+            }
+        }
+    }
+
     /// Verifies if write operations are permitted.
     pub fn check_write_permitted(&self) -> Result<(), SandboxError> {
         if self.read_only {

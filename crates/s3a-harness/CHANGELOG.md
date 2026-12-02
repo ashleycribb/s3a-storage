@@ -5,6 +5,11 @@ All notable changes to `s3a-harness` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Security
+- The `s3a_viewer_*` tools and `resources/read` for `ui://viewer` / `ui://record-viewer` now confine their `file` / `path` argument to the sandbox root and refuse anything else with a `Sandbox violation:` result. Behaviour change: a caller that passed a path outside the root, or a path relative to the process working directory, now gets a refusal or a root-relative read.
+
 ## [0.1.0] - 2026-10-06
 
 ### Added

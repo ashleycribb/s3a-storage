@@ -431,11 +431,17 @@ impl S3AMcpDispatcher {
                     if let Some(idx) = uri.find("file=") {
                         let path_str = &uri[idx + 5..];
                         let clean = path_str.split('&').next().unwrap_or(path_str);
-                        target_path = PathBuf::from(clean);
+                        target_path = match self.resource_path(clean) {
+                            Ok(p) => p,
+                            Err(resp) => return Some(self.rpc_sandbox_error(&id_val, resp)),
+                        };
                     } else if let Some(idx) = uri.find("path=") {
                         let path_str = &uri[idx + 5..];
                         let clean = path_str.split('&').next().unwrap_or(path_str);
-                        target_path = PathBuf::from(clean);
+                        target_path = match self.resource_path(clean) {
+                            Ok(p) => p,
+                            Err(resp) => return Some(self.rpc_sandbox_error(&id_val, resp)),
+                        };
                     }
                     let db_path = target_path.as_path();
                     let reg = crate::viewer::ViewerRegistry::new();
@@ -701,6 +707,51 @@ impl S3AMcpDispatcher {
         tools
     }
 
+    /// Resolves a `file=` / `path=` value from a `ui://viewer` URI. A missing file
+    /// inside the root keeps the existing "Ready to inspect S3A record files."
+    /// page (the caller checks `exists()`); anything outside the root is refused.
+    fn resource_path(&self, clean: &str) -> Result<PathBuf, String> {
+        match self.sandbox.resolve_read_path(clean) {
+            Ok(p) => Ok(p),
+            Err(crate::sandbox::SandboxError::Io(_)) => Ok(self.sandbox.root().join(clean)),
+            Err(e) => Err(e.to_string()),
+        }
+    }
+
+    fn rpc_sandbox_error(&self, id: &Value, msg: String) -> String {
+        serde_json::to_string(&json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "error": { "code": -32602, "message": msg }
+        }))
+        .unwrap()
+    }
+
+    /// Resolves a viewer tool's `file` argument inside the sandbox (omitted means
+    /// the sandbox default db). The error side is the finished `call_tool` result:
+    /// `Err(Ok((text, true)))` is a tool-level `isError` result (a sandbox refusal,
+    /// or a missing in-root file for the tools that report it that way), and
+    /// `Err(Err(rpc_error))` is the existing JSON-RPC `-32603` error for a missing
+    /// in-root file. `io_as_tool_error` is the existing text prefix for that
+    /// missing-file case, or `None` for the JSON-RPC form.
+    fn viewer_path(
+        &self,
+        file: &Option<String>,
+        io_as_tool_error: Option<&str>,
+    ) -> Result<PathBuf, Result<(String, bool), Value>> {
+        let Some(f) = file else {
+            return Ok(self.sandbox.default_db().to_path_buf());
+        };
+        match self.sandbox.resolve_read_path(f) {
+            Ok(p) => Ok(p),
+            Err(crate::sandbox::SandboxError::Io(e)) => match io_as_tool_error {
+                Some(prefix) => Err(Ok((format!("{prefix}: Failed to open archive: {e}"), true))),
+                None => Err(Err(json!({ "code": -32603, "message": e.to_string() }))),
+            },
+            Err(e) => Err(Ok((e.to_string(), true))),
+        }
+    }
+
     fn call_tool(&self, name: &str, args: &Value) -> Result<(String, bool), Value> {
         match name {
             "request_human_gate" => {
@@ -727,9 +778,10 @@ impl S3AMcpDispatcher {
                 let parsed: ViewerOpenArgs = serde_json::from_value(args.clone()).map_err(
                     |e| json!({ "code": -32602, "message": format!("Invalid arguments: {}", e) }),
                 )?;
-                let file_path = match parsed.file {
-                    Some(ref f) => PathBuf::from(f),
-                    None => self.sandbox.default_db().to_path_buf(),
+                let file_path = match self.viewer_path(&parsed.file, Some("Error opening archive"))
+                {
+                    Ok(p) => p,
+                    Err(r) => return r,
                 };
                 let reg = crate::viewer::ViewerRegistry::new();
                 match reg.load_archive(&file_path) {
@@ -741,9 +793,9 @@ impl S3AMcpDispatcher {
                 let parsed: ViewerGetTreeArgs = serde_json::from_value(args.clone()).map_err(
                     |e| json!({ "code": -32602, "message": format!("Invalid arguments: {}", e) }),
                 )?;
-                let file_path = match parsed.file {
-                    Some(ref f) => PathBuf::from(f),
-                    None => self.sandbox.default_db().to_path_buf(),
+                let file_path = match self.viewer_path(&parsed.file, Some("Error loading tree")) {
+                    Ok(p) => p,
+                    Err(r) => return r,
                 };
                 let reg = crate::viewer::ViewerRegistry::new();
                 match reg.load_archive(&file_path) {
@@ -755,9 +807,9 @@ impl S3AMcpDispatcher {
                 let parsed: ViewerGetPropertiesArgs = serde_json::from_value(args.clone()).map_err(
                     |e| json!({ "code": -32602, "message": format!("Invalid arguments: {}", e) }),
                 )?;
-                let file_path = match parsed.file {
-                    Some(ref f) => PathBuf::from(f),
-                    None => self.sandbox.default_db().to_path_buf(),
+                let file_path = match self.viewer_path(&parsed.file, None) {
+                    Ok(p) => p,
+                    Err(r) => return r,
                 };
                 let reader = MmapReader::open(&file_path)
                     .map_err(|e| json!({ "code": -32603, "message": e.to_string() }))?;
@@ -772,9 +824,9 @@ impl S3AMcpDispatcher {
                 let parsed: ViewerGetPreviewArgs = serde_json::from_value(args.clone()).map_err(
                     |e| json!({ "code": -32602, "message": format!("Invalid arguments: {}", e) }),
                 )?;
-                let file_path = match parsed.file {
-                    Some(ref f) => PathBuf::from(f),
-                    None => self.sandbox.default_db().to_path_buf(),
+                let file_path = match self.viewer_path(&parsed.file, None) {
+                    Ok(p) => p,
+                    Err(r) => return r,
                 };
                 let reader = MmapReader::open(&file_path)
                     .map_err(|e| json!({ "code": -32603, "message": e.to_string() }))?;
@@ -789,9 +841,9 @@ impl S3AMcpDispatcher {
                 let parsed: ViewerGetHistoryArgs = serde_json::from_value(args.clone()).map_err(
                     |e| json!({ "code": -32602, "message": format!("Invalid arguments: {}", e) }),
                 )?;
-                let file_path = match parsed.file {
-                    Some(ref f) => PathBuf::from(f),
-                    None => self.sandbox.default_db().to_path_buf(),
+                let file_path = match self.viewer_path(&parsed.file, None) {
+                    Ok(p) => p,
+                    Err(r) => return r,
                 };
                 let reader = MmapReader::open(&file_path)
                     .map_err(|e| json!({ "code": -32603, "message": e.to_string() }))?;
@@ -806,9 +858,9 @@ impl S3AMcpDispatcher {
                 let parsed: ViewerGetApprovalStatusArgs = serde_json::from_value(args.clone()).map_err(
                     |e| json!({ "code": -32602, "message": format!("Invalid arguments: {}", e) }),
                 )?;
-                let file_path = match parsed.file {
-                    Some(ref f) => PathBuf::from(f),
-                    None => self.sandbox.default_db().to_path_buf(),
+                let file_path = match self.viewer_path(&parsed.file, None) {
+                    Ok(p) => p,
+                    Err(r) => return r,
                 };
                 let reader = MmapReader::open(&file_path)
                     .map_err(|e| json!({ "code": -32603, "message": e.to_string() }))?;
