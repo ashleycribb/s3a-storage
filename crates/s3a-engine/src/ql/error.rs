@@ -21,6 +21,11 @@ pub enum QlError {
     UnsupportedLayout { tile_type: u32, version: u32 },
     /// Direct coordinate fetch did not find a record.
     NotFound { coordinate: String },
+    /// A WHERE condition that is valid S3A-QL but not handled by the executor for this SIFT domain.
+    UnsupportedCondition {
+        domain: &'static str,
+        condition: &'static str,
+    },
     /// Underlying filesystem or memory mapping I/O error.
     Io(io::Error),
     /// Internal execution or engine failure.
@@ -36,6 +41,7 @@ impl QlError {
             QlError::AddonRequired { .. } => "addon_required",
             QlError::UnsupportedLayout { .. } => "unsupported_layout",
             QlError::NotFound { .. } => "not_found",
+            QlError::UnsupportedCondition { .. } => "unsupported_condition",
             QlError::Io(_) => "io_error",
             QlError::Internal(_) => "internal_error",
         }
@@ -74,6 +80,12 @@ impl QlError {
                 format!(
                     r#"{{"ok":false,"code":"not_found","message":"Record not found at coordinate {}","coordinate":"{}"}}"#,
                     coordinate, coordinate
+                )
+            }
+            QlError::UnsupportedCondition { domain, condition } => {
+                format!(
+                    r#"{{"ok":false,"code":"unsupported_condition","message":"SIFT {} does not support condition '{}'","domain":"{}","condition":"{}"}}"#,
+                    domain, condition, domain, condition
                 )
             }
             QlError::Io(err) => {
@@ -121,6 +133,13 @@ impl fmt::Display for QlError {
             }
             QlError::NotFound { coordinate } => {
                 write!(f, "Record not found at coordinate '{}'", coordinate)
+            }
+            QlError::UnsupportedCondition { domain, condition } => {
+                write!(
+                    f,
+                    "Unsupported condition: SIFT {} does not support condition '{}'",
+                    domain, condition
+                )
             }
             QlError::Io(err) => {
                 write!(f, "I/O error: {}", err)
