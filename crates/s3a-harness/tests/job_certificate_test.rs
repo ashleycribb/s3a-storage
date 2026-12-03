@@ -572,6 +572,40 @@ fn case4_evidence_refusals() {
         .is_err());
         assert_eq!(file_sha256(&agent_path), sha_before);
     }
+
+    #[cfg(windows)]
+    {
+        let junc = root.join("drafts").join("junc_out");
+        let status = Command::new("cmd")
+            .args([
+                "/C",
+                "mklink",
+                "/J",
+                junc.to_str().unwrap(),
+                outside_guard.path.to_str().unwrap(),
+            ])
+            .output()
+            .unwrap();
+        assert!(status.status.success(), "mklink /J failed: {:?}", status);
+        let input = JobCertificateInput {
+            work_items: vec![CertificateWorkItemInput {
+                description: "Work".to_string(),
+                tools_used: vec![],
+                evidence: vec!["drafts/junc_out/outside.txt".to_string()],
+            }],
+            open_items: vec![],
+        };
+        assert!(add_job_certificate(
+            root,
+            "ResearchAssistant",
+            0,
+            &input,
+            CertificateAuthor::SelfReport,
+            None
+        )
+        .is_err());
+        assert_eq!(file_sha256(&agent_path), sha_before);
+    }
 }
 
 #[test]
@@ -754,7 +788,8 @@ fn case7_tampering_fails_closed() {
     {
         let guard = TempDirGuard::new("c7a");
         let root = &guard.path;
-        setup_agent_and_contract(root, "T7a");
+        let (_, ashley_pk, _, _) = setup_agent_and_contract(root, "T7a");
+        let sk = SigningKey::from_bytes(&ASHLEY_SEED);
         add_job_certificate(
             root,
             "T7a",
@@ -778,11 +813,37 @@ fn case7_tampering_fails_closed() {
             .unwrap();
         let mut cv: Value = serde_json::from_slice(&raw_c).unwrap();
         cv["scope"] = json!("ModifiedScope");
+        let new_c_bytes = serde_json::to_vec(&cv).unwrap();
+        let new_c_sha = sha256_hex(&new_c_bytes);
         write_document_record_kind(
             &agent_path,
             DOC_KIND_JSON,
             &job_contract_key(0),
-            &serde_json::to_vec(&cv).unwrap(),
+            &new_c_bytes,
+        )
+        .unwrap();
+        // Re-sign contract 0 so contract stream verifies and only cert's contract_sha256 mismatches.
+        let raw_csig = read_document_record(&agent_path, &s3a_harness::contract_signature_key(0))
+            .unwrap()
+            .unwrap();
+        let mut csig: Value = serde_json::from_slice(&raw_csig).unwrap();
+        csig["contract_sha256"] = json!(new_c_sha);
+        let cmsg = s3a_harness::contract_signature_message(
+            "T7a",
+            cv["agent_id"].as_str().unwrap(),
+            0,
+            &new_c_sha,
+            cv["job_id"].as_str().unwrap(),
+            "Ashley",
+            &ashley_pk,
+        );
+        use ed25519_dalek::Signer;
+        csig["signature_hex"] = json!(hex::encode(sk.sign(&cmsg).to_bytes()));
+        write_document_record_kind(
+            &agent_path,
+            DOC_KIND_JSON,
+            &s3a_harness::contract_signature_key(0),
+            &serde_json::to_vec(&csig).unwrap(),
         )
         .unwrap();
 
@@ -848,6 +909,65 @@ fn case7_tampering_fails_closed() {
         ]);
         assert!(!ok);
         assert!(!out.contains("TamperedDescB"));
+
+        // (b2) forged certificate signature (signed by Bob carrying Ashley's pubkey)
+        let guard2 = TempDirGuard::new("c7b2");
+        let root2 = &guard2.path;
+        setup_agent_and_contract(root2, "T7b2");
+        let sk_a = SigningKey::from_bytes(&ASHLEY_SEED);
+        let sk_b = SigningKey::from_bytes(&BOB_SEED);
+        add_job_certificate(
+            root2,
+            "T7b2",
+            0,
+            &JobCertificateInput {
+                work_items: vec![CertificateWorkItemInput {
+                    description: "SecretDescB2".to_string(),
+                    tools_used: vec![],
+                    evidence: vec!["drafts/report.md".to_string()],
+                }],
+                open_items: vec![],
+            },
+            CertificateAuthor::Human {
+                human_id: "Ashley",
+                signing_key: &sk_a,
+            },
+            None,
+        )
+        .unwrap();
+        let agent_path2 = root2.join("agents").join("T7b2.s3a");
+        let raw_s = read_document_record(&agent_path2, &certificate_signature_key(0))
+            .unwrap()
+            .unwrap();
+        let mut sv: Value = serde_json::from_slice(&raw_s).unwrap();
+        let msg = certificate_signature_message(
+            "T7b2",
+            sv["agent_id"].as_str().unwrap(),
+            0,
+            sv["certificate_sha256"].as_str().unwrap(),
+            0,
+            "Ashley",
+            sv["public_key_hex"].as_str().unwrap(),
+        );
+        use ed25519_dalek::Signer;
+        sv["signature_hex"] = json!(hex::encode(sk_b.sign(&msg).to_bytes()));
+        write_document_record_kind(
+            &agent_path2,
+            DOC_KIND_JSON,
+            &certificate_signature_key(0),
+            &serde_json::to_vec(&sv).unwrap(),
+        )
+        .unwrap();
+        let (ok2, out2, _) = run_cli(&[
+            "agent",
+            "certificate",
+            "show",
+            "T7b2",
+            "--root",
+            root2.to_str().unwrap(),
+        ]);
+        assert!(!ok2);
+        assert!(!out2.contains("SecretDescB2"));
     }
 
     // (c) gap in certificate stream
