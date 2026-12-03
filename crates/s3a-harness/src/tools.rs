@@ -125,120 +125,227 @@ impl Tool for S3aQueryTool {
     }
 
     fn description(&self) -> &str {
-        "Query local S3A archives for papers, research claims, notes, and citation fingerprints"
+        "Query records written by s3a_write in sandbox .s3a archives; returns cited results or status 'cannot_answer'"
     }
 
     fn input_schema(&self) -> Value {
         json!({
             "type": "object",
             "properties": {
-                "query": { "type": "string", "description": "Keyword or topic query text" },
-                "min_year": { "type": "integer", "description": "Minimum publication year filter" },
-                "max_year": { "type": "integer", "description": "Maximum publication year filter" },
-                "limit": { "type": "integer", "description": "Maximum items to return (default: 10)" }
+                "query": { "type": "string", "description": "Case-insensitive substring query (empty matches every citable record)" },
+                "min_year": { "type": "integer", "description": "Minimum publication year filter (not applied to s3a_write records; reported in unapplied_filters)" },
+                "max_year": { "type": "integer", "description": "Maximum publication year filter (not applied to s3a_write records; reported in unapplied_filters)" },
+                "limit": { "type": "integer", "minimum": 1, "description": "Maximum cited items to return (at least 1, default: 10)" }
             }
         })
     }
 
     fn execute(&self, args: &Value, ctx: &ToolExecutionContext) -> Result<Value, ToolError> {
         let query_text = args.get("query").and_then(|v| v.as_str()).unwrap_or("");
-        let min_year = args
-            .get("min_year")
-            .and_then(|v| v.as_u64())
-            .map(|v| v as u16);
-        let max_year = args
-            .get("max_year")
-            .and_then(|v| v.as_u64())
-            .map(|v| v as u16);
+        let min_year = args.get("min_year").and_then(|v| v.as_u64());
+        let max_year = args.get("max_year").and_then(|v| v.as_u64());
         let limit = args.get("limit").and_then(|v| v.as_u64()).unwrap_or(10) as usize;
+        if limit == 0 {
+            return Err(ToolError::InvalidArguments {
+                tool: "s3a_query".to_string(),
+                details: "'limit' must be at least 1".to_string(),
+            });
+        }
 
+        let archives = collect_sandbox_s3a_archives(ctx);
+        if archives.is_empty() {
+            return Ok(cannot_answer_json(
+                "no_archive_mounted",
+                "No .s3a archive files found in sandbox root or exports/",
+                query_text,
+            ));
+        }
+
+        let mut total_citable_records = 0usize;
+        let query_lower = query_text.to_lowercase();
         let mut results = Vec::new();
 
-        // 1. Scan for existing S3A archives in sandbox exports and root
-        let root = ctx.sandbox.root();
-        let mut archive_paths = Vec::new();
-        if let Ok(entries) = std::fs::read_dir(root) {
-            for entry in entries.flatten() {
-                let p = entry.path();
-                if p.extension().is_some_and(|ext| ext == "s3a") {
-                    archive_paths.push(p);
-                }
-            }
-        }
-        let exports_dir = ctx.sandbox.exports_dir();
-        if let Ok(entries) = std::fs::read_dir(exports_dir) {
-            for entry in entries.flatten() {
-                let p = entry.path();
-                if p.extension().is_some_and(|ext| ext == "s3a") {
-                    archive_paths.push(p);
-                }
-            }
-        }
+        for (rel_archive, abs_path) in &archives {
+            let Ok(bytes) = std::fs::read(abs_path) else {
+                continue;
+            };
+            let Ok(text) = std::str::from_utf8(&bytes) else {
+                continue;
+            };
+            let entries = parse_write_log_entries(text);
+            total_citable_records += entries.len();
 
-        // Return catalog summary from scanned archives or simulated research store
-        if archive_paths.is_empty() {
-            // Standard simulated baseline items matching query
-            let sample_papers = vec![
-                json!({
-                    "doi": "10.1038/s41586-020-2649-2",
-                    "title": "Highly accurate protein structure prediction with AlphaFold",
-                    "year": 2021,
-                    "authors": ["Jumper, J.", "Evans, R.", "Pritzel, A."],
-                    "citations": 24100
-                }),
-                json!({
-                    "doi": "10.1126/science.abf8710",
-                    "title": "Accurate prediction of protein structures and interactions using RoseTTAFold",
-                    "year": 2021,
-                    "authors": ["Baek, M.", "DiMaio, F.", "Baker, D."],
-                    "citations": 5800
-                }),
-                json!({
-                    "doi": "10.1038/s41587-021-01174-9",
-                    "title": "Fast and sensitive protein alignment using MMseqs2",
-                    "year": 2022,
-                    "authors": ["Steinegger, M.", "Söding, J."],
-                    "citations": 2100
-                }),
-            ];
-
-            for p in sample_papers {
-                let p_year = p["year"].as_u64().unwrap_or(0) as u16;
-                let title = p["title"].as_str().unwrap_or("");
-                if let Some(min) = min_year {
-                    if p_year < min {
-                        continue;
-                    }
-                }
-                if let Some(max) = max_year {
-                    if p_year > max {
-                        continue;
-                    }
-                }
-                if !query_text.is_empty()
-                    && !title.to_lowercase().contains(&query_text.to_lowercase())
-                {
+            for entry in entries {
+                if !query_text.is_empty() && !entry.content.to_lowercase().contains(&query_lower) {
                     continue;
                 }
-                results.push(p);
-                if results.len() >= limit {
-                    break;
+                let source_record_id = format!("{}@{}", rel_archive, entry.byte_offset);
+                let actual_hash = compute_sha256(entry.content.as_bytes());
+                if actual_hash != entry.hash {
+                    return Ok(cannot_answer_json(
+                        "hash_mismatch",
+                        &format!(
+                            "Content hash mismatch for record {} (stored {}, computed {})",
+                            source_record_id, entry.hash, actual_hash
+                        ),
+                        query_text,
+                    ));
+                }
+                if results.len() < limit {
+                    results.push(json!({
+                        "source_record_id": source_record_id,
+                        "content_hash": actual_hash,
+                        "pointer": {
+                            "archive": rel_archive,
+                            "byte_offset": entry.byte_offset,
+                            "byte_length": entry.byte_length,
+                        },
+                        "target": entry.target,
+                        "text": entry.content,
+                    }));
                 }
             }
-        } else {
-            results.push(json!({
-                "archive_count": archive_paths.len(),
-                "archives": archive_paths.iter().map(|p| p.file_name().unwrap().to_string_lossy().to_string()).collect::<Vec<_>>(),
-                "status": "mounted"
-            }));
         }
 
-        Ok(json!({
-            "results": results,
+        if total_citable_records == 0 {
+            return Ok(cannot_answer_json(
+                "no_citable_records",
+                "Archives are present but contain no citable s3a_write records",
+                query_text,
+            ));
+        }
+        if results.is_empty() {
+            return Ok(cannot_answer_json(
+                "no_matching_records",
+                &format!("No citable records matched query '{}'", query_text),
+                query_text,
+            ));
+        }
+
+        let mut unapplied_filters = Vec::new();
+        if min_year.is_some() {
+            unapplied_filters.push("min_year");
+        }
+        if max_year.is_some() {
+            unapplied_filters.push("max_year");
+        }
+
+        let mut response = json!({
+            "status": "answered",
+            "query": query_text,
             "count": results.len(),
-            "query": query_text
-        }))
+            "results": results,
+        });
+        if !unapplied_filters.is_empty() {
+            response["unapplied_filters"] = json!(unapplied_filters);
+        }
+        Ok(response)
     }
+}
+
+struct WriteLogEntry<'a> {
+    target: &'a str,
+    hash: &'a str,
+    content: &'a str,
+    byte_offset: usize,
+    byte_length: usize,
+}
+
+fn cannot_answer_json(reason: &str, detail: &str, query: &str) -> Value {
+    json!({
+        "status": "cannot_answer",
+        "reason": reason,
+        "detail": detail,
+        "query": query,
+        "count": 0,
+        "results": [],
+    })
+}
+
+fn collect_sandbox_s3a_archives(ctx: &ToolExecutionContext) -> Vec<(String, std::path::PathBuf)> {
+    let mut archives = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(ctx.sandbox.root()) {
+        for entry in entries.flatten() {
+            let p = entry.path();
+            if p.is_file() && p.extension().is_some_and(|ext| ext == "s3a") {
+                if let Some(name) = p.file_name().and_then(|n| n.to_str()) {
+                    archives.push((name.to_string(), p));
+                }
+            }
+        }
+    }
+    if let Ok(entries) = std::fs::read_dir(ctx.sandbox.exports_dir()) {
+        for entry in entries.flatten() {
+            let p = entry.path();
+            if p.is_file() && p.extension().is_some_and(|ext| ext == "s3a") {
+                if let Some(name) = p.file_name().and_then(|n| n.to_str()) {
+                    archives.push((format!("exports/{}", name), p));
+                }
+            }
+        }
+    }
+    archives.sort_by(|a, b| a.0.cmp(&b.0));
+    archives
+}
+
+fn parse_entry_header(line: &str) -> Option<(&str, &str, usize)> {
+    let rest = line.strip_prefix('[')?;
+    let bracket_end = rest.find(']')?;
+    let ts = &rest[..bracket_end];
+    if ts.is_empty() || !ts.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let after_bracket = &rest[bracket_end + 1..];
+    let after_target_kw = after_bracket.strip_prefix(" target: ")?;
+    let hash_marker = ", hash: ";
+    let hash_pos = after_target_kw.find(hash_marker)?;
+    let target = &after_target_kw[..hash_pos];
+    let after_hash_kw = &after_target_kw[hash_pos + hash_marker.len()..];
+    let content_marker = ", content: ";
+    let content_pos = after_hash_kw.find(content_marker)?;
+    let hash = &after_hash_kw[..content_pos];
+    if hash.len() != 64 || !hash.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
+        return None;
+    }
+    let content_offset_in_line = 1
+        + bracket_end
+        + 1
+        + " target: ".len()
+        + hash_pos
+        + hash_marker.len()
+        + content_pos
+        + content_marker.len();
+    Some((target, hash, content_offset_in_line))
+}
+
+fn parse_write_log_entries(text: &str) -> Vec<WriteLogEntry<'_>> {
+    let mut header_starts: Vec<(usize, &str, &str, usize)> = Vec::new();
+    let mut offset = 0usize;
+    for raw_line in text.split_inclusive('\n') {
+        let line = raw_line.strip_suffix('\n').unwrap_or(raw_line);
+        if let Some((target, hash, content_rel)) = parse_entry_header(line) {
+            header_starts.push((offset, target, hash, offset + content_rel));
+        }
+        offset += raw_line.len();
+    }
+
+    let mut entries = Vec::with_capacity(header_starts.len());
+    for (idx, &(entry_start, target, hash, content_start)) in header_starts.iter().enumerate() {
+        let entry_end = header_starts
+            .get(idx + 1)
+            .map(|h| h.0)
+            .unwrap_or(text.len());
+        let raw_content = &text[content_start..entry_end];
+        let content = raw_content.strip_suffix('\n').unwrap_or(raw_content);
+        entries.push(WriteLogEntry {
+            target,
+            hash,
+            content,
+            byte_offset: entry_start,
+            byte_length: entry_end - entry_start,
+        });
+    }
+    entries
 }
 
 /// 2. S3A Write Tool: Append note, claim, or record into sandbox archive
