@@ -1641,7 +1641,7 @@ fn run_eval_cli(args: &[String]) {
 fn run_agent_file_cli(args: &[String]) {
     if args.is_empty() {
         eprintln!(
-            "Usage: s3a-harness agent <init|list|seal|charter|memory|rubric|assess|human|limits|contract|certificate> ..."
+            "Usage: s3a-harness agent <init|list|seal|charter|memory|rubric|assess|human|limits|contract|certificate|clear> ..."
         );
         std::process::exit(1);
     }
@@ -1677,6 +1677,10 @@ fn run_agent_file_cli(args: &[String]) {
     }
     if sub == "certificate" {
         run_agent_certificate_cli(&args[1..]);
+        return;
+    }
+    if sub == "clear" {
+        run_agent_clear_cli(&args[1..]);
         return;
     }
     let mut root = PathBuf::from(".");
@@ -3818,6 +3822,109 @@ fn run_agent_certificate_cli(args: &[String]) {
         }
         other => {
             eprintln!("Unknown agent certificate subcommand: '{}'", other);
+            std::process::exit(1);
+        }
+    }
+}
+
+fn run_agent_clear_cli(args: &[String]) {
+    let mut root = PathBuf::from(".");
+    let mut job_id: Option<String> = None;
+    let mut audit_override: Option<String> = None;
+    let mut audit_agent_ids: Vec<String> = Vec::new();
+    let mut json_out = false;
+    let mut positional: Vec<String> = Vec::new();
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--root" if i + 1 < args.len() => {
+                root = PathBuf::from(&args[i + 1]);
+                i += 2;
+            }
+            "--job" if i + 1 < args.len() => {
+                job_id = Some(args[i + 1].clone());
+                i += 2;
+            }
+            "--audit" if i + 1 < args.len() => {
+                audit_override = Some(args[i + 1].clone());
+                i += 2;
+            }
+            "--audit-agent-id" if i + 1 < args.len() => {
+                audit_agent_ids.push(args[i + 1].clone());
+                i += 2;
+            }
+            "--json" => {
+                json_out = true;
+                i += 1;
+            }
+            other if other.starts_with("--") => {
+                eprintln!("Unknown flag: '{}'", other);
+                std::process::exit(1);
+            }
+            other => {
+                positional.push(other.to_string());
+                i += 1;
+            }
+        }
+    }
+
+    if positional.len() != 1 {
+        eprintln!(
+            "Usage: s3a-harness agent clear <Name> --job <job_id> [--audit <path>] [--audit-agent-id <id>]... [--json] [--root <dir>]"
+        );
+        std::process::exit(1);
+    }
+    let name = &positional[0];
+    let job_id = job_id.unwrap_or_else(|| {
+        eprintln!("Missing required --job <job_id>");
+        std::process::exit(1);
+    });
+
+    match s3a_harness::clear_job(
+        &root,
+        name,
+        &job_id,
+        audit_override.as_deref(),
+        &audit_agent_ids,
+    ) {
+        Ok(report) => {
+            if json_out {
+                println!("{}", serde_json::to_string_pretty(&report).unwrap());
+                return;
+            }
+            println!(
+                "Agent: {} ({}) | Job: {}",
+                report.agent_name, report.agent_id, report.job_id
+            );
+            println!(
+                "Inputs: contract_seq={}, contract_sha256={}, contract_sig={}, certs={}, audit_logs={}, audit_agent_ids={:?}, client_seq={:?}",
+                report.inputs.contract_seq,
+                report.inputs.contract_sha256,
+                report.inputs.contract_signature_status,
+                report.inputs.certificates.len(),
+                report.inputs.audit_logs.len(),
+                report.inputs.audit_agent_ids,
+                report.inputs.client_identity_seq
+            );
+            if report.findings.is_empty() {
+                println!("Findings: none");
+            } else {
+                println!("Findings:");
+                for f in &report.findings {
+                    println!("  {}: {}", f.kind, f.detail);
+                }
+            }
+            println!(
+                "Matched: tools_matched={}, evidence_unchanged={}, audit_entries_considered={}",
+                report.matched.tools_matched,
+                report.matched.evidence_unchanged,
+                report.matched.audit_entries_considered
+            );
+            println!("This report compares records. It is not a decision; a human decides.");
+        }
+        Err(e) => {
+            eprintln!("Error generating report: {}", e);
             std::process::exit(1);
         }
     }

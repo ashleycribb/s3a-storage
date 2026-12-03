@@ -1071,3 +1071,51 @@ Notes:
   - Confirmed none of the files under "Coordination with Dave's work" were modified (`enforcement.rs` and `sandbox.rs` only called).
   - Confirmed `AuditLog` and `AuditEntry` are unchanged, evidence and audit files are opened read-only, and certificates are not read by `EnforcementGate`, MCP, or `ToolRegistry`.
   - Known limits: (1) no production code writes an audit file until NA-13; (2) a self-report is unverified by design; (3) evidence hashes prove what the files contained at certificate time, not that the agent produced them.
+
+## NA-06-clearing-report, 2026-12-03 16:54
+Status: PASS
+OS: Windows (`x86_64-pc-windows-gnu`)
+Base SHA: `365f44194f88162721685f10a90d2afa279e015a` (`origin/main`)
+Branch: `feat/na-06-clearing-report`
+Commits:
+  - `c898bbc` na-06: add fail-first tests for clearing report (`clearing_report_test.rs` + `prompts/named-agents/NA-06-clearing-report.md`)
+  - `0b00784` na-06: implement read-only clearing report and CLI (`clearing.rs`, `lib.rs`, `main.rs`, `README.md`, `clearing_report_test.rs` fixes)
+  - `d7d4521` na-06: add 'passed' to case5 forbidden word list for M6 kill
+Files changed:
+  - `prompts/named-agents/NA-06-clearing-report.md`
+  - `crates/s3a-harness/tests/clearing_report_test.rs`
+  - `crates/s3a-harness/src/clearing.rs`
+  - `crates/s3a-harness/src/lib.rs`
+  - `crates/s3a-harness/src/main.rs`
+  - `crates/s3a-harness/README.md`
+  - `prompts/LOG.md`
+Fail-first result (`c898bbc`):
+  - `cargo test -p s3a-harness --test clearing_report_test` failed to compile with `E0432` (3 unresolved imports from `s3a_harness`: `clear_job`, `ClearingReport`, `Finding`).
+Pre-existing failures before change:
+  - `cargo test -p s3a-harness --no-fail-fast`: failed only in `gate_approval_verbs_tests` (2 tests).
+Checks after final change:
+  - `cargo fmt -p s3a-harness --check`: exit 0
+  - `cargo clippy --no-deps -p s3a-harness --lib --bins --test clearing_report_test -- -D warnings`: exit 0
+  - `cargo test -p s3a-harness --test clearing_report_test`: 8 passed, 0 failed
+  - `cargo test -p s3a-harness --no-fail-fast`: all targets passed except pre-existing `gate_approval_verbs_tests` (exit 1).
+  - `cargo test -p s3a-core -p s3a-engine -p s3a-pack-scholar -p s3a-agent-registry --no-fail-fast`: exit 0 (`s3a-agent-registry` 2 passed, `s3a-core` 34 passed, `s3a-engine` 92 passed + 2 ignored, `s3a-pack-scholar` all passed).
+Mutation checks (`cargo test -p s3a-harness --test clearing_report_test`):
+  - M1 (skip re-hashing evidence): `rc=101`, `7 passed; 1 failed` (`case2_each_finding_kind_fires_on_its_own`)
+  - M2 (treat `Deny` entries as actions done): `rc=101`, `7 passed; 1 failed` (`case1_consistent_job`)
+  - M3 (skip contract-tools comparison): `rc=101`, `7 passed; 1 failed` (`case2_each_finding_kind_fires_on_its_own`)
+  - M4 (compare audit seconds to contract ms without converting): `rc=101`, `7 passed; 1 failed` (`case1_consistent_job`)
+  - M5 (match audit entries for all agent IDs): `rc=101`, `7 passed; 1 failed` (`case1_consistent_job`)
+  - M6 (add `status: passed` to output): `rc=101`, `7 passed; 1 failed` (`case5_no_verdict_no_money`)
+  - M7 (write report into agent file): `rc=101`, `7 passed; 1 failed` (`case4_read_only`)
+  - M8 (skip `AuditLog::verify_chain`): `rc=101`, `7 passed; 1 failed` (`case3_fail_closed_on_bad_records`)
+  - M9 (order findings by `HashMap` iteration): `rc=101`, `7 passed; 1 failed` (`case6_deterministic`)
+  - M10 (call `clear_job` from `mcp.rs`): `rc=101`, `7 passed; 1 failed` (`case8_separate_from_agent`)
+  - Restored: `rc=0`, `8 passed; 0 failed`
+Anti-fabrication grep (`crates/s3a-harness/src/{clearing,lib,main}.rs`):
+  - Zero matches for test job IDs, agent ID strings, evidence paths, human IDs, or seeds.
+Test changes:
+  - None (no existing test, fixture, or frozen vector was modified).
+Notes:
+  - Confirmed `mcp.rs` passes `AuditEntry.timestamp` in Unix seconds (`.as_secs()`), converted via `* 1_000` to compare against contract `starts_at_ms..ends_at_ms`.
+  - Confirmed none of the files under "Coordination with Dave's work" were modified; `clearing.rs` contains no write call and no network call; nothing writes a report or a cleared flag; no money field exists.
+  - Known limits: (1) audit coverage depends on what the gate logged (no named-agent run log exists until NA-13); (2) agent IDs in the log are matched only against IDs the human supplies.
