@@ -5,6 +5,7 @@
 pub mod agent;
 pub mod agent_assessment;
 pub mod agent_charter;
+pub mod agent_limits;
 pub mod agent_memory;
 pub mod client_identity;
 pub mod config;
@@ -57,6 +58,12 @@ pub use agent_assessment::{
 pub use agent_charter::{
     load_agent_charter, load_agent_charter_with_manual, set_agent_charter, AgentCharter,
     AgentCharterInput, JobManualMeta, AGENT_CHARTER_KEY, AGENT_JOB_MANUAL_KEY,
+};
+pub use agent_limits::{
+    agent_limits_key, agent_limits_message, check_egress, check_read, check_write,
+    load_agent_limits, set_agent_limits, AgentLimitsEntry, AgentLimitsHistoryEntry,
+    AgentLimitsInput, AgentLimitsView, LimitDenied, AGENT_LIMITS_PREFIX, AGENT_LIMITS_SCHEMA,
+    AGENT_LIMITS_VERSION, MAX_LIMITS_SEQ, MAX_LIMIT_ENTRIES_PER_LIST,
 };
 pub use agent_memory::{
     append_agent_memory, list_memory_sessions, load_agent_memory, long_memory_key,

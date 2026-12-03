@@ -171,6 +171,18 @@ The viewer tools (and the `ui://viewer` / `ui://record-viewer` resources) only r
 
 ---
 
+### Agent Limits (Signed, Deny-by-Default)
+
+```bash
+s3a-harness agent limits set <Name> --from <limits.json> --human <HumanId> --key <path.key> [--root <dir>]
+s3a-harness agent limits show <Name> [--json] [--root <dir>]
+s3a-harness agent limits check <Name> (--read <path> | --write <path> | --egress <host-or-url>) [--json] [--root <dir>]
+```
+
+Limits are stored as signed, hash-chained entries in `<root>/agents/<Name>.s3a` (`s3a-harness/agent/limits/<seq>.v1.json`). No limits recorded means every read, write, and egress check is denied. Limits only narrow and never grant permissions; runtime enforcement is wired in a later slice (NA-13).
+
+---
+
 ## Security Model
 
 1. **Path Sandbox**: Snapshot outputs are strictly quarantined to `<root>/exports/`. Path components containing `..`, `/`, `\`, or absolute drive roots are unconditionally rejected.
