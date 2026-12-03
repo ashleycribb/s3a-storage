@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use ed25519_dalek::{Signature, SigningKey, Verifier, VerifyingKey};
+use s3a_core::document::DOC_KIND_JSON;
 use s3a_engine::document::{list_all_documents, read_document_record, write_document_record_kind};
 use s3a_engine::{seal_archive_v2, MmapReader, QuerySieve, SealOptionsV2};
 use s3a_harness::enforcement::EnforcementGate;
@@ -746,8 +747,8 @@ fn case7_tampering_fails_closed() {
         v0["read_paths"] = json!(["tampered"]);
         write_document_record_kind(
             &agent_path,
+            DOC_KIND_JSON,
             &agent_limits_key(0),
-            "application/json",
             &serde_json::to_vec(&v0).unwrap(),
         )
         .unwrap();
@@ -854,8 +855,8 @@ fn case7_tampering_fails_closed() {
         });
         write_document_record_kind(
             &agent_path,
+            DOC_KIND_JSON,
             &agent_limits_key(1),
-            "application/json",
             &serde_json::to_vec(&forged).unwrap(),
         )
         .unwrap();
@@ -930,8 +931,8 @@ fn case7_tampering_fails_closed() {
         gap_val["seq"] = json!(2);
         write_document_record_kind(
             &agent_path,
+            DOC_KIND_JSON,
             &agent_limits_key(2),
-            "application/json",
             &serde_json::to_vec(&gap_val).unwrap(),
         )
         .unwrap();

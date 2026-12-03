@@ -1641,7 +1641,7 @@ fn run_eval_cli(args: &[String]) {
 fn run_agent_file_cli(args: &[String]) {
     if args.is_empty() {
         eprintln!(
-            "Usage: s3a-harness agent <init|list|seal|charter|memory|rubric|assess|human> ..."
+            "Usage: s3a-harness agent <init|list|seal|charter|memory|rubric|assess|human|limits> ..."
         );
         std::process::exit(1);
     }
@@ -1665,6 +1665,10 @@ fn run_agent_file_cli(args: &[String]) {
     }
     if sub == "human" {
         run_agent_human_cli(&args[1..]);
+        return;
+    }
+    if sub == "limits" {
+        run_agent_limits_cli(&args[1..]);
         return;
     }
     let mut root = PathBuf::from(".");
@@ -2801,6 +2805,274 @@ fn run_client_cli(args: &[String]) {
         }
         other => {
             eprintln!("Unknown client subcommand: '{}'", other);
+            std::process::exit(1);
+        }
+    }
+}
+
+fn run_agent_limits_cli(args: &[String]) {
+    if args.is_empty() {
+        eprintln!("Usage: s3a-harness agent limits <set|show|check> <Name> ...");
+        std::process::exit(1);
+    }
+    let sub = args[0].as_str();
+    match sub {
+        "set" => {
+            let mut root = PathBuf::from(".");
+            let mut from_path: Option<PathBuf> = None;
+            let mut human_id: Option<String> = None;
+            let mut key_path: Option<PathBuf> = None;
+            let mut positional: Vec<String> = Vec::new();
+            let mut i = 1;
+            while i < args.len() {
+                match args[i].as_str() {
+                    "--root" if i + 1 < args.len() => {
+                        root = PathBuf::from(&args[i + 1]);
+                        i += 2;
+                    }
+                    "--from" if i + 1 < args.len() => {
+                        from_path = Some(PathBuf::from(&args[i + 1]));
+                        i += 2;
+                    }
+                    "--human" if i + 1 < args.len() => {
+                        human_id = Some(args[i + 1].clone());
+                        i += 2;
+                    }
+                    "--key" if i + 1 < args.len() => {
+                        key_path = Some(PathBuf::from(&args[i + 1]));
+                        i += 2;
+                    }
+                    other if other.starts_with("--") => {
+                        eprintln!("Unknown flag: '{}'", other);
+                        std::process::exit(1);
+                    }
+                    other => {
+                        positional.push(other.to_string());
+                        i += 1;
+                    }
+                }
+            }
+            if positional.len() != 1 {
+                eprintln!(
+                    "Usage: s3a-harness agent limits set <Name> --from <limits.json> --human <HumanId> --key <path.key> [--root <dir>]"
+                );
+                std::process::exit(1);
+            }
+            let name = &positional[0];
+            let from_path = from_path.unwrap_or_else(|| {
+                eprintln!("Missing required --from <limits.json>");
+                std::process::exit(1);
+            });
+            let human_id = human_id.unwrap_or_else(|| {
+                eprintln!("Missing required --human <HumanId>");
+                std::process::exit(1);
+            });
+            let key_path = key_path.unwrap_or_else(|| {
+                eprintln!("Missing required --key <path.key>");
+                std::process::exit(1);
+            });
+            let raw = std::fs::read(&from_path).unwrap_or_else(|e| {
+                eprintln!("Failed to read '{}': {}", from_path.display(), e);
+                std::process::exit(1);
+            });
+            let input: s3a_harness::AgentLimitsInput =
+                serde_json::from_slice(&raw).unwrap_or_else(|e| {
+                    eprintln!("Invalid limits JSON '{}': {}", from_path.display(), e);
+                    std::process::exit(1);
+                });
+            let signing_key = s3a_harness::load_signing_key_file(&key_path).unwrap_or_else(|e| {
+                eprintln!("Failed to load signing key '{}': {}", key_path.display(), e);
+                std::process::exit(1);
+            });
+            match s3a_harness::set_agent_limits(&root, name, &input, &human_id, &signing_key) {
+                Ok(entry) => {
+                    println!(
+                        "Recorded limits for {} (seq {}, human {}, read_paths={}, write_paths={}, egress_hosts={})",
+                        entry.agent_name,
+                        entry.seq,
+                        entry.human_id,
+                        entry.read_paths.len(),
+                        entry.write_paths.len(),
+                        entry.egress_hosts.len()
+                    );
+                }
+                Err(e) => {
+                    eprintln!("Error setting agent limits: {}", e);
+                    std::process::exit(1);
+                }
+            }
+        }
+        "show" => {
+            let mut root = PathBuf::from(".");
+            let mut json_out = false;
+            let mut positional: Vec<String> = Vec::new();
+            let mut i = 1;
+            while i < args.len() {
+                match args[i].as_str() {
+                    "--root" if i + 1 < args.len() => {
+                        root = PathBuf::from(&args[i + 1]);
+                        i += 2;
+                    }
+                    "--json" => {
+                        json_out = true;
+                        i += 1;
+                    }
+                    other if other.starts_with("--") => {
+                        eprintln!("Unknown flag: '{}'", other);
+                        std::process::exit(1);
+                    }
+                    other => {
+                        positional.push(other.to_string());
+                        i += 1;
+                    }
+                }
+            }
+            if positional.len() != 1 {
+                eprintln!("Usage: s3a-harness agent limits show <Name> [--json] [--root <dir>]");
+                std::process::exit(1);
+            }
+            let name = &positional[0];
+            match s3a_harness::load_agent_limits(&root, name) {
+                Ok(view) => {
+                    if json_out {
+                        println!("{}", serde_json::to_string_pretty(&view).unwrap());
+                    } else if let Some(cur) = &view.current {
+                        println!(
+                            "Limits for {} (seq {}, sha256 {}, signature={})",
+                            view.agent_name,
+                            cur.seq,
+                            view.current_sha256.as_deref().unwrap_or(""),
+                            view.current_signature_status.as_deref().unwrap_or("")
+                        );
+                        println!("  read_paths: {:?}", cur.read_paths);
+                        println!("  write_paths: {:?}", cur.write_paths);
+                        println!("  egress_hosts: {:?}", cur.egress_hosts);
+                        println!("  history: {} versions", view.history.len());
+                    } else {
+                        println!(
+                            "No limits recorded for {}: every read, write, and egress check is denied.",
+                            name
+                        );
+                    }
+                }
+                Err(e) => {
+                    eprintln!("Error loading agent limits: {}", e);
+                    std::process::exit(1);
+                }
+            }
+        }
+        "check" => {
+            let mut root = PathBuf::from(".");
+            let mut json_out = false;
+            let mut read_target: Option<String> = None;
+            let mut write_target: Option<String> = None;
+            let mut egress_target: Option<String> = None;
+            let mut positional: Vec<String> = Vec::new();
+            let mut i = 1;
+            while i < args.len() {
+                match args[i].as_str() {
+                    "--root" if i + 1 < args.len() => {
+                        root = PathBuf::from(&args[i + 1]);
+                        i += 2;
+                    }
+                    "--json" => {
+                        json_out = true;
+                        i += 1;
+                    }
+                    "--read" if i + 1 < args.len() => {
+                        read_target = Some(args[i + 1].clone());
+                        i += 2;
+                    }
+                    "--write" if i + 1 < args.len() => {
+                        write_target = Some(args[i + 1].clone());
+                        i += 2;
+                    }
+                    "--egress" if i + 1 < args.len() => {
+                        egress_target = Some(args[i + 1].clone());
+                        i += 2;
+                    }
+                    other if other.starts_with("--") => {
+                        eprintln!("Unknown flag: '{}'", other);
+                        std::process::exit(1);
+                    }
+                    other => {
+                        positional.push(other.to_string());
+                        i += 1;
+                    }
+                }
+            }
+            if positional.len() != 1 {
+                eprintln!(
+                    "Usage: s3a-harness agent limits check <Name> (--read <path> | --write <path> | --egress <host-or-url>) [--json] [--root <dir>]"
+                );
+                std::process::exit(1);
+            }
+            let mode_count = usize::from(read_target.is_some())
+                + usize::from(write_target.is_some())
+                + usize::from(egress_target.is_some());
+            if mode_count != 1 {
+                eprintln!("Specify exactly one of --read, --write, or --egress");
+                std::process::exit(1);
+            }
+            let name = &positional[0];
+            let view = match s3a_harness::load_agent_limits(&root, name) {
+                Ok(v) => v,
+                Err(e) => {
+                    eprintln!("Error loading agent limits: {}", e);
+                    std::process::exit(1);
+                }
+            };
+            let result: Result<(), s3a_harness::LimitDenied> = if let Some(p) = read_target {
+                let sandbox = s3a_harness::Sandbox::new(&root, true).unwrap_or_else(|e| {
+                    eprintln!("Sandbox error: {}", e);
+                    std::process::exit(1);
+                });
+                s3a_harness::check_read(&view, &sandbox, &p).map(|_| ())
+            } else if let Some(p) = write_target {
+                let sandbox = s3a_harness::Sandbox::new(&root, false).unwrap_or_else(|e| {
+                    eprintln!("Sandbox error: {}", e);
+                    std::process::exit(1);
+                });
+                s3a_harness::check_write(&view, &sandbox, &p).map(|_| ())
+            } else if let Some(h) = egress_target {
+                s3a_harness::check_egress(&view, &h)
+            } else {
+                unreachable!()
+            };
+            match result {
+                Ok(()) => {
+                    if json_out {
+                        println!(
+                            "{}",
+                            serde_json::json!({
+                                "inside_declared_limits": true,
+                                "note": "still subject to the permission policy and human gates"
+                            })
+                        );
+                    } else {
+                        println!(
+                            "inside declared limits (still subject to the permission policy and human gates)"
+                        );
+                    }
+                }
+                Err(reason) => {
+                    if json_out {
+                        println!(
+                            "{}",
+                            serde_json::json!({
+                                "inside_declared_limits": false,
+                                "reason": reason.to_string()
+                            })
+                        );
+                    } else {
+                        println!("denied: {}", reason);
+                    }
+                    std::process::exit(1);
+                }
+            }
+        }
+        other => {
+            eprintln!("Unknown agent limits subcommand: '{}'", other);
             std::process::exit(1);
         }
     }
