@@ -7,6 +7,7 @@ pub mod agent_assessment;
 pub mod agent_charter;
 pub mod agent_limits;
 pub mod agent_memory;
+pub mod clearing;
 pub mod client_identity;
 pub mod config;
 pub mod decision;
@@ -76,6 +77,51 @@ pub use agent_memory::{
     short_memory_key, AgentMemoryEntry, AgentMemoryInput, AgentMemoryView, MemoryScope,
     AGENT_MEMORY_KEY_PREFIX, AGENT_MEMORY_LONG_PREFIX, AGENT_MEMORY_SHORT_PREFIX,
 };
+pub use clearing::{
+    clear_job, ClearingAuditLogInput, ClearingCertificateInput, ClearingMatchedCounts,
+    ClearingReport, Finding,
+};
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+pub struct ClearingInputs {
+    pub contract_seq: usize,
+    pub contract_sha256: String,
+    pub contract_signature_status: String,
+    pub certificates: Vec<ClearingCertificateInput>,
+    pub audit_logs: Vec<ClearingAuditLogInput>,
+    pub audit_agent_ids: Vec<String>,
+    pub client_identity_seq: Option<usize>,
+    pub client_identity_sha256: Option<String>,
+}
+
+pub(crate) const CLIENT_PIN_CHANGED_KIND: &str = "client_identity_changed";
+
+pub(crate) fn contract_client_pin_current(rec: &JobContractRecordView) -> bool {
+    rec.client_identity_current
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn build_clearing_inputs(
+    contract_seq: usize,
+    contract_sha256: String,
+    contract_signature_status: String,
+    certificates: Vec<ClearingCertificateInput>,
+    audit_logs: Vec<ClearingAuditLogInput>,
+    audit_agent_ids: Vec<String>,
+    pin_seq: Option<usize>,
+    pin_sha256: Option<String>,
+) -> ClearingInputs {
+    ClearingInputs {
+        contract_seq,
+        contract_sha256,
+        contract_signature_status,
+        certificates,
+        audit_logs,
+        audit_agent_ids,
+        client_identity_seq: pin_seq,
+        client_identity_sha256: pin_sha256,
+    }
+}
 pub(crate) use client_identity::load_client_identity as load_pinned_client;
 pub use client_identity::{
     client_identity_path, client_identity_record_key, load_client_identity, set_client_identity,
@@ -99,6 +145,7 @@ pub(crate) use human_keys::{
     normalize_and_validate_pubkey_hex as normalize_signer_pubkey_hex,
     validate_human_id as validate_signer_id, HumanKeyRegistryView as SignerRegistryView,
 };
+pub(crate) use job_certificate::load_job_certificates as load_recorded_certificates;
 pub use job_certificate::{
     add_job_certificate, certificate_signature_key, certificate_signature_message,
     job_certificate_key, load_job_certificates, CertificateAuditSummary, CertificateAuthor,

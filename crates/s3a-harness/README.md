@@ -205,11 +205,13 @@ End-of-job certificates record work items, evidence file hashes/sizes, open item
 
 ---
 
-### Clearing Report (placeholder)
+### Clearing Report (Read-Only Reconciliation)
 
-Status: not started; PR: pending
+```bash
+s3a-harness agent clear <Name> --job <job_id> [--audit <path>] [--audit-agent-id <id>]... [--json] [--root <dir>]
+```
 
-Reserved placeholder for the NA-06 `s3a-harness agent clear` CLI section, closing sentence, and read-only rule. The NA-06 run must fill in this heading and block in place. Do not append a new section and do not move the other placeholders.
+Compares the job contract, certificate(s), and verified `AuditLog` strictly read-only, re-hashing evidence files and reporting every match and mismatch. Never writes any record, never moves money, and never makes a decision. Closing line: `This report compares records. It is not a decision; a human decides.`
 
 ---
 

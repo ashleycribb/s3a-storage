@@ -192,7 +192,7 @@ fn setup_base(root: &Path, name: &str, contract_tools: &[&str]) -> (PathBuf, Str
         root,
         "contract.json",
         &json!({
-            "job_id": "job-clear-01",
+            "job_id": "job-rec-01",
             "scope": "Review docs and draft report",
             "tools": contract_tools,
             "data_bounds": {"read_paths": ["docs"], "write_paths": ["drafts"], "egress_hosts": []},
@@ -334,7 +334,7 @@ fn case1_consistent_job() {
         "clear",
         "ClearAgent",
         "--job",
-        "job-clear-01",
+        "job-rec-01",
         "--audit-agent-id",
         "mcp-agent-1",
         "--json",
@@ -359,7 +359,7 @@ fn case1_consistent_job() {
         "clear",
         "ClearAgent",
         "--job",
-        "job-clear-01",
+        "job-rec-01",
         "--audit-agent-id",
         "mcp-agent-1",
         "--root",
@@ -396,14 +396,7 @@ fn case2_each_finding_kind_fires_on_its_own() {
             Some("logs/audit.jsonl"),
         );
         fs::remove_file(root.join("drafts").join("report.md")).unwrap();
-        let r = clear_job(
-            root,
-            "A",
-            "job-clear-01",
-            None,
-            &["mcp-agent-1".to_string()],
-        )
-        .unwrap();
+        let r = clear_job(root, "A", "job-rec-01", None, &["mcp-agent-1".to_string()]).unwrap();
         assert!(kind_list(&r).contains(&"evidence_missing".to_string()));
     }
 
@@ -426,14 +419,7 @@ fn case2_each_finding_kind_fires_on_its_own() {
             "Draft output\nModified\n",
         )
         .unwrap();
-        let r = clear_job(
-            root,
-            "A",
-            "job-clear-01",
-            None,
-            &["mcp-agent-1".to_string()],
-        )
-        .unwrap();
+        let r = clear_job(root, "A", "job-rec-01", None, &["mcp-agent-1".to_string()]).unwrap();
         assert!(kind_list(&r).contains(&"evidence_changed".to_string()));
     }
 
@@ -444,14 +430,7 @@ fn case2_each_finding_kind_fires_on_its_own() {
         let (k, _) = setup_base(root, "A", &["read_file"]);
         write_consistent_audit(root, "mcp-agent-1");
         add_human_cert(root, "A", &k, &["read_file"], &[], Some("logs/audit.jsonl"));
-        let r = clear_job(
-            root,
-            "A",
-            "job-clear-01",
-            None,
-            &["mcp-agent-1".to_string()],
-        )
-        .unwrap();
+        let r = clear_job(root, "A", "job-rec-01", None, &["mcp-agent-1".to_string()]).unwrap();
         assert!(kind_list(&r).contains(&"audit_action_outside_contract_tools".to_string()));
     }
 
@@ -481,14 +460,7 @@ fn case2_each_finding_kind_fires_on_its_own() {
             &[],
             Some("logs/audit.jsonl"),
         );
-        let r = clear_job(
-            root,
-            "A",
-            "job-clear-01",
-            None,
-            &["mcp-agent-1".to_string()],
-        )
-        .unwrap();
+        let r = clear_job(root, "A", "job-rec-01", None, &["mcp-agent-1".to_string()]).unwrap();
         assert!(kind_list(&r).contains(&"certificate_tool_without_audit_entry".to_string()));
     }
 
@@ -499,14 +471,7 @@ fn case2_each_finding_kind_fires_on_its_own() {
         let (k, _) = setup_base(root, "A", &["read_file", "openalex_query"]);
         write_consistent_audit(root, "mcp-agent-1");
         add_human_cert(root, "A", &k, &["read_file"], &[], Some("logs/audit.jsonl"));
-        let r = clear_job(
-            root,
-            "A",
-            "job-clear-01",
-            None,
-            &["mcp-agent-1".to_string()],
-        )
-        .unwrap();
+        let r = clear_job(root, "A", "job-rec-01", None, &["mcp-agent-1".to_string()]).unwrap();
         assert!(kind_list(&r).contains(&"audit_action_not_in_certificate".to_string()));
     }
 
@@ -529,14 +494,7 @@ fn case2_each_finding_kind_fires_on_its_own() {
         )
         .unwrap();
         add_human_cert(root, "A", &k, &["read_file"], &[], Some("logs/audit.jsonl"));
-        let r = clear_job(
-            root,
-            "A",
-            "job-clear-01",
-            None,
-            &["mcp-agent-1".to_string()],
-        )
-        .unwrap();
+        let r = clear_job(root, "A", "job-rec-01", None, &["mcp-agent-1".to_string()]).unwrap();
         assert!(kind_list(&r).contains(&"audit_outside_time_window".to_string()));
     }
 
@@ -558,14 +516,7 @@ fn case2_each_finding_kind_fires_on_its_own() {
             1_700_001_000,
         );
         add_human_cert(root, "A", &k, &["read_file"], &[], Some("logs/audit.jsonl"));
-        let r = clear_job(
-            root,
-            "A",
-            "job-clear-01",
-            None,
-            &["mcp-agent-1".to_string()],
-        )
-        .unwrap();
+        let r = clear_job(root, "A", "job-rec-01", None, &["mcp-agent-1".to_string()]).unwrap();
         assert!(kind_list(&r).contains(&"audit_human_only_actions".to_string()));
     }
 
@@ -609,6 +560,7 @@ fn case2_each_finding_kind_fires_on_its_own() {
                 "A",
                 "--from",
                 charter2.to_str().unwrap(),
+                "--replace",
                 "--root",
                 root.to_str().unwrap()
             ])
@@ -636,14 +588,7 @@ fn case2_each_finding_kind_fires_on_its_own() {
             ])
             .0
         );
-        let r = clear_job(
-            root,
-            "A",
-            "job-clear-01",
-            None,
-            &["mcp-agent-1".to_string()],
-        )
-        .unwrap();
+        let r = clear_job(root, "A", "job-rec-01", None, &["mcp-agent-1".to_string()]).unwrap();
         let kinds = kind_list(&r);
         assert!(kinds.contains(&"client_identity_changed".to_string()));
         assert!(kinds.contains(&"charter_changed".to_string()));
@@ -665,14 +610,7 @@ fn case2_each_finding_kind_fires_on_its_own() {
             Some("logs/audit.jsonl"),
         );
         revoke_human_key(root, "Ashley", &pk).unwrap();
-        let r = clear_job(
-            root,
-            "A",
-            "job-clear-01",
-            None,
-            &["mcp-agent-1".to_string()],
-        )
-        .unwrap();
+        let r = clear_job(root, "A", "job-rec-01", None, &["mcp-agent-1".to_string()]).unwrap();
         assert!(kind_list(&r).contains(&"contract_signature_not_verified".to_string()));
     }
 
@@ -681,7 +619,7 @@ fn case2_each_finding_kind_fires_on_its_own() {
         let g = TempDirGuard::new("c2_nocert");
         let root = &g.path;
         setup_base(root, "A", &["read_file"]);
-        let r = clear_job(root, "A", "job-clear-01", None, &[]).unwrap();
+        let r = clear_job(root, "A", "job-rec-01", None, &[]).unwrap();
         let kinds = kind_list(&r);
         assert!(kinds.contains(&"no_certificate".to_string()));
         assert!(kinds.contains(&"no_audit_log".to_string()));
@@ -708,7 +646,7 @@ fn case2_each_finding_kind_fires_on_its_own() {
             None,
         )
         .unwrap();
-        let r = clear_job(root, "A", "job-clear-01", None, &[]).unwrap();
+        let r = clear_job(root, "A", "job-rec-01", None, &[]).unwrap();
         let kinds = kind_list(&r);
         assert!(kinds.contains(&"certificate_self_reported".to_string()));
         assert!(kinds.contains(&"open_items_reported".to_string()));
@@ -741,14 +679,7 @@ fn case2_each_finding_kind_fires_on_its_own() {
                 1_700_004_000,
             )
             .unwrap();
-        let r = clear_job(
-            root,
-            "A",
-            "job-clear-01",
-            None,
-            &["mcp-agent-1".to_string()],
-        )
-        .unwrap();
+        let r = clear_job(root, "A", "job-rec-01", None, &["mcp-agent-1".to_string()]).unwrap();
         assert!(kind_list(&r).contains(&"audit_log_changed_since_certificate".to_string()));
     }
 }
@@ -778,7 +709,7 @@ fn case3_fail_closed_on_bad_records() {
             "clear",
             "A",
             "--job",
-            "job-clear-01",
+            "job-rec-01",
             "--root",
             root.to_str().unwrap(),
         ]);
@@ -810,7 +741,7 @@ fn case3_fail_closed_on_bad_records() {
             "clear",
             "A",
             "--job",
-            "job-clear-01",
+            "job-rec-01",
             "--root",
             root.to_str().unwrap(),
         ]);
@@ -839,7 +770,7 @@ fn case3_fail_closed_on_bad_records() {
             "clear",
             "A",
             "--job",
-            "job-clear-01",
+            "job-rec-01",
             "--audit-agent-id",
             "mcp-agent-1",
             "--root",
@@ -865,7 +796,7 @@ fn case4_read_only() {
         Some("logs/audit.jsonl"),
     );
 
-    let paths = vec![
+    let paths = [
         root.join("agents").join("ReadOnlyAgent.s3a"),
         human_registry_path(root),
         client_identity_path(root),
@@ -883,7 +814,7 @@ fn case4_read_only() {
             "clear",
             "ReadOnlyAgent",
             "--job",
-            "job-clear-01",
+            "job-rec-01",
             "--audit-agent-id",
             "mcp-agent-1",
             "--root",
@@ -897,7 +828,7 @@ fn case4_read_only() {
             "clear",
             "ReadOnlyAgent",
             "--job",
-            "job-clear-01",
+            "job-rec-01",
             "--audit-agent-id",
             "mcp-agent-1",
             "--json",
@@ -964,7 +895,7 @@ fn case5_no_verdict_no_money() {
         "clear",
         "CleanClear",
         "--job",
-        "job-clear-01",
+        "job-rec-01",
         "--audit-agent-id",
         "mcp-agent-1",
         "--root",
@@ -976,7 +907,7 @@ fn case5_no_verdict_no_money() {
         "clear",
         "CleanClear",
         "--job",
-        "job-clear-01",
+        "job-rec-01",
         "--audit-agent-id",
         "mcp-agent-1",
         "--json",
@@ -1026,7 +957,7 @@ fn case6_deterministic() {
         "clear",
         "DetAgent",
         "--job",
-        "job-clear-01",
+        "job-rec-01",
         "--audit-agent-id",
         "mcp-agent-1",
         "--json",
@@ -1040,7 +971,7 @@ fn case6_deterministic() {
             "clear",
             "DetAgent",
             "--job",
-            "job-clear-01",
+            "job-rec-01",
             "--audit-agent-id",
             "mcp-agent-1",
             "--json",
@@ -1072,7 +1003,7 @@ fn case7_never_guesses_agent_ids() {
         "clear",
         "NoGuess",
         "--job",
-        "job-clear-01",
+        "job-rec-01",
         "--root",
         root.to_str().unwrap(),
     ]);
