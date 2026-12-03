@@ -16,6 +16,7 @@ pub mod eval;
 pub mod human_keys;
 pub mod mcp;
 pub mod mcp_scholar;
+pub mod memory_amendment;
 pub mod model;
 pub mod named_agent;
 pub mod permissions;
@@ -92,6 +93,13 @@ pub(crate) use human_keys::{
     validate_human_id as validate_signer_id, HumanKeyRegistryView as SignerRegistryView,
 };
 pub use mcp::S3AMcpDispatcher;
+pub use memory_amendment::{
+    amend_agent_memory, load_effective_agent_memory, memory_amendment_key,
+    memory_amendment_message, targets_canonical_sha256, AmendmentAction, AmendmentTargetInput,
+    AmendmentTargetRef, EffectiveMemoryEntry, EffectiveMemoryView, MemoryAmendmentEntry,
+    MemoryAmendmentInput, MemorySummaryItem, MEMORY_AMENDMENT_PREFIX, MEMORY_AMENDMENT_SCHEMA,
+    MEMORY_AMENDMENT_VERSION,
+};
 pub use model::{
     ChatMessage, CompletionRequest, CompletionResponse, MockModel, Model, ModelError,
     OpenAiHttpAdapter,

@@ -858,6 +858,28 @@ Notes:
 - Confirmations: none of the files under "Coordination with Dave's work" (`mcp.rs`, `mcp_scholar.rs`, `tools.rs`, `store.rs`, `agent.rs`, `profile.rs`, `enforcement.rs`, `permissions.rs`, `named_agent.rs`, `viewer.rs`, `sandbox.rs`, `proxy.rs`, `runtime.rs`, `config.rs`, `srs.rs`, `vcs.rs`, `s3a-agent-registry`, `s3a-pack-scholar`, `s3a-core`, `s3a-engine`, `.github/`, `AGENTS.md`, `CLAUDE.md`) were modified; no new tile type; no MCP or agent-facing tool reads or writes client identity; enforcement does not read it; no field beyond `client_name`, `project_number`, and `project_name` is stored.
 - Known limit: the identity is only as trustworthy as write access to `<root>/client/`, and on an unsealed file the last entry can be replaced without breaking the chain because the engine keeps only the latest record per key.
 
+## NA-02-memory-amendments, 2026-12-02 20:23
+Outcome: PASS
+Branch: `feat/na-02-memory-amendments` (from `origin/main` `b36846c84671ea7ae034c09010f53e26dfc397ab`)
+Files added/modified:
+  - `prompts/named-agents/NA-02-memory-amendments.md` (prompt copy)
+  - `crates/s3a-harness/tests/memory_amendments_test.rs` (11 integration tests, fail-first commit `82234e8`)
+  - `crates/s3a-harness/src/memory_amendment.rs` (implementation commit `b1e92eb`, isolation alias update `25f190b`)
+  - `crates/s3a-harness/src/agent_memory.rs` (`pub(crate)` visibility for `VerifiedStreams` and `verify_and_load_all_streams`)
+  - `crates/s3a-harness/src/lib.rs` (`pub mod memory_amendment`, re-exports, and `pub(crate)` signer registry aliases)
+  - `crates/s3a-harness/src/main.rs` (`agent memory <forget|correct|summarize|show [--raw]>`)
+  - `crates/s3a-harness/README.md` (`agent memory` amendment CLI docs and `forget` hides-not-erases note)
+  - `prompts/LOG.md` (this entry)
+Checks:
+  - Fail-first (`82234e8`): `cargo test -p s3a-harness --test memory_amendments_test` failed to compile with `E0432` (7 unresolved imports from `s3a_harness`).
+  - `cargo fmt -p s3a-harness --check`: exit 0
+  - `cargo clippy --no-deps -p s3a-harness --lib --bins --test memory_amendments_test -- -D warnings`: exit 0
+  - `cargo test -p s3a-harness --test memory_amendments_test --test signed_assessment_test`: `memory_amendments_test` 11 passed, 0 failed; `signed_assessment_test` 11 passed, 0 failed.
+  - `cargo test -p s3a-harness --no-fail-fast`: all targets passed except pre-existing `gate_approval_verbs_tests` (exit 1).
+  - `cargo test -p s3a-core -p s3a-engine -p s3a-pack-scholar -p s3a-agent-registry --no-fail-fast`: exit 0 (all passed).
+  - Mutations M1–M12 (on `b1e92eb` before `25f190b` alias refactor): all 12 killed (`rc=101`), then restored (`memory_amendments_test`: 11 passed, 0 failed).
+  - `git diff --name-only origin/main`: only the allowed NA-02 files touched; no frozen files modified.
+
 ## NA-03-agent-limits, 2026-12-02 20:46
 Status: PASS
 OS: Windows (`x86_64-pc-windows-gnu`)
