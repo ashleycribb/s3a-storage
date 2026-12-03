@@ -36,9 +36,11 @@ use crate::agent_memory::{
     normalize_session_uuid, now_ms, parse_seq_filename, sha256_hex, verify_and_load_all_streams,
     AgentMemoryEntry, MemoryScope, VerifiedStreams,
 };
-use crate::human_keys::{load_human_keys, normalize_and_validate_pubkey_hex, validate_human_id};
 use crate::named_agent::{agent_file_path, ensure_agent_file_writable};
 use crate::store::StoreError;
+use crate::{
+    load_signer_registry, normalize_signer_pubkey_hex, validate_signer_id, SignerRegistryView,
+};
 
 pub const MEMORY_AMENDMENT_PREFIX: &str = "s3a-harness/agent/memory-amendment/";
 pub const MEMORY_AMENDMENT_SCHEMA: &str = "s3a.agent.memory.amendment";
@@ -338,9 +340,9 @@ fn verify_and_load_amendments(
                 key
             )));
         }
-        validate_human_id(&entry.human_id)?;
+        validate_signer_id(&entry.human_id)?;
         validate_reason(&entry.reason)?;
-        let norm_pk = normalize_and_validate_pubkey_hex(&entry.public_key_hex)?;
+        let norm_pk = normalize_signer_pubkey_hex(&entry.public_key_hex)?;
         if entry.public_key_hex != norm_pk {
             return Err(StoreError::Validation(format!(
                 "Non-canonical public_key_hex in '{}'",
@@ -486,7 +488,7 @@ pub fn amend_agent_memory(
     human_id: &str,
     signing_key: &SigningKey,
 ) -> Result<MemoryAmendmentEntry, StoreError> {
-    validate_human_id(human_id)?;
+    validate_signer_id(human_id)?;
     validate_reason(&input.reason)?;
 
     let path = agent_file_path(root, name)?;
@@ -501,7 +503,7 @@ pub fn amend_agent_memory(
     let streams = verify_and_load_all_streams(&path, name)?;
     let (existing_amendments, target_hashes) = verify_and_load_amendments(&path, name, &streams)?;
 
-    let registry = load_human_keys(root)?;
+    let registry = load_signer_registry(root)?;
     let signer_pk_hex = hex::encode(signing_key.verifying_key().to_bytes());
     let reg_key = registry
         .keys
@@ -675,7 +677,7 @@ pub fn amend_agent_memory(
 
 fn signature_status_for_entry(
     entry: &MemoryAmendmentEntry,
-    registry: &crate::human_keys::HumanKeyRegistryView,
+    registry: &SignerRegistryView,
 ) -> String {
     match registry
         .keys
@@ -691,7 +693,7 @@ fn signature_status_for_entry(
 fn apply_amendments_to_entries(
     raw_entries: &[(AgentMemoryEntry, Vec<u8>)],
     amendments: &[(MemoryAmendmentEntry, Vec<u8>)],
-    registry: &crate::human_keys::HumanKeyRegistryView,
+    registry: &SignerRegistryView,
 ) -> Vec<EffectiveMemoryEntry> {
     let mut out: Vec<EffectiveMemoryEntry> = raw_entries
         .iter()
@@ -753,7 +755,7 @@ pub fn load_effective_agent_memory(
     let path = agent_file_path(root, name)?;
     let streams = verify_and_load_all_streams(&path, name)?;
     let (amendments, _) = verify_and_load_amendments(&path, name, &streams)?;
-    let registry = load_human_keys(root)?;
+    let registry = load_signer_registry(root)?;
 
     let long_term = apply_amendments_to_entries(&streams.long_term, &amendments, &registry);
     let norm_session = match session {

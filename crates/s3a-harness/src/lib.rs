@@ -74,6 +74,11 @@ pub use human_keys::{
     load_public_key_hex_file, load_signing_key_file, revoke_human_key, HumanKeyEntry,
     HumanKeyRegistryView, HumanKeyStatus, HUMAN_KEY_PREFIX,
 };
+pub(crate) use human_keys::{
+    load_human_keys as load_signer_registry,
+    normalize_and_validate_pubkey_hex as normalize_signer_pubkey_hex,
+    validate_human_id as validate_signer_id, HumanKeyRegistryView as SignerRegistryView,
+};
 pub use mcp::S3AMcpDispatcher;
 pub use memory_amendment::{
     amend_agent_memory, load_effective_agent_memory, memory_amendment_key,
