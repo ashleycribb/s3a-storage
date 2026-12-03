@@ -857,3 +857,53 @@ Notes:
 - Test changes: none (no existing test, fixture, or frozen vector was modified)
 - Confirmations: none of the files under "Coordination with Dave's work" (`mcp.rs`, `mcp_scholar.rs`, `tools.rs`, `store.rs`, `agent.rs`, `profile.rs`, `enforcement.rs`, `permissions.rs`, `named_agent.rs`, `viewer.rs`, `sandbox.rs`, `proxy.rs`, `runtime.rs`, `config.rs`, `srs.rs`, `vcs.rs`, `s3a-agent-registry`, `s3a-pack-scholar`, `s3a-core`, `s3a-engine`, `.github/`, `AGENTS.md`, `CLAUDE.md`) were modified; no new tile type; no MCP or agent-facing tool reads or writes client identity; enforcement does not read it; no field beyond `client_name`, `project_number`, and `project_name` is stored.
 - Known limit: the identity is only as trustworthy as write access to `<root>/client/`, and on an unsealed file the last entry can be replaced without breaking the chain because the engine keeps only the latest record per key.
+
+## NA-03-agent-limits, 2026-12-02 20:46
+Status: PASS
+OS: Windows (`x86_64-pc-windows-gnu`)
+Base SHA: `efa77aaea1245dadcd2269712d4a3f9def29bc69` (`origin/main`)
+Branch: `feat/na-03-agent-limits`
+Commits:
+  - `6db1223` na-03: add fail-first tests for agent limits (`agent_limits_test.rs` + `prompts/named-agents/NA-03-agent-limits.md`)
+  - `5de6f68` na-03: implement signed per-agent read/write/egress limits (`agent_limits.rs`, `lib.rs`, `main.rs`, `README.md`, `agent_limits_test.rs` arg order fix)
+  - `5495d95` na-03: strengthen case3 traversal check for backslash separator
+  - `7926345` na-03: assert check_read fails on missing file via resolve_read_path
+Files changed:
+  - `prompts/named-agents/NA-03-agent-limits.md`
+  - `crates/s3a-harness/tests/agent_limits_test.rs`
+  - `crates/s3a-harness/src/agent_limits.rs`
+  - `crates/s3a-harness/src/lib.rs`
+  - `crates/s3a-harness/src/main.rs`
+  - `crates/s3a-harness/README.md`
+  - `prompts/LOG.md`
+Fail-first result (`6db1223`):
+  - `cargo test -p s3a-harness --test agent_limits_test` failed to compile with `E0432` (9 unresolved imports from `s3a_harness`) and `E0425` (`agent_limits_message` not found).
+Pre-existing failures before change:
+  - `cargo test -p s3a-harness --no-fail-fast`: failed only in `gate_approval_verbs_tests` (2 tests).
+Checks after final change:
+  - `cargo fmt -p s3a-harness --check`: exit 0
+  - `cargo clippy --no-deps -p s3a-harness --lib --bins --test agent_limits_test -- -D warnings`: exit 0
+  - `cargo test -p s3a-harness --test agent_limits_test --test signed_assessment_test`: `agent_limits_test` 10 passed, 0 failed; `signed_assessment_test` 11 passed, 0 failed.
+  - `cargo test -p s3a-harness --no-fail-fast`: all targets passed except pre-existing `gate_approval_verbs_tests` (exit 1).
+  - `cargo test -p s3a-core -p s3a-engine -p s3a-pack-scholar -p s3a-agent-registry --no-fail-fast`: exit 0 (`s3a-agent-registry` 2 passed, `s3a-core` 34 passed, `s3a-engine` 92 passed + 2 ignored, `s3a-pack-scholar` all passed).
+Mutation checks (`cargo test -p s3a-harness --test agent_limits_test`):
+  - M1 (return `Ok` when no limits recorded): `rc=101`, `9 passed; 1 failed` (`case2_deny_by_default`)
+  - M2 (compare paths with `str::starts_with` instead of components): `rc=101`, `9 passed; 1 failed` (`case3_path_semantics`)
+  - M3 (skip `resolve_read_path` and join directly to root): `rc=101`, `9 passed; 1 failed` (`case3_path_semantics`)
+  - M4 (let `check_write` also accept `read_paths`): `rc=101`, `9 passed; 1 failed` (`case3_path_semantics`)
+  - M5 (accept `*` as a host pattern): `rc=101`, `9 passed; 1 failed` (`case5_set_refusals_write_nothing`)
+  - M6 (accept `*example.net`): `rc=101`, `9 passed; 1 failed` (`case5_set_refusals_write_nothing`)
+  - M7 (use first version instead of latest): `rc=101`, `9 passed; 1 failed` (`case6_versions`)
+  - M8 (skip signature verification on read): `rc=101`, `9 passed; 1 failed` (`case7_tampering_fails_closed`)
+  - M9 (skip `prev_sha256` check): `rc=101`, `9 passed; 1 failed` (`case7_tampering_fails_closed`)
+  - M10 (remove `ensure_agent_file_writable`): `rc=101`, `9 passed; 1 failed` (`case8_sealed_fails_closed_reads_work`)
+  - M11 (call `load_agent_limits` from `enforcement.rs`): `rc=101`, `9 passed; 1 failed` (`case9_limits_grant_nothing`)
+  - Restored: `rc=0`, `10 passed; 0 failed`
+Anti-fabrication grep (`crates/s3a-harness/src/{agent_limits,lib,main}.rs`):
+  - Zero matches for test paths (`"docs"`, `"drafts"`), hosts (`api.example.org`, `example.net`), human IDs, or seeds (only variable name `all_docs` matched `docs` substring).
+Test changes:
+  - None (no existing test, fixture, or frozen vector was modified).
+Notes:
+  - Confirmed none of the files under "Coordination with Dave's work" were modified (`sandbox.rs` and `proxy.rs` were only called).
+  - Confirmed limits are not read by `EnforcementGate`, MCP, `ToolRegistry`, or `CredentialProxy`, and Tile 18 is unchanged.
+  - Known limits: (1) limits are not enforced at runtime until NA-13; (2) on an unsealed file the last limits entry can be replaced without breaking the chain because the engine keeps only the latest record per key; (3) `HostAllowlist` supports `*` and `*foo.com` (no dot) and matches the bare apex domain for `*.domain`, and set-time validation excludes `*` and `*foo.com` (no dot) while allowing `*.domain`.
