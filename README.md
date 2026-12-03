@@ -122,7 +122,7 @@ Record at L0:T0:R0: Timestamp: 1710892800, Sensor: 10, Metric: 201, Value: 98.60
 
 ### 3. Remote Network Queries
 ```bash
-cargo run -p s3a-cli -- remote-query "SIFT TELEMETRY FROM 'sensor.s3a' WHERE VALUE > 50.0;" 127.0.0.1:9333
+cargo run -p s3a-cli -- remote-query "SIFT TELEMETRY FROM 'sensor.s3a' WHERE SENSOR_ID = 10;" 127.0.0.1:9333
 ```
 
 ---

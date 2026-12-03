@@ -56,35 +56,7 @@ Unlike relational engines built for row-oriented or columnar B-Trees, S3A struct
 
 ## 3. Language Grammar & EBNF Specification
 
-```ebnf
-QueryStatement     ::= FetchStatement | SiftStatement | InsertStatement | DeleteStatement | CompactStatement | FuseStatement ;
-
-CoordinateAddress  ::= "L" Digit+ ":T" Digit+ ":R" Digit+ ;
-
-FetchStatement     ::= "FETCH" "RECORD" "AT" CoordinateAddress "FROM" FilePath ;
-
-SiftStatement      ::= "SIFT" SiftDomain "FROM" FilePath [ "WHERE" FilterClause ] [ "LIMIT" Digit+ ] ;
-
-SiftDomain         ::= "TELEMETRY" | "KINEMATICS" | "GIS_MESH" | "EMBEDDINGS" | "DA_COMMITMENTS" ;
-
-FilterClause       ::= Condition ( "AND" Condition )* ;
-
-Condition          ::= TimeCondition | SpatialCondition | SimilarityCondition | FieldCondition ;
-
-TimeCondition      ::= "TIME" "BETWEEN" Number "AND" Number ;
-
-SpatialCondition   ::= "SPATIAL_BOX" "IN" "SIMPLEX" "(" "MIN" Vector3D "," "MAX" Vector3D ")" ;
-
-SimilarityCondition ::= "SIMILARITY" "TO" Vector "USING" ("COSINE" | "DOT_PRODUCT") "THRESHOLD" Float ;
-
-InsertStatement    ::= "INSERT" "TELEMETRY" "(" Timestamp "," SensorID "," MetricID "," Value ")" "INTO" FilePath ;
-
-DeleteStatement    ::= "DELETE" "TELEMETRY" "WHERE" "SENSOR_ID" "=" SensorID "AND" "METRIC_ID" "=" MetricID "AND" "TIME" "=" Timestamp "FROM" FilePath ;
-
-CompactStatement   ::= "COMPACT" "ARCHIVE" FilePath ;
-
-FuseStatement      ::= "FUSE" "TILES" "FROM" "(" FilePathList ")" "INTO" FilePath [ "WITH" "(" OptionList ")" ] ;
-```
+The canonical S3A-QL v1 grammar is maintained in [docs/s3a-ql-v1.md](docs/s3a-ql-v1.md#2-formal-grammar-ebnf) so there is a single source of truth checked against the parser.
 
 ---
 
