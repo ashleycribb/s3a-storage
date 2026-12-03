@@ -838,3 +838,22 @@ Notes:
   2. Confirmed `ensure_agent_file_writable`, `AgentRegistryRecord`, `DocumentRecordHeader`, and the 023 stored formats were NOT changed; no new tile type was added; no MCP or agent-facing tool reads or writes keys or signatures; and `EnforcementGate` does not read the registry.
   3. Known limits: (1) `<root>/humans/registry.s3a` is only as trustworthy as write access to `<root>/humans/`, and on an unsealed file the last entry of any stream can be replaced without breaking the chain because the engine keeps only the latest record per key; (2) a replaced assessment tail is caught when a signature pins it with `assessment_sha256`; (3) human assessor attribution on unsigned assessments is still unverified.
   4. Fail-first commit (`b6d7238`) was not amended; test fixes/strengthening were committed separately in `751467b`.
+
+## NA-01-client-identity, 2026-12-02 20:07
+- Status: Done (PR ready)
+- OS: Windows (`x86_64-pc-windows-gnu`)
+- Base SHA: `b36846c84671ea7ae034c09010f53e26dfc397ab`
+- Branch: `feat/na-01-client-identity`
+- Commit SHAs: `215a1c0` (fail-first test + prompt), `0316f3c` (implementation + CLI + README)
+- Files changed: `prompts/named-agents/NA-01-client-identity.md`, `crates/s3a-harness/tests/client_identity_test.rs`, `crates/s3a-harness/src/client_identity.rs`, `crates/s3a-harness/src/lib.rs`, `crates/s3a-harness/src/main.rs`, `crates/s3a-harness/README.md`, `prompts/LOG.md`
+- Fail-first: `cargo test -p s3a-harness --test client_identity_test` failed to compile with `E0432` (missing `client_identity_path`, `load_client_identity`, `set_client_identity`, `ClientIdentityInput`)
+- Tests:
+  - `cargo test -p s3a-harness --test client_identity_test`: `8 passed; 0 failed`
+  - `cargo test -p s3a-harness --no-fail-fast`: `244 passed; 2 failed; 0 ignored` (only the 2 pre-existing `gate_approval_verbs_tests` failures)
+  - `cargo test -p s3a-core -p s3a-engine -p s3a-pack-scholar -p s3a-agent-registry --no-fail-fast`: `441 passed; 0 failed; 3 ignored`
+- Clippy & Rustfmt: `cargo fmt -p s3a-harness --check` exit `0`; `cargo clippy --no-deps -p s3a-harness --lib --bins --test client_identity_test -- -D warnings` exit `0` (`0` warnings)
+- Mutations (M1–M10): all 10 killed (`rc=101`): M1 (`0/8`, incl. `case1_`), M2 (`7/1`: `case2_`), M3 (`7/1`: `case4_`), M4 (`7/1`: `case4_`), M5 (`7/1`: `case3_`), M6 (`7/1`: `case3_`), M7 (`7/1`: `case2_`), M8 (`7/1`: `case5_`), M9 (`7/1`: `case8_`), M10 (`7/1`: `case6_`); restored `8 passed; 0 failed`
+- Anti-fabrication grep (`crates/s3a-harness/src/*.rs` for `Fixture Roofing Co`, `P-0001`, `Fixture Spring Build`, `ResearchAssistant`): `0` matches
+- Test changes: none (no existing test, fixture, or frozen vector was modified)
+- Confirmations: none of the files under "Coordination with Dave's work" (`mcp.rs`, `mcp_scholar.rs`, `tools.rs`, `store.rs`, `agent.rs`, `profile.rs`, `enforcement.rs`, `permissions.rs`, `named_agent.rs`, `viewer.rs`, `sandbox.rs`, `proxy.rs`, `runtime.rs`, `config.rs`, `srs.rs`, `vcs.rs`, `s3a-agent-registry`, `s3a-pack-scholar`, `s3a-core`, `s3a-engine`, `.github/`, `AGENTS.md`, `CLAUDE.md`) were modified; no new tile type; no MCP or agent-facing tool reads or writes client identity; enforcement does not read it; no field beyond `client_name`, `project_number`, and `project_name` is stored.
+- Known limit: the identity is only as trustworthy as write access to `<root>/client/`, and on an unsealed file the last entry can be replaced without breaking the chain because the engine keeps only the latest record per key.
