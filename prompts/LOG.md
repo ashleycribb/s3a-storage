@@ -1021,3 +1021,53 @@ Notes:
   - Confirmed none of the files under "Coordination with Dave's work" were modified.
   - Confirmed contracts are not read by `EnforcementGate`, MCP, `ToolRegistry`, or `CredentialProxy`; no money field exists; the three `involves_*` flags waive nothing.
   - Known limits: (1) pins detect later changes to client identity, charter, or limits but do not prevent them; (2) on an unsealed file the last entry of a stream can be replaced without breaking the chain (a replaced contract tail is caught by its signature's `contract_sha256`).
+
+## NA-05-job-certificate, 2026-12-03 16:25
+Status: PASS
+OS: Windows (`x86_64-pc-windows-gnu`)
+Base SHA: `511f548d8c0e204bc6b1c749c449aacd8d88effe` (`origin/main`)
+Branch: `feat/na-05-job-certificate`
+Commits:
+  - `5369c59` na-05: add fail-first tests for job certificate (`job_certificate_test.rs` + `prompts/named-agents/NA-05-job-certificate.md`)
+  - `a43195a` na-05: implement end-of-job certificate and CLI (`job_certificate.rs`, `agent_limits.rs`, `lib.rs`, `main.rs`, `README.md`, `job_certificate_test.rs` clippy fix)
+  - `b25ec99` na-05: strengthen case4 (M3) and case7 (M7, M8) mutation kills
+Files changed:
+  - `prompts/named-agents/NA-05-job-certificate.md`
+  - `crates/s3a-harness/tests/job_certificate_test.rs`
+  - `crates/s3a-harness/src/job_certificate.rs`
+  - `crates/s3a-harness/src/agent_limits.rs` (`pub(crate)` visibility for `validate_declared_path` only)
+  - `crates/s3a-harness/src/lib.rs`
+  - `crates/s3a-harness/src/main.rs`
+  - `crates/s3a-harness/README.md`
+  - `prompts/LOG.md`
+Fail-first result (`5369c59`):
+  - `cargo test -p s3a-harness --test job_certificate_test` failed to compile with `E0432` (10 unresolved imports from `s3a_harness`).
+Pre-existing failures before change:
+  - `cargo test -p s3a-harness --no-fail-fast`: failed only in `gate_approval_verbs_tests` (2 tests).
+Checks after final change:
+  - `cargo fmt -p s3a-harness --check`: exit 0
+  - `cargo clippy --no-deps -p s3a-harness --lib --bins --test job_certificate_test -- -D warnings`: exit 0
+  - `cargo test -p s3a-harness --test job_certificate_test`: 10 passed, 0 failed
+  - `cargo test -p s3a-harness --no-fail-fast`: all targets passed except pre-existing `gate_approval_verbs_tests` (exit 1).
+  - `cargo test -p s3a-core -p s3a-engine -p s3a-pack-scholar -p s3a-agent-registry --no-fail-fast`: exit 0 (`s3a-agent-registry` 2 passed, `s3a-core` 34 passed, `s3a-engine` 92 passed + 2 ignored, `s3a-pack-scholar` all passed).
+Mutation checks (`cargo test -p s3a-harness --test job_certificate_test`):
+  - M1 (accept caller-provided `sha256`/fields on `JobCertificateInput`): `rc=101`, `9 passed; 1 failed` (`case3_no_caller_hashes`)
+  - M2 (hash path string instead of file bytes): `rc=101`, `8 passed; 2 failed` (`case1_self_report_round_trip`, `case2_human_certificate_signed_with_audit`)
+  - M3 (skip `resolve_read_path` for evidence): `rc=101`, `9 passed; 1 failed` (`case4_evidence_refusals`)
+  - M4 (allow evidence under `agents/`): `rc=101`, `9 passed; 1 failed` (`case4_evidence_refusals`)
+  - M5 (allow certifying against unsigned contract): `rc=101`, `9 passed; 1 failed` (`case5_contract_refusals`)
+  - M6 (skip `AuditLog::verify_chain`): `rc=101`, `9 passed; 1 failed` (`case6_audit_refusals`)
+  - M7 (skip `contract_sha256` check on read): `rc=101`, `9 passed; 1 failed` (`case7_tampering_fails_closed`)
+  - M8 (skip certificate signature verification on read): `rc=101`, `9 passed; 1 failed` (`case7_tampering_fails_closed`)
+  - M9 (open evidence for writing / append): `rc=101`, `8 passed; 2 failed` (`case2_human_certificate_signed_with_audit`, `case8_read_only_on_evidence_and_log`)
+  - M10 (remove `ensure_agent_file_writable` from `add_job_certificate`): `rc=101`, `9 passed; 1 failed` (`case9_sealed_fails_closed_reads_work`)
+  - M11 (call `load_job_certificates` from `enforcement.rs`): `rc=101`, `9 passed; 1 failed` (`case10_grants_nothing_and_wording`)
+  - Restored: `rc=0`, `10 passed; 0 failed`
+Anti-fabrication grep (`crates/s3a-harness/src/{job_certificate,agent_limits,lib,main}.rs`):
+  - Zero matches for test descriptions, open items, evidence paths, job IDs, human IDs, or seeds.
+Test changes:
+  - None (no existing test, fixture, or frozen vector was modified).
+Notes:
+  - Confirmed none of the files under "Coordination with Dave's work" were modified (`enforcement.rs` and `sandbox.rs` only called).
+  - Confirmed `AuditLog` and `AuditEntry` are unchanged, evidence and audit files are opened read-only, and certificates are not read by `EnforcementGate`, MCP, or `ToolRegistry`.
+  - Known limits: (1) no production code writes an audit file until NA-13; (2) a self-report is unverified by design; (3) evidence hashes prove what the files contained at certificate time, not that the agent produced them.

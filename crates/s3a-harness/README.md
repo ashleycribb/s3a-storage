@@ -194,11 +194,14 @@ Job contracts and their human principal signatures are stored as append-only, ha
 
 ---
 
-### Job Certificate (placeholder)
+### Job Certificate (Record-Only, Evidence Hashed by Harness)
 
-Status: not started; PR: pending
+```bash
+s3a-harness agent certificate add <Name> --contract <seq> (--self | --human <HumanId> --key <path.key>) --from <cert.json> [--audit <path>] [--root <dir>]
+s3a-harness agent certificate show <Name> [--contract <seq>] [--json] [--root <dir>]
+```
 
-Reserved placeholder for the NA-05 `s3a-harness agent certificate` CLI section. The NA-05 run must fill in this heading and block in place. Do not append a new section and do not move the other placeholders.
+End-of-job certificates record work items, evidence file hashes/sizes, open items, and an optional verified `AuditLog` summary against a verified contract (`s3a-harness/agent/certificate/<seq>.v1.json` and `s3a-harness/agent/certificate-signature/<seq>.v1.json`). Evidence and audit files are opened read-only. A certificate is only a record, not a verdict; a human decides.
 
 ---
 

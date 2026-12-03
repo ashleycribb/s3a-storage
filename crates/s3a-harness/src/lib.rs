@@ -14,6 +14,7 @@ pub mod doctor;
 pub mod enforcement;
 pub mod eval;
 pub mod human_keys;
+pub mod job_certificate;
 pub mod job_contract;
 pub mod mcp;
 pub mod mcp_scholar;
@@ -67,8 +68,8 @@ pub use agent_limits::{
     AGENT_LIMITS_VERSION, MAX_LIMITS_SEQ, MAX_LIMIT_ENTRIES_PER_LIST,
 };
 pub(crate) use agent_limits::{
-    load_agent_limits as load_agent_bounds, validate_host_list as validate_bounds_hosts,
-    validate_path_list as validate_bounds_paths,
+    load_agent_limits as load_agent_bounds, validate_declared_path as validate_relative_path,
+    validate_host_list as validate_bounds_hosts, validate_path_list as validate_bounds_paths,
 };
 pub use agent_memory::{
     append_agent_memory, list_memory_sessions, load_agent_memory, long_memory_key,
@@ -98,6 +99,16 @@ pub(crate) use human_keys::{
     normalize_and_validate_pubkey_hex as normalize_signer_pubkey_hex,
     validate_human_id as validate_signer_id, HumanKeyRegistryView as SignerRegistryView,
 };
+pub use job_certificate::{
+    add_job_certificate, certificate_signature_key, certificate_signature_message,
+    job_certificate_key, load_job_certificates, CertificateAuditSummary, CertificateAuthor,
+    CertificateEvidenceEntry, CertificateSignatureEntry, CertificateSignatureView,
+    CertificateWorkItemEntry, CertificateWorkItemInput, JobCertificateEntry, JobCertificateInput,
+    JobCertificateRecordView, JobCertificatesView, JOB_CERTIFICATE_PREFIX, JOB_CERTIFICATE_SCHEMA,
+    JOB_CERTIFICATE_SIGNATURE_PREFIX, JOB_CERTIFICATE_SIGNATURE_SCHEMA,
+    JOB_CERTIFICATE_SIGNATURE_VERSION, JOB_CERTIFICATE_VERSION, MAX_CERTIFICATE_SEQ,
+};
+pub(crate) use job_contract::load_job_contracts as load_pinned_contracts;
 pub use job_contract::{
     add_job_contract, contract_signature_key, contract_signature_message, find_job_contract,
     job_contract_key, load_job_contracts, ContractClientPin, ContractSignatureEntry,

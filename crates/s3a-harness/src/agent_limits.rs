@@ -157,7 +157,7 @@ impl fmt::Display for LimitDenied {
 
 impl std::error::Error for LimitDenied {}
 
-fn validate_declared_path(p: &str) -> Result<(), StoreError> {
+pub(crate) fn validate_declared_path(p: &str) -> Result<(), StoreError> {
     if p.is_empty() || p.len() > 512 {
         return Err(StoreError::Validation(format!(
             "Invalid limit path '{}': length must be 1..=512",
