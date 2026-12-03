@@ -1,6 +1,6 @@
 # Prompt log
 
-Append one entry per prompt run. Template:
+Append one entry per prompt run, except for reserved named-agent placeholders already listed at the bottom (NA-04 onward): fill the matching placeholder in place and do not append a second entry for that prompt. Template:
 
 ```
 ## NNN-name, YYYY-MM-DD HH:MM
@@ -929,3 +929,43 @@ Notes:
   - Confirmed none of the files under "Coordination with Dave's work" were modified (`sandbox.rs` and `proxy.rs` were only called).
   - Confirmed limits are not read by `EnforcementGate`, MCP, `ToolRegistry`, or `CredentialProxy`, and Tile 18 is unchanged.
   - Known limits: (1) limits are not enforced at runtime until NA-13; (2) on an unsealed file the last limits entry can be replaced without breaking the chain because the engine keeps only the latest record per key; (3) `HostAllowlist` supports `*` and `*foo.com` (no dot) and matches the bare apex domain for `*.domain`, and set-time validation excludes `*` and `*foo.com` (no dot) while allowing `*.domain`.
+
+## NA-04-job-contract
+Status: not started; PR: pending
+Notes: Reserved placeholder. The NA-04 run must fill in this entry in place (add the date to the heading and replace these lines). Do not append a new entry and do not move or rewrite other entries.
+
+## NA-05-job-certificate
+Status: not started; PR: pending
+Notes: Reserved placeholder. The NA-05 run must fill in this entry in place (add the date to the heading and replace these lines). Do not append a new entry and do not move or rewrite other entries.
+
+## NA-06-clearing-report
+Status: not started; PR: pending
+Notes: Reserved placeholder. The NA-06 run must fill in this entry in place (add the date to the heading and replace these lines). Do not append a new entry and do not move or rewrite other entries.
+
+## NA-07-agent-manifest
+Status: not started; PR: pending
+Notes: Reserved placeholder. The NA-07 run must fill in this entry in place (add the date to the heading and replace these lines). Do not append a new entry and do not move or rewrite other entries.
+
+## NA-08-agent-install
+Status: not started; PR: pending
+Notes: Reserved placeholder. The NA-08 run must fill in this entry in place (add the date to the heading and replace these lines). Do not append a new entry and do not move or rewrite other entries.
+
+## NA-09-agent-list-summary
+Status: not started; PR: pending
+Notes: Reserved placeholder. The NA-09 run must fill in this entry in place (add the date to the heading and replace these lines). Do not append a new entry and do not move or rewrite other entries.
+
+## NA-10-agent-file-conformance
+Status: not started; PR: pending
+Notes: Reserved placeholder. The NA-10 run must fill in this entry in place (add the date to the heading and replace these lines). Do not append a new entry and do not move or rewrite other entries.
+
+## NA-11-sealed-write-doors
+Status: not started; PR: pending
+Notes: Reserved placeholder. The NA-11 run must fill in this entry in place (add the date to the heading and replace these lines). Do not append a new entry and do not move or rewrite other entries.
+
+## NA-12-registry-signoffs
+Status: not started; PR: pending
+Notes: Reserved placeholder. The NA-12 run must fill in this entry in place (add the date to the heading and replace these lines). Do not append a new entry and do not move or rewrite other entries.
+
+## NA-13-runtime-agent-binding
+Status: not started; PR: pending
+Notes: Reserved placeholder. The NA-13 run must fill in this entry in place (add the date to the heading and replace these lines). Do not append a new entry and do not move or rewrite other entries.
