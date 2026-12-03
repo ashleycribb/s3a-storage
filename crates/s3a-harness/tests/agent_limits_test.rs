@@ -375,6 +375,7 @@ fn case3_path_semantics() {
         Err(LimitDenied::OutsideReadPaths(_))
     ));
     assert!(check_read(&view, &sandbox, "docs/../docs-old/b.txt").is_err());
+    assert!(check_read(&view, &sandbox, r"docs\..\docs-old\b.txt").is_err());
     assert!(check_read(&view, &sandbox, "../outside.txt").is_err());
     assert!(check_read(&view, &sandbox, outside_file.to_str().unwrap()).is_err());
     assert!(check_read(&view, &sandbox, r"C:\x").is_err());
@@ -746,6 +747,19 @@ fn case7_tampering_fails_closed() {
             .unwrap();
         let mut v0: Value = serde_json::from_slice(&rec0).unwrap();
         v0["read_paths"] = json!(["tampered"]);
+        let msg0 = s3a_harness::agent_limits_message(
+            "TamperA",
+            v0["agent_id"].as_str().unwrap(),
+            0,
+            None,
+            &["tampered".to_string()],
+            &[],
+            &[],
+            "ashley",
+            &pk,
+        );
+        use ed25519_dalek::Signer;
+        v0["signature_hex"] = json!(hex::encode(sk.sign(&msg0).to_bytes()));
         write_document_record_kind(
             &agent_path,
             DOC_KIND_JSON,
