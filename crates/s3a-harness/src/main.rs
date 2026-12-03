@@ -32,6 +32,9 @@ fn main() {
         "agent" => {
             run_agent_file_cli(&args[2..]);
         }
+        "client" => {
+            run_client_cli(&args[2..]);
+        }
         "resume" => {
             resume_agent_cli(&args[2..]);
         }
@@ -128,6 +131,9 @@ fn print_usage() {
     println!("  s3a-harness shadow-report [OPTIONS]   Compare shadow vs live model agreement, confidence, and outcomes");
     println!("    --run <run_id>                      Specific run ID to evaluate (default: all runs in sandbox)");
     println!("    --root <dir>                        Sandbox root directory");
+    println!();
+    println!("  s3a-harness client set --name <client name> [--project-number <n>] [--project-name <name>] [--root <dir>]");
+    println!("  s3a-harness client show [--json] [--root <dir>]");
     println!();
     println!("  s3a-harness mcp [OPTIONS]             Start Model Context Protocol (MCP) server over stdin/stdout");
     println!("    --profile <id>                      Required domain profile (scholar, admin_office, bookkeeping, maintenance, reseller). No default");
@@ -2646,6 +2652,155 @@ fn run_agent_human_cli(args: &[String]) {
                 "Unknown agent human subcommand '{}'. Expected add, revoke, or list.",
                 other
             );
+            std::process::exit(1);
+        }
+    }
+}
+
+fn run_client_cli(args: &[String]) {
+    if args.is_empty() {
+        eprintln!("Usage: s3a-harness client <set|show> ...");
+        std::process::exit(1);
+    }
+
+    match args[0].as_str() {
+        "set" => {
+            let mut root: Option<PathBuf> = None;
+            let mut name: Option<String> = None;
+            let mut project_number: Option<String> = None;
+            let mut project_name: Option<String> = None;
+            let mut i = 1;
+            while i < args.len() {
+                match args[i].as_str() {
+                    "--name" => {
+                        if name.is_some() || i + 1 >= args.len() {
+                            eprintln!("Invalid or duplicate --name");
+                            std::process::exit(1);
+                        }
+                        name = Some(args[i + 1].clone());
+                        i += 2;
+                    }
+                    "--project-number" => {
+                        if project_number.is_some() || i + 1 >= args.len() {
+                            eprintln!("Invalid or duplicate --project-number");
+                            std::process::exit(1);
+                        }
+                        project_number = Some(args[i + 1].clone());
+                        i += 2;
+                    }
+                    "--project-name" => {
+                        if project_name.is_some() || i + 1 >= args.len() {
+                            eprintln!("Invalid or duplicate --project-name");
+                            std::process::exit(1);
+                        }
+                        project_name = Some(args[i + 1].clone());
+                        i += 2;
+                    }
+                    "--root" => {
+                        if root.is_some() || i + 1 >= args.len() {
+                            eprintln!("Invalid or duplicate --root");
+                            std::process::exit(1);
+                        }
+                        root = Some(PathBuf::from(&args[i + 1]));
+                        i += 2;
+                    }
+                    other => {
+                        eprintln!("Unknown flag or argument: '{}'", other);
+                        std::process::exit(1);
+                    }
+                }
+            }
+
+            let Some(client_name) = name else {
+                eprintln!(
+                    "Usage: s3a-harness client set --name <client name> [--project-number <n>] [--project-name <name>] [--root <dir>]"
+                );
+                std::process::exit(1);
+            };
+            let root = root.unwrap_or_else(|| PathBuf::from("."));
+            let input = s3a_harness::ClientIdentityInput {
+                client_name,
+                project_number,
+                project_name,
+            };
+            match s3a_harness::set_client_identity(&root, &input) {
+                Ok(entry) => {
+                    println!(
+                        "Recorded client identity seq {} in {}",
+                        entry.seq,
+                        s3a_harness::client_identity_path(&root).display()
+                    );
+                }
+                Err(e) => {
+                    eprintln!("Error setting client identity: {}", e);
+                    std::process::exit(1);
+                }
+            }
+        }
+        "show" => {
+            let mut root: Option<PathBuf> = None;
+            let mut json_out = false;
+            let mut i = 1;
+            while i < args.len() {
+                match args[i].as_str() {
+                    "--json" => {
+                        if json_out {
+                            eprintln!("Duplicate --json");
+                            std::process::exit(1);
+                        }
+                        json_out = true;
+                        i += 1;
+                    }
+                    "--root" => {
+                        if root.is_some() || i + 1 >= args.len() {
+                            eprintln!("Invalid or duplicate --root");
+                            std::process::exit(1);
+                        }
+                        root = Some(PathBuf::from(&args[i + 1]));
+                        i += 2;
+                    }
+                    other => {
+                        eprintln!("Unknown flag or argument: '{}'", other);
+                        std::process::exit(1);
+                    }
+                }
+            }
+            let root = root.unwrap_or_else(|| PathBuf::from("."));
+            match s3a_harness::load_client_identity(&root) {
+                Ok(view) => {
+                    if json_out {
+                        println!("{}", serde_json::to_string_pretty(&view).unwrap());
+                    } else if let Some(cur) = &view.current {
+                        println!("Client: {}", cur.client_name);
+                        match &cur.project_number {
+                            Some(n) => println!("Project number: {}", n),
+                            None => println!("Project number: (none recorded)"),
+                        }
+                        match &cur.project_name {
+                            Some(n) => println!("Project name: {}", n),
+                            None => println!("Project name: (none recorded)"),
+                        }
+                        println!(
+                            "Identity entry: seq {}, sha256 {}",
+                            cur.seq,
+                            view.current_sha256.as_deref().unwrap_or("")
+                        );
+                        println!("History: {} entries", view.history.len());
+                    } else {
+                        println!(
+                            "No client identity recorded in {}",
+                            s3a_harness::client_identity_path(&root).display()
+                        );
+                    }
+                }
+                Err(e) => {
+                    eprintln!("Error loading client identity: {}", e);
+                    std::process::exit(1);
+                }
+            }
+        }
+        other => {
+            eprintln!("Unknown client subcommand: '{}'", other);
             std::process::exit(1);
         }
     }
