@@ -1641,7 +1641,7 @@ fn run_eval_cli(args: &[String]) {
 fn run_agent_file_cli(args: &[String]) {
     if args.is_empty() {
         eprintln!(
-            "Usage: s3a-harness agent <init|list|seal|charter|memory|rubric|assess|human|limits|contract> ..."
+            "Usage: s3a-harness agent <init|list|seal|charter|memory|rubric|assess|human|limits|contract|certificate> ..."
         );
         std::process::exit(1);
     }
@@ -1673,6 +1673,10 @@ fn run_agent_file_cli(args: &[String]) {
     }
     if sub == "contract" {
         run_agent_contract_cli(&args[1..]);
+        return;
+    }
+    if sub == "certificate" {
+        run_agent_certificate_cli(&args[1..]);
         return;
     }
     let mut root = PathBuf::from(".");
@@ -3575,6 +3579,245 @@ fn run_agent_contract_cli(args: &[String]) {
         }
         other => {
             eprintln!("Unknown agent contract subcommand: '{}'", other);
+            std::process::exit(1);
+        }
+    }
+}
+
+fn run_agent_certificate_cli(args: &[String]) {
+    if args.is_empty() {
+        eprintln!("Usage: s3a-harness agent certificate <add|show> <Name> ...");
+        std::process::exit(1);
+    }
+    let sub = args[0].as_str();
+    match sub {
+        "add" => {
+            let mut root = PathBuf::from(".");
+            let mut contract_seq: Option<usize> = None;
+            let mut is_self = false;
+            let mut human_id: Option<String> = None;
+            let mut key_path: Option<PathBuf> = None;
+            let mut from_path: Option<PathBuf> = None;
+            let mut audit_path: Option<String> = None;
+            let mut positional: Vec<String> = Vec::new();
+            let mut i = 1;
+            while i < args.len() {
+                match args[i].as_str() {
+                    "--root" if i + 1 < args.len() => {
+                        root = PathBuf::from(&args[i + 1]);
+                        i += 2;
+                    }
+                    "--contract" if i + 1 < args.len() => {
+                        contract_seq = Some(args[i + 1].parse::<usize>().unwrap_or_else(|_| {
+                            eprintln!("Invalid --contract seq: '{}'", args[i + 1]);
+                            std::process::exit(1);
+                        }));
+                        i += 2;
+                    }
+                    "--self" => {
+                        is_self = true;
+                        i += 1;
+                    }
+                    "--human" if i + 1 < args.len() => {
+                        human_id = Some(args[i + 1].clone());
+                        i += 2;
+                    }
+                    "--key" if i + 1 < args.len() => {
+                        key_path = Some(PathBuf::from(&args[i + 1]));
+                        i += 2;
+                    }
+                    "--from" if i + 1 < args.len() => {
+                        from_path = Some(PathBuf::from(&args[i + 1]));
+                        i += 2;
+                    }
+                    "--audit" if i + 1 < args.len() => {
+                        audit_path = Some(args[i + 1].clone());
+                        i += 2;
+                    }
+                    other if other.starts_with("--") => {
+                        eprintln!("Unknown flag: '{}'", other);
+                        std::process::exit(1);
+                    }
+                    other => {
+                        positional.push(other.to_string());
+                        i += 1;
+                    }
+                }
+            }
+            if positional.len() != 1 {
+                eprintln!(
+                    "Usage: s3a-harness agent certificate add <Name> --contract <seq> (--self | --human <HumanId> --key <path.key>) --from <cert.json> [--audit <path>] [--root <dir>]"
+                );
+                std::process::exit(1);
+            }
+            let name = &positional[0];
+            let contract_seq = contract_seq.unwrap_or_else(|| {
+                eprintln!("Missing required --contract <seq>");
+                std::process::exit(1);
+            });
+            let from_path = from_path.unwrap_or_else(|| {
+                eprintln!("Missing required --from <cert.json>");
+                std::process::exit(1);
+            });
+            if is_self == human_id.is_some() {
+                eprintln!("Specify either --self or --human <HumanId> --key <path.key>");
+                std::process::exit(1);
+            }
+            let raw = std::fs::read(&from_path).unwrap_or_else(|e| {
+                eprintln!("Failed to read '{}': {}", from_path.display(), e);
+                std::process::exit(1);
+            });
+            let input: s3a_harness::JobCertificateInput = serde_json::from_slice(&raw)
+                .unwrap_or_else(|e| {
+                    eprintln!("Invalid certificate JSON '{}': {}", from_path.display(), e);
+                    std::process::exit(1);
+                });
+            let signing_key_owned;
+            let author = if is_self {
+                s3a_harness::CertificateAuthor::SelfReport
+            } else {
+                let hid = human_id.as_deref().unwrap();
+                let kp = key_path.unwrap_or_else(|| {
+                    eprintln!("Missing required --key <path.key>");
+                    std::process::exit(1);
+                });
+                signing_key_owned = s3a_harness::load_signing_key_file(&kp).unwrap_or_else(|e| {
+                    eprintln!("Failed to load signing key '{}': {}", kp.display(), e);
+                    std::process::exit(1);
+                });
+                s3a_harness::CertificateAuthor::Human {
+                    human_id: hid,
+                    signing_key: &signing_key_owned,
+                }
+            };
+            match s3a_harness::add_job_certificate(
+                &root,
+                name,
+                contract_seq,
+                &input,
+                author,
+                audit_path.as_deref(),
+            ) {
+                Ok(cert) => {
+                    println!(
+                        "Recorded certificate seq {} for contract {} (job_id={}, author_kind={}, author_id={})",
+                        cert.seq, cert.contract_seq, cert.job_id, cert.author_kind, cert.author_id
+                    );
+                }
+                Err(e) => {
+                    eprintln!("Error adding job certificate: {}", e);
+                    std::process::exit(1);
+                }
+            }
+        }
+        "show" => {
+            let mut root = PathBuf::from(".");
+            let mut contract_filter: Option<usize> = None;
+            let mut json_out = false;
+            let mut positional: Vec<String> = Vec::new();
+            let mut i = 1;
+            while i < args.len() {
+                match args[i].as_str() {
+                    "--root" if i + 1 < args.len() => {
+                        root = PathBuf::from(&args[i + 1]);
+                        i += 2;
+                    }
+                    "--contract" if i + 1 < args.len() => {
+                        contract_filter = Some(args[i + 1].parse::<usize>().unwrap_or_else(|_| {
+                            eprintln!("Invalid --contract seq: '{}'", args[i + 1]);
+                            std::process::exit(1);
+                        }));
+                        i += 2;
+                    }
+                    "--json" => {
+                        json_out = true;
+                        i += 1;
+                    }
+                    other if other.starts_with("--") => {
+                        eprintln!("Unknown flag: '{}'", other);
+                        std::process::exit(1);
+                    }
+                    other => {
+                        positional.push(other.to_string());
+                        i += 1;
+                    }
+                }
+            }
+            if positional.len() != 1 {
+                eprintln!(
+                    "Usage: s3a-harness agent certificate show <Name> [--contract <seq>] [--json] [--root <dir>]"
+                );
+                std::process::exit(1);
+            }
+            let name = &positional[0];
+            let view = match s3a_harness::load_job_certificates(&root, name) {
+                Ok(v) => v,
+                Err(e) => {
+                    eprintln!("Error loading job certificates: {}", e);
+                    std::process::exit(1);
+                }
+            };
+            if json_out {
+                if let Some(cs) = contract_filter {
+                    let filtered: Vec<&s3a_harness::JobCertificateRecordView> = view
+                        .certificates
+                        .iter()
+                        .filter(|c| c.entry.contract_seq == cs)
+                        .collect();
+                    println!("{}", serde_json::to_string_pretty(&filtered).unwrap());
+                } else {
+                    println!("{}", serde_json::to_string_pretty(&view).unwrap());
+                }
+                return;
+            }
+            let items: Vec<&s3a_harness::JobCertificateRecordView> = view
+                .certificates
+                .iter()
+                .filter(|c| contract_filter.is_none_or(|cs| c.entry.contract_seq == cs))
+                .collect();
+            if items.is_empty() {
+                println!("No certificates recorded for {}", name);
+            } else {
+                for c in items {
+                    let e = &c.entry;
+                    println!(
+                        "Certificate seq {} (contract_seq={}, job_id={}, sha256={})",
+                        e.seq, e.contract_seq, e.job_id, c.certificate_sha256
+                    );
+                    if e.author_kind == "self" {
+                        println!("  Author: self-reported by {}, not verified", e.author_id);
+                    } else if let Some(sig) = &c.signature {
+                        println!(
+                            "  Author: {} (signed; {} against registered key {})",
+                            e.author_id, c.signature_status, sig.entry.public_key_hex
+                        );
+                    }
+                    for (idx, wi) in e.work_items.iter().enumerate() {
+                        println!("  Work item {}: {}", idx + 1, wi.description);
+                        println!("    Tools used: {:?}", wi.tools_used);
+                        for ev in &wi.evidence {
+                            println!(
+                                "    Evidence: {} (sha256={}, size_bytes={})",
+                                ev.path, ev.sha256, ev.size_bytes
+                            );
+                        }
+                    }
+                    println!("  Open items: {:?}", e.open_items);
+                    match &e.audit {
+                        Some(a) => println!(
+                            "  Audit log: {} (entries={}, seq={}..{}, sha256={}, last_hash={})",
+                            a.path, a.entries, a.first_seq, a.last_seq, a.file_sha256, a.last_hash
+                        ),
+                        None => println!("  Audit log: none given"),
+                    }
+                }
+            }
+            println!(
+                "A certificate is a record of what was reported. It is not a verdict; a human decides."
+            );
+        }
+        other => {
+            eprintln!("Unknown agent certificate subcommand: '{}'", other);
             std::process::exit(1);
         }
     }

@@ -453,7 +453,7 @@ fn case3_no_caller_hashes() {
     let agent_path = root.join("agents").join("ResearchAssistant.s3a");
     let sha_before = file_sha256(&agent_path);
 
-    let bad_jsons = vec![
+    let bad_jsons = [
         json!({
             "work_items": [{"description": "d", "tools_used": [], "evidence": [{"path": "drafts/report.md", "sha256": "abc"}]}],
             "open_items": []
