@@ -142,13 +142,16 @@ fn parse_memory_key(key: &str) -> Result<ParsedMemoryKey, StoreError> {
     )))
 }
 
-struct VerifiedStreams {
-    agent_id: String,
-    long_term: Vec<(AgentMemoryEntry, Vec<u8>)>,
-    short_term: BTreeMap<String, Vec<(AgentMemoryEntry, Vec<u8>)>>,
+pub(crate) struct VerifiedStreams {
+    pub(crate) agent_id: String,
+    pub(crate) long_term: Vec<(AgentMemoryEntry, Vec<u8>)>,
+    pub(crate) short_term: BTreeMap<String, Vec<(AgentMemoryEntry, Vec<u8>)>>,
 }
 
-fn verify_and_load_all_streams(path: &Path, name: &str) -> Result<VerifiedStreams, StoreError> {
+pub(crate) fn verify_and_load_all_streams(
+    path: &Path,
+    name: &str,
+) -> Result<VerifiedStreams, StoreError> {
     if !path.exists() {
         return Err(StoreError::NotFound(format!(
             "Agent file not found: {}",
