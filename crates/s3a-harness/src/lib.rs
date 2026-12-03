@@ -6,6 +6,7 @@ pub mod agent;
 pub mod agent_assessment;
 pub mod agent_charter;
 pub mod agent_memory;
+pub mod client_identity;
 pub mod config;
 pub mod decision;
 pub mod doctor;
@@ -61,6 +62,11 @@ pub use agent_memory::{
     append_agent_memory, list_memory_sessions, load_agent_memory, long_memory_key,
     short_memory_key, AgentMemoryEntry, AgentMemoryInput, AgentMemoryView, MemoryScope,
     AGENT_MEMORY_KEY_PREFIX, AGENT_MEMORY_LONG_PREFIX, AGENT_MEMORY_SHORT_PREFIX,
+};
+pub use client_identity::{
+    client_identity_path, client_identity_record_key, load_client_identity, set_client_identity,
+    ClientIdentityEntry, ClientIdentityInput, ClientIdentityView, CLIENT_IDENTITY_PREFIX,
+    CLIENT_IDENTITY_SCHEMA, CLIENT_IDENTITY_VERSION,
 };
 pub use config::{AgentConfig, DecisionThresholds, RunLimits, SafeDefaults};
 pub use decision::{

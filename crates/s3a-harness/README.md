@@ -126,6 +126,10 @@ Usage:
     correct <Name> --target <t> (--text <text> | --from <file>) --reason <text> --human <HumanId> --key <path.key> [--root <dir>]
     summarize <Name> --target <t> --target <t>... (--text <text> | --from <file>) --reason <text> --human <HumanId> --key <path.key> [--root <dir>]
     show <Name> [--session <uuid>] [--raw] [--json] [--root <dir>]
+  s3a-harness client <set|show> [OPTIONS]
+    Manage client identity in <root>/client/identity.s3a (records client name and project number/name)
+    set --name <client name> [--project-number <n>] [--project-name <name>] [--root <dir>]
+    show [--json] [--root <dir>]
 ```
 
 ---
