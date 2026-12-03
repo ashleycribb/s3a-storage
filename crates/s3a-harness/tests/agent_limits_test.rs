@@ -370,6 +370,7 @@ fn case3_path_semantics() {
     let sandbox = Sandbox::new(root, false).unwrap();
 
     assert!(check_read(&view, &sandbox, "docs/a.txt").is_ok());
+    assert!(check_read(&view, &sandbox, "docs/missing.txt").is_err());
     assert!(matches!(
         check_read(&view, &sandbox, "docs-old/b.txt"),
         Err(LimitDenied::OutsideReadPaths(_))
