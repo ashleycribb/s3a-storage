@@ -183,6 +183,78 @@ Limits are stored as signed, hash-chained entries in `<root>/agents/<Name>.s3a` 
 
 ---
 
+### Job Contract (placeholder)
+
+Status: not started; PR: pending
+
+Reserved placeholder for the NA-04 `s3a-harness agent contract` CLI section. The NA-04 run must fill in this heading and block in place. Do not append a new section and do not move the other placeholders.
+
+---
+
+### Job Certificate (placeholder)
+
+Status: not started; PR: pending
+
+Reserved placeholder for the NA-05 `s3a-harness agent certificate` CLI section. The NA-05 run must fill in this heading and block in place. Do not append a new section and do not move the other placeholders.
+
+---
+
+### Clearing Report (placeholder)
+
+Status: not started; PR: pending
+
+Reserved placeholder for the NA-06 `s3a-harness agent clear` CLI section, closing sentence, and read-only rule. The NA-06 run must fill in this heading and block in place. Do not append a new section and do not move the other placeholders.
+
+---
+
+### Agent Manifest (placeholder)
+
+Status: not started; PR: pending
+
+Reserved placeholder for the NA-07 `s3a-harness agent manifest` CLI section. The NA-07 run must fill in this heading and block in place. Do not append a new section and do not move the other placeholders.
+
+---
+
+### Agent Install (placeholder)
+
+Status: not started; PR: pending
+
+Reserved placeholder for the NA-08 `s3a-harness agent install` / `agent installs` CLI section. The NA-08 run must fill in this heading and block in place. Do not append a new section and do not move the other placeholders.
+
+---
+
+### Agent List Summary (placeholder)
+
+Status: not started; PR: pending
+
+Reserved placeholder for the NA-09 `agent list` summary line format. The NA-09 run must fill in this heading and block in place. Do not append a new section and do not move the other placeholders.
+
+---
+
+### Sealed Archive Writes (placeholder)
+
+Status: not started; PR: pending
+
+Reserved placeholder for the NA-11 README note that writes to sealed archives are refused. The NA-11 run must fill in this heading and block in place. Do not append a new section and do not move the other placeholders.
+
+---
+
+### Agent Sign-off (placeholder)
+
+Status: not started; PR: pending
+
+Reserved placeholder for the NA-12 `s3a-harness agent signoff` CLI section (sign-off v2). The NA-12 run must fill in this heading and block in place. Do not append a new section and do not move the other placeholders.
+
+---
+
+### Runtime Agent Binding (placeholder)
+
+Status: not started; PR: pending
+
+Reserved placeholder for the NA-13 runtime `--agent` / `--job` binding README section. The NA-13 run must fill in this heading and block in place. Do not append a new section and do not move the other placeholders.
+
+---
+
 ## Security Model
 
 1. **Path Sandbox**: Snapshot outputs are strictly quarantined to `<root>/exports/`. Path components containing `..`, `/`, `\`, or absolute drive roots are unconditionally rejected.
