@@ -16,7 +16,8 @@ This specification defines the frozen versioned query and operations grammar for
 ## 2. Formal Grammar (EBNF)
 
 ```ebnf
-Statement           ::= [ VersionPreamble ] ( FetchStmt | SiftStmt | InsertStmt | DeleteStmt | CompactStmt | FuseStmt ) [ ";" ]
+Statement           ::= [ VersionPreamble ] ( FetchStmt | SiftStmt | InsertStmt | DeleteStmt | CompactStmt | FuseStmt
+                                          | TraverseStmt | NeighborsStmt | PathStmt ) [ ";" ]
 
 VersionPreamble     ::= ( "VERSION" | "PRAGMA" "VERSION" ) Integer ";"
 
@@ -27,10 +28,11 @@ SiftStmt            ::= "SIFT" SiftDomain "FROM" FilePath [ WhereClause ] [ Limi
 SiftDomain          ::= CoreDomain | PackDomain
 CoreDomain          ::= "TELEMETRY" | "EMBEDDINGS"
 PackDomain          ::= "KINEMATICS" | "GIS_MESH" | "DA_COMMITMENTS"
-                      | "HUMAN_LRS" | "AI_TRACES" | "ACADEMIC_PAPERS"
-                      | "LEARNING_ACTIVITIES"
+                      | "HUMAN_LRS" | "AI_TRACES" | "AI_TRACE_LOG"
+                      | "ACADEMIC_PAPERS" | "PAPERS"
+                      | "LEARNING_ACTIVITIES" | "ACTIVITIES" | "LRS"
 
-WhereClause         ::= "WHERE" Condition { "AND" Condition } [ ComposeClause ]
+WhereClause         ::= "WHERE" ( ComposeClause | Condition { "AND" Condition } [ ComposeClause ] )
 LimitClause         ::= "LIMIT" Integer
 
 Condition           ::= TimeRangeCond
@@ -53,19 +55,34 @@ ComposeClause       ::= "COMPOSE" "SIMILARITY" "TO" FloatVector "WEIGHT" Float
 
 InsertStmt          ::= "INSERT" "TELEMETRY" "(" Integer "," Integer "," Integer "," Float ")" "INTO" FilePath
 DeleteStmt          ::= "DELETE" "TELEMETRY" "WHERE" DeleteConditions "FROM" FilePath
-DeleteConditions    ::= DeleteCond { "AND" DeleteCond }
-DeleteCond          ::= ( "SENSOR_ID" | "METRIC_ID" | "TIME" ) "=" Integer
+DeleteConditions    ::= SensorEq "AND" MetricEq "AND" TimeEq
+                      | SensorEq "AND" TimeEq "AND" MetricEq
+                      | MetricEq "AND" SensorEq "AND" TimeEq
+                      | MetricEq "AND" TimeEq "AND" SensorEq
+                      | TimeEq "AND" SensorEq "AND" MetricEq
+                      | TimeEq "AND" MetricEq "AND" SensorEq
+SensorEq            ::= "SENSOR_ID" "=" Integer
+MetricEq            ::= "METRIC_ID" "=" Integer
+TimeEq              ::= "TIME" "=" Integer
 
 CompactStmt         ::= "COMPACT" "ARCHIVE" FilePath
 FuseStmt            ::= "FUSE" "TILES" "FROM" "(" FilePathList ")" "INTO" FilePath [ WithOptions ]
 FilePathList        ::= FilePath { "," FilePath }
 WithOptions         ::= "WITH" "(" OptionAssign { "," OptionAssign } ")"
-OptionAssign        ::= Identifier "=" ( "TRUE" | "FALSE" )
+OptionAssign        ::= OptionName "=" ( "TRUE" | "FALSE" )
+OptionName          ::= "RESOLVE_VERSIONED_UPDATES" | "PURGE_TOMBSTONES" | "RECALCULATE_SIMPLEX_HULLS"
+
+TraverseStmt        ::= "TRAVERSE" "FROM" NodeRef [ "VIA" NodeRef ] "DEPTH" Integer ( "FROM" | "IN" ) FilePath
+NeighborsStmt       ::= "NEIGHBORS" NodeRef ( "FROM" | "IN" ) FilePath
+PathStmt            ::= "PATH" NodeRef "TO" NodeRef [ "VIA" NodeRef ] ( "FROM" | "IN" ) FilePath
+NodeRef             ::= StringLiteral | Identifier
 
 Vector3D            ::= "[" Float "," Float "," Float "]"
 FloatVector         ::= "[" Float { "," Float } "]"
 FilePath            ::= StringLiteral | Identifier
 ```
+
+*Note: Keywords are case-insensitive; `Integer`, `Float`, `StringLiteral`, and `Identifier` are lexical classes defined by the lexer; the archive path of a graph statement is required (a statement without one fails with `parse_error`).*
 
 ---
 
@@ -93,7 +110,7 @@ Vector similarity and multi-modal algebraic scoring over 128-dimensional embeddi
 ```sql
 SIFT EMBEDDINGS FROM "knowledge.s3a"
 WHERE TIME BETWEEN 1700000000 AND 1700090000
-COMPOSE SIMILARITY TO [0.12, 0.45, -0.23, ...] WEIGHT 0.70
+COMPOSE SIMILARITY TO [0.12, 0.45, -0.23] WEIGHT 0.70
     AND SPATIAL_PROXIMITY [37.77, -122.41, 100.0] WEIGHT 0.15
     AND DECAY HALFLIFE 86400.0 WEIGHT 0.15
 LIMIT 20;
