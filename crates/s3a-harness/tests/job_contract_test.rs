@@ -238,6 +238,21 @@ fn case1_round_trip_from_file_and_non_scholar_profile() {
         );
         let sk = SigningKey::from_bytes(&ASHLEY_SEED);
 
+        // Update client identity so current (seq 1) differs from first (seq 0).
+        let (ok_c2, _, err_c2) = run_cli(&[
+            "client",
+            "set",
+            "--name",
+            "Client Alpha",
+            "--project-number",
+            "P-101",
+            "--project-name",
+            "Proj Alpha v2",
+            "--root",
+            root.to_str().unwrap(),
+        ]);
+        assert!(ok_c2, "second client set failed: {}", err_c2);
+
         let contract_file = write_json_file(
             root,
             "c.json",
@@ -285,7 +300,7 @@ fn case1_round_trip_from_file_and_non_scholar_profile() {
 
         let id_bytes = read_document_record(
             &client_identity_path(root),
-            &s3a_harness::client_identity_record_key(0),
+            &s3a_harness::client_identity_record_key(1),
         )
         .unwrap()
         .unwrap();
@@ -305,9 +320,9 @@ fn case1_round_trip_from_file_and_non_scholar_profile() {
         assert_eq!(cv["scope"], "Review docs and draft notes");
         assert_eq!(cv["tools"], json!(["read_file"]));
         assert_eq!(cv["client"]["client_name"], "Client Alpha");
-        assert_eq!(cv["client"]["project_number"], "P-100");
-        assert_eq!(cv["client"]["project_name"], "Proj Alpha");
-        assert_eq!(cv["client"]["identity_seq"], 0);
+        assert_eq!(cv["client"]["project_number"], "P-101");
+        assert_eq!(cv["client"]["project_name"], "Proj Alpha v2");
+        assert_eq!(cv["client"]["identity_seq"], 1);
         assert_eq!(cv["client"]["identity_sha256"], id_sha);
         assert_eq!(cv["charter_sha256"], charter_sha);
         assert_eq!(cv["limits_seq"], 0);
