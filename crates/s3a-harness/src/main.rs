@@ -1958,9 +1958,135 @@ fn run_agent_charter_cli(args: &[String]) {
     }
 }
 
+fn parse_memory_target_arg(raw: &str) -> Result<s3a_harness::AmendmentTargetInput, String> {
+    if let Some(seq_str) = raw.strip_prefix("long:") {
+        let seq = seq_str
+            .parse::<usize>()
+            .map_err(|_| format!("Invalid target '{}': bad seq", raw))?;
+        return Ok(s3a_harness::AmendmentTargetInput {
+            scope: s3a_harness::MemoryScope::LongTerm,
+            session_id: None,
+            seq,
+        });
+    }
+    if let Some(rest) = raw.strip_prefix("short:") {
+        let mut parts = rest.splitn(2, ':');
+        if let (Some(sess), Some(seq_str)) = (parts.next(), parts.next()) {
+            let norm_sess = s3a_harness::agent_memory::normalize_session_uuid(sess)
+                .map_err(|e| format!("Invalid target '{}': {}", raw, e))?;
+            let seq = seq_str
+                .parse::<usize>()
+                .map_err(|_| format!("Invalid target '{}': bad seq", raw))?;
+            return Ok(s3a_harness::AmendmentTargetInput {
+                scope: s3a_harness::MemoryScope::ShortTerm,
+                session_id: Some(norm_sess),
+                seq,
+            });
+        }
+    }
+    Err(format!(
+        "Invalid target '{}': expected long:<seq> or short:<session-uuid>:<seq>",
+        raw
+    ))
+}
+
+fn print_raw_memory_view(
+    view: &s3a_harness::AgentMemoryView,
+    path: &Path,
+    session: Option<&str>,
+    json_out: bool,
+) {
+    if json_out {
+        println!("{}", serde_json::to_string_pretty(view).unwrap());
+    } else if view.long_term.is_empty() && view.short_term.is_empty() {
+        println!("No memory stored in {}", path.display());
+    } else {
+        println!("Agent: {} ({})", view.agent_name, view.agent_id);
+        if !view.long_term.is_empty() {
+            println!("Long-term memory:");
+            for e in &view.long_term {
+                println!(
+                    "  [seq={} ts={} tags=[{}]] {}",
+                    e.seq,
+                    e.written_at_ms,
+                    e.tags.join(","),
+                    e.text
+                );
+            }
+        }
+        if let Some(sess) = session {
+            if view.short_term.is_empty() {
+                println!("No short-term memory stored for session {}", sess);
+            } else {
+                println!("Short-term memory (session {}):", sess);
+                for e in &view.short_term {
+                    println!(
+                        "  [seq={} ts={} tags=[{}]] {}",
+                        e.seq,
+                        e.written_at_ms,
+                        e.tags.join(","),
+                        e.text
+                    );
+                }
+            }
+        }
+    }
+}
+
+fn print_effective_entries(entries: &[s3a_harness::EffectiveMemoryEntry]) {
+    for e in entries {
+        match e.status.as_str() {
+            "forgotten" => {
+                println!(
+                    "  [seq={} ts={} tags=[{}]] [forgotten: amendment {} by {} ({}): {}]",
+                    e.seq,
+                    e.written_at_ms,
+                    e.tags.join(","),
+                    e.amendment_seq.unwrap_or(0),
+                    e.human_id.as_deref().unwrap_or(""),
+                    e.signature_status.as_deref().unwrap_or(""),
+                    e.reason.as_deref().unwrap_or("")
+                );
+            }
+            "corrected" => {
+                println!(
+                    "  [seq={} ts={} tags=[{}]] {} (corrected: amendment {} by {} ({}); original kept in file)",
+                    e.seq,
+                    e.written_at_ms,
+                    e.tags.join(","),
+                    e.text.as_deref().unwrap_or(""),
+                    e.amendment_seq.unwrap_or(0),
+                    e.human_id.as_deref().unwrap_or(""),
+                    e.signature_status.as_deref().unwrap_or("")
+                );
+            }
+            "summarized" => {
+                println!(
+                    "  [seq={} ts={} tags=[{}]] [summarized in amendment {}]",
+                    e.seq,
+                    e.written_at_ms,
+                    e.tags.join(","),
+                    e.amendment_seq.unwrap_or(0)
+                );
+            }
+            _ => {
+                println!(
+                    "  [seq={} ts={} tags=[{}]] {}",
+                    e.seq,
+                    e.written_at_ms,
+                    e.tags.join(","),
+                    e.text.as_deref().unwrap_or("")
+                );
+            }
+        }
+    }
+}
+
 fn run_agent_memory_cli(args: &[String]) {
     if args.is_empty() {
-        eprintln!("Usage: s3a-harness agent memory <add|show|sessions> ...");
+        eprintln!(
+            "Usage: s3a-harness agent memory <add|show|sessions|forget|correct|summarize> ..."
+        );
         std::process::exit(1);
     }
 
@@ -1972,6 +2098,11 @@ fn run_agent_memory_cli(args: &[String]) {
     let mut text_arg: Option<String> = None;
     let mut from_path: Option<PathBuf> = None;
     let mut tags: Vec<String> = Vec::new();
+    let mut targets_raw: Vec<String> = Vec::new();
+    let mut reason_arg: Option<String> = None;
+    let mut human_arg: Option<String> = None;
+    let mut key_path: Option<PathBuf> = None;
+    let mut raw_out = false;
     let mut json_out = false;
     let mut positional: Vec<String> = Vec::new();
 
@@ -2005,6 +2136,26 @@ fn run_agent_memory_cli(args: &[String]) {
             "--tag" if i + 1 < args.len() => {
                 tags.push(args[i + 1].clone());
                 i += 2;
+            }
+            "--target" if i + 1 < args.len() => {
+                targets_raw.push(args[i + 1].clone());
+                i += 2;
+            }
+            "--reason" if i + 1 < args.len() => {
+                reason_arg = Some(args[i + 1].clone());
+                i += 2;
+            }
+            "--human" if i + 1 < args.len() => {
+                human_arg = Some(args[i + 1].clone());
+                i += 2;
+            }
+            "--key" if i + 1 < args.len() => {
+                key_path = Some(PathBuf::from(&args[i + 1]));
+                i += 2;
+            }
+            "--raw" => {
+                raw_out = true;
+                i += 1;
             }
             "--json" => {
                 json_out = true;
@@ -2074,7 +2225,7 @@ fn run_agent_memory_cli(args: &[String]) {
         "show" => {
             let Some(name) = positional.first() else {
                 eprintln!(
-                    "Usage: s3a-harness agent memory show <Name> [--session <uuid>] [--json] [--root <dir>]"
+                    "Usage: s3a-harness agent memory show <Name> [--session <uuid>] [--raw] [--json] [--root <dir>]"
                 );
                 std::process::exit(1);
             };
@@ -2085,46 +2236,162 @@ fn run_agent_memory_cli(args: &[String]) {
                     std::process::exit(1);
                 }
             };
-            match s3a_harness::load_agent_memory(&root, name, session.as_deref()) {
-                Ok(view) => {
-                    if json_out {
-                        println!("{}", serde_json::to_string_pretty(&view).unwrap());
-                    } else if view.long_term.is_empty() && view.short_term.is_empty() {
-                        println!("No memory stored in {}", path.display());
-                    } else {
-                        println!("Agent: {} ({})", view.agent_name, view.agent_id);
-                        if !view.long_term.is_empty() {
-                            println!("Long-term memory:");
-                            for e in &view.long_term {
-                                println!(
-                                    "  [seq={} ts={} tags=[{}]] {}",
-                                    e.seq,
-                                    e.written_at_ms,
-                                    e.tags.join(","),
-                                    e.text
-                                );
-                            }
+            if raw_out {
+                match s3a_harness::load_agent_memory(&root, name, session.as_deref()) {
+                    Ok(view) => {
+                        if !json_out {
+                            println!(
+                                "Raw view: includes forgotten and replaced text kept in the file."
+                            );
                         }
-                        if let Some(ref sess) = session {
-                            if view.short_term.is_empty() {
-                                println!("No short-term memory stored for session {}", sess);
-                            } else {
-                                println!("Short-term memory (session {}):", sess);
-                                for e in &view.short_term {
-                                    println!(
-                                        "  [seq={} ts={} tags=[{}]] {}",
-                                        e.seq,
-                                        e.written_at_ms,
-                                        e.tags.join(","),
-                                        e.text
+                        print_raw_memory_view(&view, &path, session.as_deref(), json_out);
+                    }
+                    Err(e) => {
+                        eprintln!("Error reading memory for '{}': {}", name, e);
+                        std::process::exit(1);
+                    }
+                }
+            } else {
+                match s3a_harness::load_effective_agent_memory(&root, name, session.as_deref()) {
+                    Ok(eff) => {
+                        let has_amendments = eff.long_term.iter().any(|e| e.status != "current")
+                            || eff.short_term.iter().any(|e| e.status != "current")
+                            || !eff.long_term_summaries.is_empty()
+                            || !eff.short_term_summaries.is_empty();
+                        if !has_amendments {
+                            match s3a_harness::load_agent_memory(&root, name, session.as_deref()) {
+                                Ok(raw_view) => {
+                                    print_raw_memory_view(
+                                        &raw_view,
+                                        &path,
+                                        session.as_deref(),
+                                        json_out,
                                     );
+                                }
+                                Err(e) => {
+                                    eprintln!("Error reading memory for '{}': {}", name, e);
+                                    std::process::exit(1);
+                                }
+                            }
+                        } else if json_out {
+                            println!("{}", serde_json::to_string_pretty(&eff).unwrap());
+                        } else if eff.long_term.is_empty() && eff.short_term.is_empty() {
+                            println!("No memory stored in {}", path.display());
+                        } else {
+                            println!("Agent: {} ({})", eff.agent_name, eff.agent_id);
+                            if !eff.long_term.is_empty() {
+                                println!("Long-term memory:");
+                                print_effective_entries(&eff.long_term);
+                                for s in &eff.long_term_summaries {
+                                    println!(
+                                        "  [summary amendment={}] {} (summary by {} ({}))",
+                                        s.amendment_seq, s.text, s.human_id, s.signature_status
+                                    );
+                                }
+                            }
+                            if let Some(ref sess) = session {
+                                if eff.short_term.is_empty() {
+                                    println!("No short-term memory stored for session {}", sess);
+                                } else {
+                                    println!("Short-term memory (session {}):", sess);
+                                    print_effective_entries(&eff.short_term);
+                                    for s in &eff.short_term_summaries {
+                                        println!(
+                                            "  [summary amendment={}] {} (summary by {} ({}))",
+                                            s.amendment_seq, s.text, s.human_id, s.signature_status
+                                        );
+                                    }
                                 }
                             }
                         }
                     }
+                    Err(e) => {
+                        eprintln!("Error reading memory for '{}': {}", name, e);
+                        std::process::exit(1);
+                    }
+                }
+            }
+        }
+        "forget" | "correct" | "summarize" => {
+            let Some(name) = positional.first() else {
+                eprintln!(
+                    "Usage: s3a-harness agent memory {} <Name> --target <t>... --reason <text> --human <HumanId> --key <path.key> [--root <dir>]",
+                    sub
+                );
+                std::process::exit(1);
+            };
+            let (Some(reason), Some(human_id), Some(kp)) = (reason_arg, human_arg, key_path) else {
+                eprintln!("--reason, --human, and --key are required.");
+                std::process::exit(1);
+            };
+            if targets_raw.is_empty() {
+                eprintln!("At least one --target is required.");
+                std::process::exit(1);
+            }
+            let mut targets = Vec::with_capacity(targets_raw.len());
+            for tr in &targets_raw {
+                match parse_memory_target_arg(tr) {
+                    Ok(t) => targets.push(t),
+                    Err(e) => {
+                        eprintln!("{}", e);
+                        std::process::exit(1);
+                    }
+                }
+            }
+            let action = match sub {
+                "forget" => {
+                    if text_arg.is_some() || from_path.is_some() {
+                        eprintln!("forget does not accept --text or --from.");
+                        std::process::exit(1);
+                    }
+                    s3a_harness::AmendmentAction::Forget
+                }
+                "correct" => s3a_harness::AmendmentAction::Correct,
+                "summarize" => s3a_harness::AmendmentAction::Summarize,
+                _ => unreachable!(),
+            };
+            let text = if action == s3a_harness::AmendmentAction::Forget {
+                None
+            } else {
+                match (text_arg, from_path) {
+                    (Some(t), None) => Some(t),
+                    (None, Some(p)) => match std::fs::read_to_string(&p) {
+                        Ok(s) => Some(s),
+                        Err(e) => {
+                            eprintln!("Error reading amendment text '{}': {}", p.display(), e);
+                            std::process::exit(1);
+                        }
+                    },
+                    _ => {
+                        eprintln!("Specify exactly one of --text <text> or --from <file>.");
+                        std::process::exit(1);
+                    }
+                }
+            };
+            let sk = match s3a_harness::load_signing_key_file(&kp) {
+                Ok(k) => k,
+                Err(e) => {
+                    eprintln!("Error reading signing key: {}", e);
+                    std::process::exit(1);
+                }
+            };
+            let input = s3a_harness::MemoryAmendmentInput {
+                action,
+                targets,
+                text,
+                reason,
+            };
+            match s3a_harness::amend_agent_memory(&root, name, &input, &human_id, &sk) {
+                Ok(entry) => {
+                    println!(
+                        "Recorded {} amendment {} (seq={})",
+                        entry.action.as_str(),
+                        s3a_harness::memory_amendment_key(entry.seq),
+                        entry.seq
+                    );
                 }
                 Err(e) => {
-                    eprintln!("Error reading memory for '{}': {}", name, e);
+                    eprintln!("Error amending memory for '{}': {}", name, e);
                     std::process::exit(1);
                 }
             }
@@ -2160,7 +2427,7 @@ fn run_agent_memory_cli(args: &[String]) {
         }
         other => {
             eprintln!(
-                "Unknown agent memory subcommand '{}'. Expected add, show, or sessions.",
+                "Unknown agent memory subcommand '{}'. Expected add, show, sessions, forget, correct, or summarize.",
                 other
             );
             std::process::exit(1);
