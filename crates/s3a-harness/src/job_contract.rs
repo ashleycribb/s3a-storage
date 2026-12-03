@@ -16,16 +16,17 @@ use s3a_engine::document::{list_all_documents, read_document_record, write_docum
 use serde::{Deserialize, Serialize};
 
 use crate::agent_charter::{load_agent_charter_with_manual, AGENT_CHARTER_KEY};
-use crate::agent_limits::{load_agent_limits, validate_host_list, validate_path_list};
 use crate::agent_memory::{now_ms, parse_seq_filename, sha256_hex};
-use crate::client_identity::load_client_identity;
 use crate::named_agent::{
     agent_file_path, ensure_agent_file_writable, format_agent_id, load_matching_tile18_record,
 };
 use crate::proxy::HostAllowlist;
 use crate::store::StoreError;
+pub use crate::JobContractRecordView;
 use crate::{
-    load_signer_registry, normalize_signer_pubkey_hex, validate_signer_id, SignerRegistryView,
+    build_contract_record_view, load_agent_bounds, load_pinned_client, load_signer_registry,
+    normalize_signer_pubkey_hex, validate_bounds_hosts, validate_bounds_paths, validate_signer_id,
+    SignerRegistryView,
 };
 
 pub const JOB_CONTRACT_PREFIX: &str = "s3a-harness/agent/contract/";
@@ -146,17 +147,6 @@ pub struct ContractSignatureEntry {
 pub struct ContractSignatureView {
     pub entry: ContractSignatureEntry,
     pub signature_status: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct JobContractRecordView {
-    pub entry: JobContractEntry,
-    pub contract_sha256: String,
-    pub signature: Option<ContractSignatureView>,
-    pub signature_status: String,
-    pub client_identity_current: bool,
-    pub charter_current: bool,
-    pub limits_current: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -378,9 +368,9 @@ fn verify_and_load_contracts(path: &Path, name: &str) -> Result<VerifiedContract
                 key
             )));
         }
-        validate_path_list(&entry.data_bounds.read_paths, "read_paths")?;
-        validate_path_list(&entry.data_bounds.write_paths, "write_paths")?;
-        validate_host_list(&entry.data_bounds.egress_hosts)?;
+        validate_bounds_paths(&entry.data_bounds.read_paths, "read_paths")?;
+        validate_bounds_paths(&entry.data_bounds.write_paths, "write_paths")?;
+        validate_bounds_hosts(&entry.data_bounds.egress_hosts)?;
 
         contracts.push((entry, bytes));
     }
@@ -511,9 +501,9 @@ pub fn add_job_contract(
             )));
         }
     }
-    validate_path_list(&input.data_bounds.read_paths, "read_paths")?;
-    validate_path_list(&input.data_bounds.write_paths, "write_paths")?;
-    validate_host_list(&input.data_bounds.egress_hosts)?;
+    validate_bounds_paths(&input.data_bounds.read_paths, "read_paths")?;
+    validate_bounds_paths(&input.data_bounds.write_paths, "write_paths")?;
+    validate_bounds_hosts(&input.data_bounds.egress_hosts)?;
 
     let path = agent_file_path(root, name)?;
     if !path.exists() {
@@ -540,7 +530,7 @@ pub fn add_job_contract(
         ));
     }
 
-    let client_view = load_client_identity(root)?;
+    let client_view = load_pinned_client(root)?;
     let (client_cur, client_seq, client_sha) = match (
         client_view.current,
         client_view.current_seq,
@@ -573,7 +563,7 @@ pub fn add_job_contract(
         }
     }
 
-    let limits_view = load_agent_limits(root, name)?;
+    let limits_view = load_agent_bounds(root, name)?;
     let (limits_cur, limits_seq, limits_sha256) = match (
         limits_view.current,
         limits_view.current_seq,
@@ -723,14 +713,12 @@ pub fn load_job_contracts(root: &Path, name: &str) -> Result<JobContractsView, S
     let (agent_id, contracts, sigs) = verify_and_load_contracts(&path, name)?;
     let registry = load_signer_registry(root)?;
 
-    let current_client_sha = load_client_identity(root)
-        .ok()
-        .and_then(|v| v.current_sha256);
+    let current_client_sha = load_pinned_client(root).ok().and_then(|v| v.current_sha256);
     let current_charter_sha = read_document_record(&path, AGENT_CHARTER_KEY)
         .ok()
         .flatten()
         .map(|b| sha256_hex(&b));
-    let current_limits_sha = load_agent_limits(root, name)
+    let current_limits_sha = load_agent_bounds(root, name)
         .ok()
         .and_then(|v| v.current_sha256);
 
@@ -752,21 +740,21 @@ pub fn load_job_contracts(root: &Path, name: &str) -> Result<JobContractsView, S
                 }
                 None => (None, "unsigned".to_string()),
             };
-            let client_identity_current =
+            let client_pin_current =
                 current_client_sha.as_deref() == Some(entry.client.identity_sha256.as_str());
             let charter_current =
                 current_charter_sha.as_deref() == Some(entry.charter_sha256.as_str());
             let limits_current =
                 current_limits_sha.as_deref() == Some(entry.limits_sha256.as_str());
-            JobContractRecordView {
+            build_contract_record_view(
                 entry,
                 contract_sha256,
                 signature,
                 signature_status,
-                client_identity_current,
+                client_pin_current,
                 charter_current,
                 limits_current,
-            }
+            )
         })
         .collect();
 
