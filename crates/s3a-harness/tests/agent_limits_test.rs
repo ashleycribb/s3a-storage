@@ -403,6 +403,7 @@ fn case3_path_semantics() {
     for bad_read in [
         "docs-old/b.txt",
         "docs/../docs-old/b.txt",
+        r"docs\..\docs-old\b.txt",
         "../outside.txt",
         outside_file.to_str().unwrap(),
         r"C:\x",
