@@ -14,6 +14,7 @@ pub mod doctor;
 pub mod enforcement;
 pub mod eval;
 pub mod human_keys;
+pub mod job_contract;
 pub mod mcp;
 pub mod mcp_scholar;
 pub mod memory_amendment;
@@ -91,6 +92,14 @@ pub(crate) use human_keys::{
     load_human_keys as load_signer_registry,
     normalize_and_validate_pubkey_hex as normalize_signer_pubkey_hex,
     validate_human_id as validate_signer_id, HumanKeyRegistryView as SignerRegistryView,
+};
+pub use job_contract::{
+    add_job_contract, contract_signature_key, contract_signature_message, find_job_contract,
+    job_contract_key, load_job_contracts, ContractClientPin, ContractSignatureEntry,
+    ContractSignatureView, JobContractDataBounds, JobContractEntry, JobContractInput,
+    JobContractRecordView, JobContractsView, JOB_CONTRACT_PREFIX, JOB_CONTRACT_SCHEMA,
+    JOB_CONTRACT_SIGNATURE_PREFIX, JOB_CONTRACT_SIGNATURE_SCHEMA, JOB_CONTRACT_SIGNATURE_VERSION,
+    JOB_CONTRACT_VERSION, MAX_CONTRACT_SEQ,
 };
 pub use mcp::S3AMcpDispatcher;
 pub use memory_amendment::{

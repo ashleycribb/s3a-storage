@@ -144,7 +144,7 @@ fn setup_prereqs(
         "human",
         "add",
         "Ashley",
-        "--pubkey-file",
+        "--pub",
         ashley_pub.to_str().unwrap(),
         "--root",
         root_str,
@@ -599,7 +599,7 @@ fn case3_prerequisites() {
             root,
             &ClientIdentityInput {
                 client_name: "C".to_string(),
-                project_number: None,
+                project_number: Some("P-1".to_string()),
                 project_name: None,
             },
         )
@@ -633,7 +633,7 @@ fn case3_prerequisites() {
             root,
             &ClientIdentityInput {
                 client_name: "C".to_string(),
-                project_number: None,
+                project_number: Some("P-1".to_string()),
                 project_name: None,
             },
         )
@@ -1175,7 +1175,7 @@ fn case6_tampering_fails_closed() {
 fn case7_revocation_labeled() {
     let guard = TempDirGuard::new("c7");
     let root = &guard.path;
-    let (_ashley_key, _) = setup_prereqs(root, "Revoked", "scholar", vec![]);
+    let (_ashley_key, ashley_pk) = setup_prereqs(root, "Revoked", "scholar", vec![]);
     let sk = SigningKey::from_bytes(&ASHLEY_SEED);
 
     add_job_contract(
@@ -1201,7 +1201,7 @@ fn case7_revocation_labeled() {
     )
     .unwrap();
 
-    revoke_human_key(root, "Ashley", "rotated").unwrap();
+    revoke_human_key(root, "Ashley", &ashley_pk).unwrap();
 
     let (ok, out, err) = run_cli(&[
         "agent",
@@ -1377,8 +1377,8 @@ fn case9_grants_nothing() {
     assert_eq!(
         new_keys,
         vec![
-            &format!("{}000000.v1.json", JOB_CONTRACT_PREFIX),
             &format!("{}000000.v1.json", JOB_CONTRACT_SIGNATURE_PREFIX),
+            &format!("{}000000.v1.json", JOB_CONTRACT_PREFIX),
         ]
     );
 

@@ -186,7 +186,7 @@ fn validate_declared_path(p: &str) -> Result<(), StoreError> {
     Ok(())
 }
 
-fn validate_path_list(paths: &[String], kind: &str) -> Result<(), StoreError> {
+pub(crate) fn validate_path_list(paths: &[String], kind: &str) -> Result<(), StoreError> {
     if paths.len() > MAX_LIMIT_ENTRIES_PER_LIST {
         return Err(StoreError::Validation(format!(
             "{} exceeds maximum of {} entries",
@@ -274,7 +274,7 @@ fn validate_declared_host(h: &str) -> Result<(), StoreError> {
     Ok(())
 }
 
-fn validate_host_list(hosts: &[String]) -> Result<(), StoreError> {
+pub(crate) fn validate_host_list(hosts: &[String]) -> Result<(), StoreError> {
     if hosts.len() > MAX_LIMIT_ENTRIES_PER_LIST {
         return Err(StoreError::Validation(format!(
             "egress_hosts exceeds maximum of {} entries",
