@@ -969,3 +969,55 @@ Notes: Reserved placeholder. The NA-12 run must fill in this entry in place (add
 ## NA-13-runtime-agent-binding
 Status: not started; PR: pending
 Notes: Reserved placeholder. The NA-13 run must fill in this entry in place (add the date to the heading and replace these lines). Do not append a new entry and do not move or rewrite other entries.
+
+## NA-04-job-contract, 2026-12-03 16:09
+Status: PASS
+OS: Windows (`x86_64-pc-windows-gnu`)
+Base SHA: `b4e5db02c0c0232c2a8087774f25f9d80949ba31` (`origin/main`)
+Branch: `feat/na-04-job-contract`
+Commits:
+  - `cff29c8` na-04: add fail-first tests for job contract (`job_contract_test.rs` + `prompts/named-agents/NA-04-job-contract.md`)
+  - `39c7c61` na-04: implement signed start-of-job contract and CLI (`job_contract.rs`, `agent_limits.rs`, `lib.rs`, `main.rs`, `README.md`, `job_contract_test.rs` setup fixes)
+  - `7e6ef26` na-04: add second client identity in case1 for M4 kill
+  - `fe6c60b` na-04: route pin/bounds helpers and view builder through lib.rs
+Files changed:
+  - `prompts/named-agents/NA-04-job-contract.md`
+  - `crates/s3a-harness/tests/job_contract_test.rs`
+  - `crates/s3a-harness/src/job_contract.rs`
+  - `crates/s3a-harness/src/agent_limits.rs` (`pub(crate)` visibility for `validate_path_list` and `validate_host_list` only)
+  - `crates/s3a-harness/src/lib.rs`
+  - `crates/s3a-harness/src/main.rs`
+  - `crates/s3a-harness/README.md`
+  - `prompts/LOG.md`
+Fail-first result (`cff29c8`):
+  - `cargo test -p s3a-harness --test job_contract_test` failed to compile with `E0432` (10 unresolved imports from `s3a_harness`).
+Pre-existing failures before change:
+  - `cargo test -p s3a-harness --no-fail-fast`: failed only in `gate_approval_verbs_tests` (2 tests).
+Checks after final change:
+  - `cargo fmt -p s3a-harness --check`: exit 0
+  - `cargo clippy --no-deps -p s3a-harness --lib --bins --test job_contract_test -- -D warnings`: exit 0
+  - `cargo test -p s3a-harness --test job_contract_test --test agent_limits_test --test client_identity_test --test signed_assessment_test`: `job_contract_test` 10 passed, 0 failed; `agent_limits_test` 10 passed, 0 failed; `client_identity_test` 8 passed, 0 failed; `signed_assessment_test` 11 passed, 0 failed.
+  - `cargo test -p s3a-harness --no-fail-fast`: all targets passed except pre-existing `gate_approval_verbs_tests` (exit 1).
+  - `cargo test -p s3a-core -p s3a-engine -p s3a-pack-scholar -p s3a-agent-registry --no-fail-fast`: exit 0 (`s3a-agent-registry` 2 passed, `s3a-core` 34 passed, `s3a-engine` 92 passed + 2 ignored, `s3a-pack-scholar` all passed).
+Mutation checks (on `7e6ef26` before `fe6c60b` alias refactor, `cargo test -p s3a-harness --test job_contract_test`):
+  - M1 (skip charter-tools subset check): `rc=101`, `9 passed; 1 failed` (`case2_narrowing_only`)
+  - M2 (compare limits paths with `str::starts_with`): `rc=101`, `9 passed; 1 failed` (`case2_narrowing_only`)
+  - M3 (let write path be covered by limits `read_paths`): `rc=101`, `9 passed; 1 failed` (`case2_narrowing_only`)
+  - M4 (fill `client` from first identity entry instead of current): `rc=101`, `9 passed; 1 failed` (`case1_round_trip_from_file_and_non_scholar_profile`)
+  - M5 (hash charter input instead of stored charter bytes): `rc=101`, `8 passed; 2 failed` (`case1_round_trip_from_file_and_non_scholar_profile`, `case5_pins_report_change_not_error`)
+  - M6 (allow contract when no limits exist): `rc=101`, `9 passed; 1 failed` (`case3_prerequisites`)
+  - M7 (treat changed pin as error): `rc=101`, `9 passed; 1 failed` (`case5_pins_report_change_not_error`)
+  - M8 (skip signature verification on read): `rc=101`, `9 passed; 1 failed` (`case6_tampering_fails_closed`)
+  - M9 (leave `contract_sha256` out of signed message): `rc=101`, `9 passed; 1 failed` (`case1_round_trip_from_file_and_non_scholar_profile`)
+  - M10 (skip `job_id` match between signature and contract): `rc=101`, `9 passed; 1 failed` (`case6_tampering_fails_closed`)
+  - M11 (remove `ensure_agent_file_writable` from `add_job_contract`): `rc=101`, `9 passed; 1 failed` (`case8_sealed_fails_closed_reads_work`)
+  - M12 (call `load_job_contracts` from `enforcement.rs`): `rc=101`, `9 passed; 1 failed` (`case9_grants_nothing`)
+  - Restored: `rc=0`, `10 passed; 0 failed`
+Anti-fabrication grep (`crates/s3a-harness/src/{job_contract,agent_limits,lib,main}.rs`):
+  - Zero matches for test job ids, scopes, client values, paths, hosts, human IDs, or seeds.
+Test changes:
+  - None (no existing test, fixture, or frozen vector was modified).
+Notes:
+  - Confirmed none of the files under "Coordination with Dave's work" were modified.
+  - Confirmed contracts are not read by `EnforcementGate`, MCP, `ToolRegistry`, or `CredentialProxy`; no money field exists; the three `involves_*` flags waive nothing.
+  - Known limits: (1) pins detect later changes to client identity, charter, or limits but do not prevent them; (2) on an unsealed file the last entry of a stream can be replaced without breaking the chain (a replaced contract tail is caught by its signature's `contract_sha256`).

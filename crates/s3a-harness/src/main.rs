@@ -1641,7 +1641,7 @@ fn run_eval_cli(args: &[String]) {
 fn run_agent_file_cli(args: &[String]) {
     if args.is_empty() {
         eprintln!(
-            "Usage: s3a-harness agent <init|list|seal|charter|memory|rubric|assess|human|limits> ..."
+            "Usage: s3a-harness agent <init|list|seal|charter|memory|rubric|assess|human|limits|contract> ..."
         );
         std::process::exit(1);
     }
@@ -1669,6 +1669,10 @@ fn run_agent_file_cli(args: &[String]) {
     }
     if sub == "limits" {
         run_agent_limits_cli(&args[1..]);
+        return;
+    }
+    if sub == "contract" {
+        run_agent_contract_cli(&args[1..]);
         return;
     }
     let mut root = PathBuf::from(".");
@@ -3340,6 +3344,237 @@ fn run_agent_limits_cli(args: &[String]) {
         }
         other => {
             eprintln!("Unknown agent limits subcommand: '{}'", other);
+            std::process::exit(1);
+        }
+    }
+}
+
+fn run_agent_contract_cli(args: &[String]) {
+    if args.is_empty() {
+        eprintln!("Usage: s3a-harness agent contract <add|show> <Name> ...");
+        std::process::exit(1);
+    }
+    let sub = args[0].as_str();
+    match sub {
+        "add" => {
+            let mut root = PathBuf::from(".");
+            let mut from_path: Option<PathBuf> = None;
+            let mut human_id: Option<String> = None;
+            let mut key_path: Option<PathBuf> = None;
+            let mut positional: Vec<String> = Vec::new();
+            let mut i = 1;
+            while i < args.len() {
+                match args[i].as_str() {
+                    "--root" if i + 1 < args.len() => {
+                        root = PathBuf::from(&args[i + 1]);
+                        i += 2;
+                    }
+                    "--from" if i + 1 < args.len() => {
+                        from_path = Some(PathBuf::from(&args[i + 1]));
+                        i += 2;
+                    }
+                    "--human" if i + 1 < args.len() => {
+                        human_id = Some(args[i + 1].clone());
+                        i += 2;
+                    }
+                    "--key" if i + 1 < args.len() => {
+                        key_path = Some(PathBuf::from(&args[i + 1]));
+                        i += 2;
+                    }
+                    other if other.starts_with("--") => {
+                        eprintln!("Unknown flag: '{}'", other);
+                        std::process::exit(1);
+                    }
+                    other => {
+                        positional.push(other.to_string());
+                        i += 1;
+                    }
+                }
+            }
+            if positional.len() != 1 {
+                eprintln!(
+                    "Usage: s3a-harness agent contract add <Name> --from <contract.json> --human <HumanId> --key <path.key> [--root <dir>]"
+                );
+                std::process::exit(1);
+            }
+            let name = &positional[0];
+            let from_path = from_path.unwrap_or_else(|| {
+                eprintln!("Missing required --from <contract.json>");
+                std::process::exit(1);
+            });
+            let human_id = human_id.unwrap_or_else(|| {
+                eprintln!("Missing required --human <HumanId>");
+                std::process::exit(1);
+            });
+            let key_path = key_path.unwrap_or_else(|| {
+                eprintln!("Missing required --key <path.key>");
+                std::process::exit(1);
+            });
+            let raw = std::fs::read(&from_path).unwrap_or_else(|e| {
+                eprintln!("Failed to read '{}': {}", from_path.display(), e);
+                std::process::exit(1);
+            });
+            let input: s3a_harness::JobContractInput =
+                serde_json::from_slice(&raw).unwrap_or_else(|e| {
+                    eprintln!("Invalid contract JSON '{}': {}", from_path.display(), e);
+                    std::process::exit(1);
+                });
+            let signing_key = s3a_harness::load_signing_key_file(&key_path).unwrap_or_else(|e| {
+                eprintln!("Failed to load signing key '{}': {}", key_path.display(), e);
+                std::process::exit(1);
+            });
+            match s3a_harness::add_job_contract(&root, name, &input, &human_id, &signing_key) {
+                Ok((contract, sig)) => {
+                    println!(
+                        "Recorded contract seq {} job_id {} (signature: verified, key_seq={})",
+                        contract.seq, contract.job_id, sig.registry_key_seq
+                    );
+                }
+                Err(e) => {
+                    eprintln!("Error adding job contract: {}", e);
+                    std::process::exit(1);
+                }
+            }
+        }
+        "show" => {
+            let mut root = PathBuf::from(".");
+            let mut job_filter: Option<String> = None;
+            let mut json_out = false;
+            let mut positional: Vec<String> = Vec::new();
+            let mut i = 1;
+            while i < args.len() {
+                match args[i].as_str() {
+                    "--root" if i + 1 < args.len() => {
+                        root = PathBuf::from(&args[i + 1]);
+                        i += 2;
+                    }
+                    "--job" if i + 1 < args.len() => {
+                        job_filter = Some(args[i + 1].clone());
+                        i += 2;
+                    }
+                    "--json" => {
+                        json_out = true;
+                        i += 1;
+                    }
+                    other if other.starts_with("--") => {
+                        eprintln!("Unknown flag: '{}'", other);
+                        std::process::exit(1);
+                    }
+                    other => {
+                        positional.push(other.to_string());
+                        i += 1;
+                    }
+                }
+            }
+            if positional.len() != 1 {
+                eprintln!(
+                    "Usage: s3a-harness agent contract show <Name> [--job <job_id>] [--json] [--root <dir>]"
+                );
+                std::process::exit(1);
+            }
+            let name = &positional[0];
+            let view = match s3a_harness::load_job_contracts(&root, name) {
+                Ok(v) => v,
+                Err(e) => {
+                    eprintln!("Error loading job contracts: {}", e);
+                    std::process::exit(1);
+                }
+            };
+            if json_out {
+                if let Some(jid) = &job_filter {
+                    let Some(c) = s3a_harness::find_job_contract(&view, jid) else {
+                        eprintln!("Job contract '{}' not found for '{}'", jid, name);
+                        std::process::exit(1);
+                    };
+                    println!("{}", serde_json::to_string_pretty(c).unwrap());
+                } else {
+                    println!("{}", serde_json::to_string_pretty(&view).unwrap());
+                }
+                return;
+            }
+            let items: Vec<&s3a_harness::JobContractRecordView> = if let Some(jid) = &job_filter {
+                let Some(c) = s3a_harness::find_job_contract(&view, jid) else {
+                    eprintln!("Job contract '{}' not found for '{}'", jid, name);
+                    std::process::exit(1);
+                };
+                vec![c]
+            } else {
+                view.contracts.iter().collect()
+            };
+            if items.is_empty() {
+                println!("No contracts recorded for {}", name);
+            } else {
+                for c in items {
+                    let e = &c.entry;
+                    println!("Contract seq {} job_id={}", e.seq, e.job_id);
+                    println!(
+                        "  Client: {} (seq {})",
+                        e.client.client_name, e.client.identity_seq
+                    );
+                    println!("  Scope: {}", e.scope);
+                    println!("  Tools: {:?}", e.tools);
+                    println!(
+                        "  Data bounds: read={:?} write={:?} egress={:?}",
+                        e.data_bounds.read_paths,
+                        e.data_bounds.write_paths,
+                        e.data_bounds.egress_hosts
+                    );
+                    println!(
+                        "  Flags: live_changes={} customer_contact={} personal_data={}",
+                        e.involves_live_changes,
+                        e.involves_customer_contact,
+                        e.involves_personal_data
+                    );
+                    println!("  Window: {}..{}", e.starts_at_ms, e.ends_at_ms);
+                    match &c.signature {
+                        Some(sig) => match c.signature_status.as_str() {
+                            "verified" => println!(
+                                "  Principal: {} (signed; signature verified against registered key {})",
+                                e.principal_human_id, sig.entry.public_key_hex
+                            ),
+                            "key_revoked" => println!(
+                                "  Principal: {} (signed; key_revoked for registered key {})",
+                                e.principal_human_id, sig.entry.public_key_hex
+                            ),
+                            _ => println!(
+                                "  Principal: {} (signed; key_not_registered for key {})",
+                                e.principal_human_id, sig.entry.public_key_hex
+                            ),
+                        },
+                        None => println!("  Principal: {} (unsigned)", e.principal_human_id),
+                    }
+                    println!(
+                        "  Pinned client identity: {}",
+                        if c.client_identity_current {
+                            "current"
+                        } else {
+                            "changed since signing"
+                        }
+                    );
+                    println!(
+                        "  Pinned charter: {}",
+                        if c.charter_current {
+                            "current"
+                        } else {
+                            "changed since signing"
+                        }
+                    );
+                    println!(
+                        "  Pinned limits: {}",
+                        if c.limits_current {
+                            "current"
+                        } else {
+                            "changed since signing"
+                        }
+                    );
+                }
+            }
+            println!(
+                "A contract is a record of what was agreed. It grants no permission and does not replace any human gate."
+            );
+        }
+        other => {
+            eprintln!("Unknown agent contract subcommand: '{}'", other);
             std::process::exit(1);
         }
     }

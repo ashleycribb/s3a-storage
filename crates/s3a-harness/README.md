@@ -183,11 +183,14 @@ Limits are stored as signed, hash-chained entries in `<root>/agents/<Name>.s3a` 
 
 ---
 
-### Job Contract (placeholder)
+### Job Contract (Signed, Record-Only)
 
-Status: not started; PR: pending
+```bash
+s3a-harness agent contract add <Name> --from <contract.json> --human <HumanId> --key <path.key> [--root <dir>]
+s3a-harness agent contract show <Name> [--job <job_id>] [--json] [--root <dir>]
+```
 
-Reserved placeholder for the NA-04 `s3a-harness agent contract` CLI section. The NA-04 run must fill in this heading and block in place. Do not append a new section and do not move the other placeholders.
+Job contracts and their human principal signatures are stored as append-only, hash-chained entries in `<root>/agents/<Name>.s3a` (`s3a-harness/agent/contract/<seq>.v1.json` and `s3a-harness/agent/contract-signature/<seq>.v1.json`). Each contract pins the current client identity, charter, and limits (narrowing tools and data bounds). A contract is only a record: it grants no permission and does not replace any human gate.
 
 ---
 

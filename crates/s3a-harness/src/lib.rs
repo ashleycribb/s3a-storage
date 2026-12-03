@@ -14,6 +14,7 @@ pub mod doctor;
 pub mod enforcement;
 pub mod eval;
 pub mod human_keys;
+pub mod job_contract;
 pub mod mcp;
 pub mod mcp_scholar;
 pub mod memory_amendment;
@@ -65,11 +66,16 @@ pub use agent_limits::{
     AgentLimitsInput, AgentLimitsView, LimitDenied, AGENT_LIMITS_PREFIX, AGENT_LIMITS_SCHEMA,
     AGENT_LIMITS_VERSION, MAX_LIMITS_SEQ, MAX_LIMIT_ENTRIES_PER_LIST,
 };
+pub(crate) use agent_limits::{
+    load_agent_limits as load_agent_bounds, validate_host_list as validate_bounds_hosts,
+    validate_path_list as validate_bounds_paths,
+};
 pub use agent_memory::{
     append_agent_memory, list_memory_sessions, load_agent_memory, long_memory_key,
     short_memory_key, AgentMemoryEntry, AgentMemoryInput, AgentMemoryView, MemoryScope,
     AGENT_MEMORY_KEY_PREFIX, AGENT_MEMORY_LONG_PREFIX, AGENT_MEMORY_SHORT_PREFIX,
 };
+pub(crate) use client_identity::load_client_identity as load_pinned_client;
 pub use client_identity::{
     client_identity_path, client_identity_record_key, load_client_identity, set_client_identity,
     ClientIdentityEntry, ClientIdentityInput, ClientIdentityView, CLIENT_IDENTITY_PREFIX,
@@ -92,6 +98,45 @@ pub(crate) use human_keys::{
     normalize_and_validate_pubkey_hex as normalize_signer_pubkey_hex,
     validate_human_id as validate_signer_id, HumanKeyRegistryView as SignerRegistryView,
 };
+pub use job_contract::{
+    add_job_contract, contract_signature_key, contract_signature_message, find_job_contract,
+    job_contract_key, load_job_contracts, ContractClientPin, ContractSignatureEntry,
+    ContractSignatureView, JobContractDataBounds, JobContractEntry, JobContractInput,
+    JobContractsView, JOB_CONTRACT_PREFIX, JOB_CONTRACT_SCHEMA, JOB_CONTRACT_SIGNATURE_PREFIX,
+    JOB_CONTRACT_SIGNATURE_SCHEMA, JOB_CONTRACT_SIGNATURE_VERSION, JOB_CONTRACT_VERSION,
+    MAX_CONTRACT_SEQ,
+};
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+pub struct JobContractRecordView {
+    pub entry: JobContractEntry,
+    pub contract_sha256: String,
+    pub signature: Option<ContractSignatureView>,
+    pub signature_status: String,
+    pub client_identity_current: bool,
+    pub charter_current: bool,
+    pub limits_current: bool,
+}
+
+pub(crate) fn build_contract_record_view(
+    entry: JobContractEntry,
+    contract_sha256: String,
+    signature: Option<ContractSignatureView>,
+    signature_status: String,
+    client_pin_current: bool,
+    charter_current: bool,
+    limits_current: bool,
+) -> JobContractRecordView {
+    JobContractRecordView {
+        entry,
+        contract_sha256,
+        signature,
+        signature_status,
+        client_identity_current: client_pin_current,
+        charter_current,
+        limits_current,
+    }
+}
 pub use mcp::S3AMcpDispatcher;
 pub use memory_amendment::{
     amend_agent_memory, load_effective_agent_memory, memory_amendment_key,
