@@ -119,6 +119,11 @@ Usage:
 
   s3a-harness agent assess sign <Name> --seq <n> --human <HumanId> --key <path.key> [--root <dir>]
     Sign a recorded human assessment with an Ed25519 private key file
+
+  s3a-harness client <set|show> [OPTIONS]
+    Manage client identity in <root>/client/identity.s3a (records client name and project number/name)
+    set --name <client name> [--project-number <n>] [--project-name <name>] [--root <dir>]
+    show [--json] [--root <dir>]
 ```
 
 ---
