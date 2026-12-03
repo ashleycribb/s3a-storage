@@ -917,9 +917,9 @@ fn case5_no_verdict_no_money() {
     assert!(ok_j);
 
     let forbidden = [
-        "pass", "clear", "cleared", "settled", "ok", "approved", "accepted", "complete", "score",
-        "overall", "total", "price", "payment", "invoice", "balance", "currency", "payout",
-        "amount",
+        "pass", "passed", "clear", "cleared", "settled", "ok", "approved", "accepted", "complete",
+        "score", "overall", "total", "price", "payment", "invoice", "balance", "currency",
+        "payout", "amount",
     ];
     for text in [&out_p, &out_j] {
         let lower = text.to_ascii_lowercase();
