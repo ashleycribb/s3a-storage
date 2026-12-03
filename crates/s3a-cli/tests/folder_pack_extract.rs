@@ -153,10 +153,7 @@ fn tree_sha256(entries: &serde_json::Value) -> String {
         } else {
             String::new()
         };
-        h.update(
-            format!("{}|{}|{:o}|{}|{}\n", kind, path, mode, size, hash_or_target)
-                .as_bytes(),
-        );
+        h.update(format!("{}|{}|{:o}|{}|{}\n", kind, path, mode, size, hash_or_target).as_bytes());
     }
     format!("{:x}", h.finalize())
 }
@@ -289,19 +286,29 @@ fn assert_tree_restored(root: &Path, tree: &FixtureTree) {
     for (rel, expected) in &tree.files {
         let p = root.join(rel);
         let got = fs::read(&p).unwrap_or_else(|e| panic!("read {}: {}", p.display(), e));
-        assert_eq!(got, *expected, "file {} did not restore byte-identical", rel);
+        assert_eq!(
+            got, *expected,
+            "file {} did not restore byte-identical",
+            rel
+        );
     }
     assert!(
         root.join("empty").is_dir(),
         "empty dir must be restored as a directory"
     );
-    assert!(is_symlink(&root.join("link-file")), "link-file must be a symlink");
+    assert!(
+        is_symlink(&root.join("link-file")),
+        "link-file must be a symlink"
+    );
     assert_eq!(
         link_target(&root.join("link-file")),
         "a.txt",
         "link-file target must be preserved"
     );
-    assert!(is_symlink(&root.join("link-dir")), "link-dir must be a symlink");
+    assert!(
+        is_symlink(&root.join("link-dir")),
+        "link-dir must be a symlink"
+    );
     assert_eq!(
         link_target(&root.join("link-dir")),
         "sub",
@@ -410,7 +417,10 @@ fn test_symlink_is_stored_as_link_not_followed() {
         .iter()
         .find(|e| e["path"] == "link-out")
         .expect("link-out entry in manifest");
-    assert_eq!(link_entry["kind"], "symlink", "link-out must be a symlink entry");
+    assert_eq!(
+        link_entry["kind"], "symlink",
+        "link-out must be a symlink entry"
+    );
     assert_eq!(
         link_entry["target"].as_str().unwrap(),
         outside.to_str().unwrap(),
@@ -419,7 +429,10 @@ fn test_symlink_is_stored_as_link_not_followed() {
 
     run_cli(&dir, ["extract", "tree.s3a", "restored"]);
     let restored_link = dir.join("restored/link-out");
-    assert!(is_symlink(&restored_link), "link-out must be restored as a link");
+    assert!(
+        is_symlink(&restored_link),
+        "link-out must be restored as a link"
+    );
     assert_eq!(
         link_target(&restored_link),
         outside.to_str().unwrap(),
@@ -483,7 +496,10 @@ fn test_path_traversal_fails_closed() {
     run_cli(&dir, ["pack", "tree2", "tree2.s3a"]);
     run_cli(&dir, ["extract", "tree2.s3a", "out2"]);
     let restored_escape = dir.join("out2/escape");
-    assert!(is_symlink(&restored_escape), "escape must be restored as a link");
+    assert!(
+        is_symlink(&restored_escape),
+        "escape must be restored as a link"
+    );
     assert_eq!(
         link_target(&restored_escape),
         "../../etc",
