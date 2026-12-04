@@ -215,11 +215,14 @@ Compares the job contract, certificate(s), and verified `AuditLog` strictly read
 
 ---
 
-### Agent Manifest (placeholder)
+### Agent Manifest (Signed, Checked Against Tile 18)
 
-Status: not started; PR: pending
+```bash
+s3a-harness agent manifest set <Name> --profile <id> [--xapi-profile-iri <iri>] [--ontology <iri>] --human <HumanId> --key <path.key> [--root <dir>]
+s3a-harness agent manifest show <Name> [--json] [--root <dir>]
+```
 
-Reserved placeholder for the NA-07 `s3a-harness agent manifest` CLI section. The NA-07 run must fill in this heading and block in place. Do not append a new section and do not move the other placeholders.
+Manifests record the agent's profile ID, declared capabilities, `records_financial_data`, and full OWL/xAPI IRIs in `<root>/agents/<Name>.s3a` (`s3a-harness/agent/manifest/<seq>.v1.json`), verified against Tile 18's IRI hashes and the file header's `addon_mask`. A manifest describes the agent; installing or listing it grants no permission.
 
 ---
 
