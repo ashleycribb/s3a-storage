@@ -364,7 +364,36 @@ fn case4_refusals_write_nothing() {
     let sk_bob = SigningKey::from_bytes(&BOB_SEED);
     add_human_key(root, "Ashley", &ashley_pk).unwrap();
 
-    // Missing --profile
+    // Missing --profile (including on a scholar agent so a default-to-scholar bug is caught)
+    assert!(
+        run_cli(&[
+            "agent",
+            "init",
+            "StrictScholar",
+            "--root",
+            root_str,
+            "--profile",
+            "scholar"
+        ])
+        .0
+    );
+    let scholar_path = root.join("agents").join("StrictScholar.s3a");
+    let scholar_sha = file_sha256(&scholar_path);
+    let (ok_mps, _, _) = run_cli(&[
+        "agent",
+        "manifest",
+        "set",
+        "StrictScholar",
+        "--human",
+        "Ashley",
+        "--key",
+        ashley_key.to_str().unwrap(),
+        "--root",
+        root_str,
+    ]);
+    assert!(!ok_mps);
+    assert_eq!(file_sha256(&scholar_path), scholar_sha);
+
     let (ok_mp, _, _) = run_cli(&[
         "agent",
         "manifest",
@@ -607,7 +636,14 @@ fn case6_sealed_fails_closed_reads_work() {
     fs::rename(&tmp, &agent_path).unwrap();
     let sha_sealed = file_sha256(&agent_path);
 
-    assert!(set_agent_manifest(root, "SealedM", "scholar", None, None, "Ashley", &sk).is_err());
+    let seal_err = set_agent_manifest(root, "SealedM", "scholar", None, None, "Ashley", &sk)
+        .unwrap_err()
+        .to_string();
+    assert!(
+        seal_err.to_ascii_lowercase().contains("seal"),
+        "expected sealed refusal, got: {}",
+        seal_err
+    );
     assert_eq!(file_sha256(&agent_path), sha_sealed);
 
     let view = load_agent_manifest(root, "SealedM").unwrap();
