@@ -1119,3 +1119,49 @@ Notes:
   - Confirmed `mcp.rs` passes `AuditEntry.timestamp` in Unix seconds (`.as_secs()`), converted via `* 1_000` to compare against contract `starts_at_ms..ends_at_ms`.
   - Confirmed none of the files under "Coordination with Dave's work" were modified; `clearing.rs` contains no write call and no network call; nothing writes a report or a cleared flag; no money field exists.
   - Known limits: (1) audit coverage depends on what the gate logged (no named-agent run log exists until NA-13); (2) agent IDs in the log are matched only against IDs the human supplies.
+
+## NA-07-agent-manifest, 2026-12-03 19:42
+Status: PASS
+OS: Windows (`x86_64-pc-windows-gnu`)
+Base SHA: `c8e53c8774e5aec4874ca15bb810ebeae2086e1f` (`origin/main`)
+Branch: `feat/na-07-agent-manifest`
+Commits:
+  - `3fcaf01` na-07: add fail-first tests for agent manifest (`agent_manifest_test.rs` + `prompts/named-agents/NA-07-agent-manifest.md`)
+  - `38d7026` na-07: implement signed agent manifest checked against Tile 18 (`agent_manifest.rs`, `lib.rs`, `main.rs`, `README.md`)
+  - `9136eb1` na-07: strengthen case4 (M4) and case6 (M7) mutation kills
+Files changed:
+  - `prompts/named-agents/NA-07-agent-manifest.md`
+  - `crates/s3a-harness/tests/agent_manifest_test.rs`
+  - `crates/s3a-harness/src/agent_manifest.rs`
+  - `crates/s3a-harness/src/lib.rs`
+  - `crates/s3a-harness/src/main.rs`
+  - `crates/s3a-harness/README.md`
+  - `prompts/LOG.md`
+Fail-first result (`3fcaf01`):
+  - `cargo test -p s3a-harness --test agent_manifest_test` failed to compile with `E0432` (5 unresolved imports from `s3a_harness`: `agent_manifest_key`, `agent_manifest_message`, `load_agent_manifest`, `set_agent_manifest`, `AGENT_MANIFEST_PREFIX`).
+Pre-existing failures before change:
+  - `cargo test -p s3a-harness --no-fail-fast`: failed only in `gate_approval_verbs_tests` (2 tests).
+Checks after final change:
+  - `cargo fmt -p s3a-harness --check`: exit 0
+  - `cargo clippy --no-deps -p s3a-harness --lib --bins --test agent_manifest_test -- -D warnings`: exit 0
+  - `cargo test -p s3a-harness --test agent_manifest_test`: 7 passed, 0 failed
+  - `cargo test -p s3a-harness --no-fail-fast`: all targets passed except pre-existing `gate_approval_verbs_tests` (exit 1).
+  - `cargo test -p s3a-core -p s3a-engine -p s3a-pack-scholar -p s3a-agent-registry --no-fail-fast`: exit 0 (`s3a-agent-registry` 2 passed, `s3a-core` 34 passed, `s3a-engine` 92 passed + 2 ignored, `s3a-pack-scholar` all passed).
+Mutation checks (`cargo test -p s3a-harness --test agent_manifest_test`):
+  - M1 (skip Tile 18 hash comparison): `rc=101`, `4 passed; 3 failed` (`case3_non_scholar`, `case2_overrides`, `case4_refusals_write_nothing`)
+  - M2 (store IRIs as `""` instead of `null` for zero hashes): `rc=101`, `5 passed; 2 failed` (`case3_non_scholar`, `case4_refusals_write_nothing`)
+  - M3 (take `declared_capabilities` from literal list): `rc=101`, `6 passed; 1 failed` (`case1_round_trip_defaults`)
+  - M4 (default profile to scholar when `--profile` is missing): `rc=101`, `6 passed; 1 failed` (`case4_refusals_write_nothing`)
+  - M5 (leave `owl_ontology_iri` out of signed message): `rc=101`, `6 passed; 1 failed` (`case1_round_trip_defaults`)
+  - M6 (skip signature verification on read): `rc=101`, `6 passed; 1 failed` (`case5_tampering_fails_closed`)
+  - M7 (remove `ensure_agent_file_writable`): `rc=101`, `6 passed; 1 failed` (`case6_sealed_fails_closed_reads_work`)
+  - M8 (call `load_agent_manifest` from `mcp.rs`): `rc=101`, `6 passed; 1 failed` (`case7_grants_nothing`)
+  - Restored: `rc=0`, `7 passed; 0 failed`
+Anti-fabrication grep (`crates/s3a-harness/src/{agent_manifest,lib,main}.rs`):
+  - Zero matches for test IRIs, human IDs, or seeds.
+Test changes:
+  - None (no existing test, fixture, or frozen vector was modified).
+Notes:
+  - Confirmed none of the files under "Coordination with Dave's work" were modified (`profile.rs` and `named_agent.rs` only called).
+  - Confirmed Tile 18 and `init_named_agent_file` are unchanged.
+  - Confirmed the file header add-on mask check ran on both write and read using `s3a_engine::MmapReader::addon_mask()` (`profile.addon_mask() == reader.addon_mask()`).
