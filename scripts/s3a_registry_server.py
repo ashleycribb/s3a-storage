@@ -5,8 +5,8 @@ Mirrors `s3a-lrs-server` health checks, Bearer token auth, and xAPI integration.
 Reads configuration exclusively from environment variables (never hardcoded):
 - PORT (default: 8080)
 - S3A_REGISTRY_ARCHIVE_PATH (default: ./data/verified_registry.s3a)
-- S3A_REGISTRY_TOKEN (optional Bearer token required for write routes)
-- S3A_LRS_URL (default: https://34.74.163.88.sslip.io)
+- S3A_REGISTRY_TOKEN (required for write routes; unset fails closed unless S3A_REGISTRY_ALLOW_UNAUTHENTICATED_TEST_WRITES=1)
+- S3A_LRS_URL (required by the LRS client; never hardcoded)
 - S3A_LRS_TOKEN (optional LRS token)
 """
 
@@ -58,7 +58,9 @@ class RegistryServerApp:
 
     def is_authorized_write(self, auth_header: Optional[str]) -> bool:
         if not self.registry_token:
-            return True
+            # A missing token must not authorize writes. The flag is test-only
+            # and stays off unless it is exactly "1".
+            return os.environ.get("S3A_REGISTRY_ALLOW_UNAUTHENTICATED_TEST_WRITES", "").strip() == "1"
         if not auth_header:
             return False
         expected = f"Bearer {self.registry_token}"
