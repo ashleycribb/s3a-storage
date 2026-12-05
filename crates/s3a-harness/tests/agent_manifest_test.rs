@@ -4,12 +4,13 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
-use s3a_core::document::DOC_KIND_JSON;
+use s3a_core::document::{DOC_KIND_CHUNK_MANIFEST, DOC_KIND_JSON};
 use s3a_engine::document::{list_all_documents, read_document_record, write_document_record_kind};
 use s3a_engine::{seal_archive_v2, MmapReader, QuerySieve, SealOptionsV2};
 use s3a_harness::{
     add_human_key, agent_manifest_key, agent_manifest_message, known_profile_ids,
-    load_agent_manifest, parse_profile_id, profile_for, set_agent_manifest, AGENT_MANIFEST_PREFIX,
+    load_agent_manifest, parse_profile_id, profile_for, set_agent_charter, set_agent_manifest,
+    AgentCharterInput, AGENT_CHARTER_KEY, AGENT_MANIFEST_PREFIX,
 };
 use s3a_pack_scholar::xapi::hash_iri;
 use s3a_pack_scholar::ScholarQueryExt;
@@ -741,4 +742,206 @@ fn case7_grants_nothing() {
             p.display()
         );
     }
+}
+
+#[test]
+fn case8_different_publisher_is_a_new_version() {
+    // publisher_human_id is part of the signed statement. A second registered
+    // human attesting the same profile is not an identical repeat.
+    let guard = TempDirGuard::new("c8");
+    let root = &guard.path;
+    let root_str = root.to_str().unwrap();
+    let prof = non_scholar_profile();
+
+    assert!(
+        run_cli(&[
+            "agent",
+            "init",
+            "Republish",
+            "--root",
+            root_str,
+            "--profile",
+            prof
+        ])
+        .0
+    );
+    let (ashley_key, _, ashley_pk) = write_keypair_files(root, "ashley", &ASHLEY_SEED);
+    let (_bob_key, _, bob_pk) = write_keypair_files(root, "bob", &BOB_SEED);
+    let sk = SigningKey::from_bytes(&ASHLEY_SEED);
+    let sk_bob = SigningKey::from_bytes(&BOB_SEED);
+    add_human_key(root, "Ashley", &ashley_pk).unwrap();
+    add_human_key(root, "Bob", &bob_pk).unwrap();
+
+    let first = set_agent_manifest(root, "Republish", prof, None, None, "Ashley", &sk).unwrap();
+    assert_eq!(first.seq, 0);
+    assert_eq!(first.publisher_human_id, "Ashley");
+
+    let agent_path = root.join("agents").join("Republish.s3a");
+    let raw0 = read_document_record(&agent_path, &agent_manifest_key(0))
+        .unwrap()
+        .unwrap();
+    let sha0 = sha256_hex(&raw0);
+
+    let second = set_agent_manifest(root, "Republish", prof, None, None, "Bob", &sk_bob)
+        .expect("a different publisher is a new manifest version");
+    assert_eq!(second.seq, 1);
+    assert_eq!(second.publisher_human_id, "Bob");
+    assert_eq!(second.public_key_hex, bob_pk);
+    assert_eq!(second.prev_sha256.as_deref(), Some(sha0.as_str()));
+    assert_eq!(second.profile_id, first.profile_id);
+    assert_eq!(second.xapi_profile_iri, first.xapi_profile_iri);
+    assert_eq!(second.owl_ontology_iri, first.owl_ontology_iri);
+
+    let raw0_after = read_document_record(&agent_path, &agent_manifest_key(0))
+        .unwrap()
+        .unwrap();
+    assert_eq!(raw0_after, raw0, "seq 0 bytes must stay unchanged");
+    let raw1 = read_document_record(&agent_path, &agent_manifest_key(1))
+        .unwrap()
+        .expect("seq 1 must be stored");
+    let v1: Value = serde_json::from_slice(&raw1).unwrap();
+    assert_eq!(v1["publisher_human_id"], "Bob");
+    assert_eq!(v1["prev_sha256"], sha0);
+    assert!(v1["xapi_profile_iri"].is_null());
+    assert!(v1["owl_ontology_iri"].is_null());
+
+    let view = load_agent_manifest(root, "Republish").unwrap();
+    assert_eq!(view.history.len(), 2);
+    assert_eq!(view.current_seq, Some(1));
+    assert_eq!(view.current_signature_status.as_deref(), Some("verified"));
+    assert!(view.matches_tile18);
+    assert_eq!(
+        view.current.as_ref().map(|e| e.publisher_human_id.as_str()),
+        Some("Bob")
+    );
+
+    // The original publisher repeating the same statement is still refused.
+    let sha_after = file_sha256(&agent_path);
+    assert!(set_agent_manifest(root, "Republish", prof, None, None, "Bob", &sk_bob).is_err());
+    assert_eq!(file_sha256(&agent_path), sha_after);
+
+    let (ok, _, err) = run_cli(&[
+        "agent",
+        "manifest",
+        "set",
+        "Republish",
+        "--profile",
+        prof,
+        "--human",
+        "Ashley",
+        "--key",
+        ashley_key.to_str().unwrap(),
+        "--root",
+        root_str,
+    ]);
+    assert!(ok, "Ashley re-attesting after Bob must be seq 2: {}", err);
+}
+
+#[test]
+fn case9_unreadable_charter_fails_closed() {
+    let guard = TempDirGuard::new("c9");
+    let root = &guard.path;
+    let root_str = root.to_str().unwrap();
+
+    assert!(
+        run_cli(&[
+            "agent",
+            "init",
+            "CharterM",
+            "--root",
+            root_str,
+            "--profile",
+            "scholar"
+        ])
+        .0
+    );
+    let (_, _, pk) = write_keypair_files(root, "ashley", &ASHLEY_SEED);
+    let sk = SigningKey::from_bytes(&ASHLEY_SEED);
+    add_human_key(root, "Ashley", &pk).unwrap();
+    let entry = set_agent_manifest(root, "CharterM", "scholar", None, None, "Ashley", &sk).unwrap();
+    assert!(entry.charter_sha256.is_none());
+
+    let before = load_agent_manifest(root, "CharterM").unwrap();
+    assert!(before.charter_current);
+    assert!(before
+        .current
+        .as_ref()
+        .and_then(|e| e.charter_sha256.as_ref())
+        .is_none());
+
+    set_agent_charter(
+        root,
+        "CharterM",
+        &AgentCharterInput {
+            principal: "Ashley".to_string(),
+            job_description: "Read the corpus".to_string(),
+            prime_directive: "Cite sources".to_string(),
+            goals: vec!["Read".to_string()],
+            skills: vec!["reading".to_string()],
+            tools: vec!["read_file".to_string()],
+        },
+        None,
+        false,
+    )
+    .unwrap();
+
+    let agent_path = root.join("agents").join("CharterM.s3a");
+    let charter_bytes = read_document_record(&agent_path, AGENT_CHARTER_KEY)
+        .unwrap()
+        .unwrap();
+    let with_charter = load_agent_manifest(root, "CharterM").unwrap();
+    assert!(
+        !with_charter.charter_current,
+        "a charter written after the manifest is not the pinned null charter"
+    );
+    assert_ne!(Some(sha256_hex(&charter_bytes)), entry.charter_sha256);
+
+    // A chunk manifest that parses during listing but whose chunk is missing.
+    // `read_document_record` returns Err. Missing charter is Ok(None); this
+    // read error must not be treated as "no charter" (which would flip
+    // charter_current back to true).
+    let broken_charter = serde_json::json!({
+        "v": 1,
+        "key": AGENT_CHARTER_KEY,
+        "kind": DOC_KIND_JSON,
+        "total_bytes": 1,
+        "sha256": "ab".repeat(32),
+        "chunk_count": 1,
+    });
+    write_document_record_kind(
+        &agent_path,
+        DOC_KIND_CHUNK_MANIFEST,
+        AGENT_CHARTER_KEY,
+        &serde_json::to_vec(&broken_charter).unwrap(),
+    )
+    .unwrap();
+
+    let loaded = load_agent_manifest(root, "CharterM");
+    let load_err = match loaded {
+        Ok(view) => panic!(
+            "unreadable charter must fail the manifest read, charter_current={}",
+            view.charter_current
+        ),
+        Err(e) => e.to_string(),
+    };
+    assert!(
+        load_err.to_ascii_lowercase().contains("charter")
+            || load_err.to_ascii_lowercase().contains("chunk"),
+        "error should name the charter read failure, got: {}",
+        load_err
+    );
+
+    let (ok, out, err) = run_cli(&["agent", "manifest", "show", "CharterM", "--root", root_str]);
+    assert!(
+        !ok,
+        "show must fail closed when the charter cannot be read: stdout={out} stderr={err}"
+    );
+    assert!(
+        !out.contains("Charter current"),
+        "show must not print the manifest when charter bytes cannot be read: {out}"
+    );
+    assert!(
+        !out.contains("scholar"),
+        "show must not print stored manifest text on failure: {out}"
+    );
 }
