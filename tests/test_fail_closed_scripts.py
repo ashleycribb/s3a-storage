@@ -83,7 +83,7 @@ exit 0
 """
 
 _CARGO_SH = r"""#!/usr/bin/env bash
-printf '%s\n' "$*" >> "${CARGO_LOG}"
+printf '%s\n' "$0 $*" >> "${CARGO_LOG}"
 exit "${CARGO_EXIT:-0}"
 """
 
