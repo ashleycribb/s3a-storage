@@ -1340,11 +1340,11 @@ pub fn seal_buffer_v2_signed(
             }
         }
 
-        // Prompt 010: the manifest tile's stored size appears in its own
-        // summary, so iterate the text generation to a fixed point (the
-        // stored size is monotone in the text length and bounded by the
-        // largest class, so this converges in a few rounds; legacy archives
-        // always store 128 KiB tiles and need one pass).
+        // The manifest tile's stored size appears in its own summary, so
+        // iterate the text generation to a fixed point. Stored size is
+        // monotone in the text length. The length check after this loop
+        // enforces the bound (one tile, the largest class); legacy archives
+        // always store 128 KiB tiles and need one pass.
         let manifest_text = loop {
             tile_summaries[0].4 = manifest_size_guess;
             let text = generate_plain_text_manifest(
@@ -1367,6 +1367,20 @@ pub fn seal_buffer_v2_signed(
         };
 
         let manifest_bytes = manifest_text.as_bytes();
+        // One tile's payload. §14.5.5 puts the manifest in Tile 0, and the
+        // tile header caps payload_bytes at HYPER_TILE_SIZE - header.
+        let manifest_limit = HYPER_TILE_SIZE - HYPER_TILE_HEADER_SIZE;
+        if manifest_bytes.len() > manifest_limit {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!(
+                    "Cannot seal archive: plain-text manifest is {} bytes for {} tiles, more than the {} bytes one manifest tile can hold (S3A-TILE-SPEC.md §14.5.5)",
+                    manifest_bytes.len(),
+                    tile_summaries.len(),
+                    manifest_limit
+                ),
+            ));
+        }
         let mut manifest_tile = vec![0u8; HYPER_TILE_SIZE];
         let mut manifest_hdr = HyperTileHeader::new(0, TileType::MANIFEST);
         manifest_hdr.record_count = 0;
