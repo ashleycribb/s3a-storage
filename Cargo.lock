@@ -2180,15 +2180,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "s3a-exp-neighbor-delta"
-version = "0.2.0"
-dependencies = [
- "crc32c",
- "s3a-core",
- "zstd",
-]
-
-[[package]]
 name = "s3a-flat"
 version = "0.2.0"
 dependencies = [
@@ -2463,7 +2454,6 @@ dependencies = [
  "reqwest",
  "s3a-core",
  "s3a-engine",
- "s3a-harness",
  "s3a-pack-scholar",
  "s3a-vault",
  "s3a-vcs",
