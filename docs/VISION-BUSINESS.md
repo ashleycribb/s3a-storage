@@ -4,7 +4,7 @@
 
 Modern businesses run on data, yet almost every enterprise operates on data that is fragmented, duplicate-laden, malformed, and unverified. Initiatives in artificial intelligence, customer analytics, ERP migrations, and automated operations stall because organizations cannot determine the exact scope, severity, and financial cost of their data degradation. 
 
-The **S3A Agent Platform** (`s3a-gate`, `s3a-swarm`, `s3a-ledger`, `s3a-trace`, and `s3a-flow`) turns enterprise data quality into an engineering pipeline. Instead of relying on manual sampling or unconstrained scripts that risk corrupting production records, S3A delivers an autonomous **Data Cleaning & Problem Scoping Service**: autonomous agent swarms systematically detect and quantify defects, generate concrete repair rules, and submit every change through rigorous cryptographic verification and human review.
+The **S3A Agent Platform** (`s3a-gate`, `s3a-swarm`, `s3a-ledger`, and `s3a-trace`) turns enterprise data quality into an engineering pipeline. Instead of relying on manual sampling or unconstrained scripts that risk corrupting production records, S3A delivers an autonomous **Data Cleaning & Problem Scoping Service**: autonomous agent swarms systematically detect and quantify defects, generate concrete repair rules, and submit every change through rigorous cryptographic verification and human review.
 
 ---
 
@@ -28,7 +28,7 @@ The S3A business engagement follows a transparent, six-stage lifecycle:
                                                           │
                                                           ▼
 [ Clean Delivery ] <── [ Cleaning Sprint ] <── [ Human Review & Quote ]
- (Before/After Proof)   (s3a-flow & PRs)        (Signed Judgment)
+ (Before/After Proof)   (rules & PRs)           (Signed Judgment)
 ```
 
 1. **Intake & Secure Isolation**:
@@ -53,8 +53,8 @@ The S3A business engagement follows a transparent, six-stage lifecycle:
 4. **Human Consultant Review & Firm Quote**:
    - An S3A data consultant reviews the profiling diagnostics, calibrates domain-specific edge cases, and issues a formal proposal with a guaranteed budget ceiling.
 
-5. **Cleaning Sprint Execution (`s3a-flow`)**:
-   - The remediation project runs as an agile sprint orchestrated by `s3a-flow`:
+5. **Cleaning Sprint Execution**:
+   - The remediation project runs as an agile sprint:
      - Cleaning rules are written as declarative transforms or discrete code patches (`s3a-clean`).
      - Each rule is evaluated in an isolated sandbox and opened as a **Pull Request (Change Request)**.
      - Human domain experts review, inspect before/after diffs, and approve or reject each rule.
