@@ -5,7 +5,7 @@ fn compact_failure_exits_nonzero() {
     let dir = std::env::temp_dir();
     let out = dir.join(format!("s3a_cexit_out_{}.s3a", std::process::id()));
     let missing = dir.join(format!("s3a_cexit_missing_{}.s3a", std::process::id()));
-    let st = std::process::Command::new(env!("CARGO_BIN_EXE_s3a-cli"))
+    let st = std::process::Command::new(env!("CARGO_BIN_EXE_s3a"))
         .args(["compact", out.to_str().unwrap(), missing.to_str().unwrap()])
         .status()
         .unwrap();
@@ -21,7 +21,7 @@ fn compact_success_exits_zero() {
     );
     let out = std::env::temp_dir().join(format!("s3a_cexit_ok_{}.s3a", std::process::id()));
     let _ = std::fs::remove_file(&out);
-    let st = std::process::Command::new(env!("CARGO_BIN_EXE_s3a-cli"))
+    let st = std::process::Command::new(env!("CARGO_BIN_EXE_s3a"))
         .args(["compact", out.to_str().unwrap(), src])
         .status()
         .unwrap();
