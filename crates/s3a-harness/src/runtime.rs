@@ -189,11 +189,6 @@ impl AgentRuntime {
         self
     }
 
-    pub fn with_tools(mut self, tools: Arc<crate::tools::ToolRegistry>) -> Self {
-        self.tools = tools;
-        self
-    }
-
     /// Run the autonomous agent loop with limits, pre-tool gating, fail-safes, and ask_human pause.
     pub fn run(&self, mut state: RunState) -> Result<RunState, String> {
         let start_time = Instant::now();
