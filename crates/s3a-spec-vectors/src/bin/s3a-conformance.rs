@@ -327,7 +327,7 @@ fn gen(dir: &Path, version: &str) -> Result<(), String> {
     let manifest = json!({
         "suite": "s3a-hypertile-conformance",
         "version": version,
-        "spec": "specifications/ (S3A Hyper-Tile v1.1-draft)",
+        "spec": "docs/spec/S3A-TILE-SPEC.md",
         "levels": {
             "reader": "Must produce a report matching `expect` for every case with level=reader.",
             "writer": "Reader level, plus files it writes must yield outcome=ok under the reference reader (see README)."
