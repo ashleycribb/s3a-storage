@@ -41,7 +41,7 @@ position or assumption.
 - An algorithm may be marked **deprecated for new writes** (e.g. if it is weakened). Writers stop
   producing it; **readers keep verifying it on existing files**, reporting it as deprecated rather
   than failing, so old archives and proofs stay checkable. ADR-0010 (RSA verification of RFC 3161
-  timestamps kept after dropping the `rsa` crate) is an example.
+  timestamps, still done with the `rsa` crate in `s3a-engine`) is an example.
 - Removing verification of an algorithm entirely is a major-version change under §3.
 
 ## 5. What is not covered
