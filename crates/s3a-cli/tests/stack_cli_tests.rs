@@ -33,7 +33,7 @@ impl Drop for TempDirGuard {
 
 #[test]
 fn test_stack_cli_help() {
-    let bin = env!("CARGO_BIN_EXE_s3a-cli");
+    let bin = env!("CARGO_BIN_EXE_s3a");
     let output = Command::new(bin)
         .args(["stack", "help"])
         .output()
@@ -50,7 +50,7 @@ fn test_stack_cli_help() {
 
 #[test]
 fn test_stack_cli_init_and_status() {
-    let bin = env!("CARGO_BIN_EXE_s3a-cli");
+    let bin = env!("CARGO_BIN_EXE_s3a");
     let temp_dir = TempDirGuard::new("init_status");
     let config_path = temp_dir.path().join("stack.toml");
 
@@ -161,7 +161,7 @@ fn run_cli_cmd(
 }
 
 fn run_stack_cli_up_down_test() {
-    let bin = env!("CARGO_BIN_EXE_s3a-cli");
+    let bin = env!("CARGO_BIN_EXE_s3a");
     let temp_dir = TempDirGuard::new("up_down");
     let config_path = temp_dir.path().join("stack.toml");
 

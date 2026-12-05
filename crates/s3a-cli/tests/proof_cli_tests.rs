@@ -50,7 +50,7 @@ fn migrated_legacy_file_records_prove_and_verify() {
 #[test]
 fn cli_prove_then_verify_proof() {
     let mig = migrated();
-    let bin = env!("CARGO_BIN_EXE_s3a-cli");
+    let bin = env!("CARGO_BIN_EXE_s3a");
     let out = Command::new(bin)
         .args(["prove", mig, "0", "1"])
         .output()
@@ -74,7 +74,7 @@ fn cli_prove_then_verify_proof() {
 
 #[test]
 fn cli_seal_record_roots_then_verify_proof_against_seal() {
-    let bin = env!("CARGO_BIN_EXE_s3a-cli");
+    let bin = env!("CARGO_BIN_EXE_s3a");
     let dir = std::env::temp_dir();
     let id = std::process::id();
     let inp = dir.join(format!("s3a_rr_in_{}.s3a", id));
