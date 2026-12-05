@@ -12,16 +12,6 @@ use s3a_engine::{MmapReader, TileWriter};
 use crate::errors::VcsError;
 use crate::repo::VcsRepo;
 
-/// Inventory of tile hashes and active DAG head presented during push/pull sync.
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-pub struct VcsSyncInventory {
-    pub gate_address: String,
-    pub branch: String,
-    pub head_seal_hash: [u8; 32],
-    pub known_tile_hashes: Vec<[u8; 32]>,
-    pub consent_purpose_filter: Option<u32>,
-}
-
 /// Size limits enforced on a push before anything is written to the target.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PushLimits {

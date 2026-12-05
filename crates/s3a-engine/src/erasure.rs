@@ -1,14 +1,8 @@
-//! Pure Rust Reed-Solomon Erasure Coding Engine ($GF(2^8)$ Galois Field)
+//! Reed-Solomon erasure coding over GF(2^8).
 //!
-//! Provides enterprise cluster-grade durability for S3A Hyper-Tiles without legacy $3\times$ storage costs.
-//! Using systematic Cauchy distribution matrices, any 128 KB Hyper-Tile is striped across $K$ data shards
-//! and $M$ parity shards (e.g. $4+2$ or $8+2$). If up to $M$ drives or servers fail, the original Hyper-Tile
-//! is reconstructed byte-for-byte with 100% verified CRC32C integrity.
-//!
-//! Storage overhead:
-//! - Legacy distributed 3-way replication: $3.0\times$ (200% bloat)
-//! - S3A with 8+2 Erasure Coding: $1.25\times$ (only 25% overhead, surviving 2 drive failures)
-//! - S3A with 4+2 Erasure Coding: $1.50\times$ (50% overhead, surviving 2 drive failures)
+//! A systematic Cauchy generator matrix splits a buffer into K data shards and
+//! M parity shards. Any K surviving shards rebuild the buffer. Each shard stores
+//! a CRC32C of its payload and of the original buffer.
 
 use bytemuck::{bytes_of, Pod, Zeroable};
 use std::fmt;

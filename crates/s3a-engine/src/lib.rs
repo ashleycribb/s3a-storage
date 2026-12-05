@@ -72,8 +72,7 @@ pub use ql::{
 };
 pub use ring_buffer::{BackpressurePolicy, IngestError, L0RingBuffer};
 pub use tiering::{
-    archive_cold_tiles, ArchivalReport, LocalStorageAdapter, RustFsAdapter, RustFsConfig,
-    TieringError, TileStorageAdapter,
+    archive_cold_tiles, ArchivalReport, LocalStorageAdapter, TieringError, TileStorageAdapter,
 };
 
 /// Encodes a slice of TelemetryRecords into a Columnar Tile payload.

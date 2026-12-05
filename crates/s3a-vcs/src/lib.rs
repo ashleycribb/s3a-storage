@@ -19,7 +19,7 @@ pub use records::{
     RESOLUTION_CHOICE_TARGET, VCS_COMMIT_MESSAGE_MAX, VCS_RECORD_ID_MAX, VCS_REF_NAME_MAX,
 };
 pub use repo::{TileTypeDiff, VcsDiffReport, VcsRepo};
-pub use sync::{sync_push, sync_push_with_limits, PushLimits, VcsSyncInventory};
+pub use sync::{sync_push, sync_push_with_limits, PushLimits};
 
 pub fn version() -> &'static str {
     "0.1.0"
