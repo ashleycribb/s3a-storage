@@ -1,6 +1,4 @@
 //! S3A Standalone Research Agent Harness & Autonomous Execution Engine.
-//! Replaces OpenHarness, Gno Vault, LightRAG, SQL LRS, and LearnMCP-xAPI into a unified,
-//! zero-overhead Rust engine operating over S3A Hyper-Tiles and SRS Snapshots.
 
 pub mod agent;
 pub mod agent_assessment;
@@ -226,8 +224,7 @@ pub use profile::{
 };
 pub use proxy::{
     AuthType, CredentialProxy, EgressAuditRecord, EgressRequest, EgressResponse, HostAllowlist,
-    MemorySecretStore, NamedConnection, OsSecretStore, ProxyDecision, ProxyError,
-    ProxyServerHandle, SecretStore, VaultSecretStore,
+    MemorySecretStore, NamedConnection, ProxyDecision, ProxyError, ProxyServerHandle, SecretStore,
 };
 pub use runtime::{
     AgentRuntime, ConsentEvent, RunDiffSummary, RunState, RunStatus, ShadowReportSummary,
