@@ -1,9 +1,14 @@
 # Auto detect text files and perform LF normalization on checkout
 * text=auto eol=lf
 
+# Text rules precede the fixture binary rules so merkle2.txt stays binary.
+conformance/README.md text
+conformance/run.py text
+conformance/**/manifest.json text
+*.txt text
+
 # Explicit binary rules for test fixtures and storage files
 *.ots binary
-*.txt binary
 *.tsr binary
 *.s3a binary
 *.header binary
@@ -13,4 +18,3 @@
 tests/fixtures/** binary
 **/tests/fixtures/** binary -text
 crates/s3a-pack-tdp/tests/fixtures/** -text
-conformance/** binary
