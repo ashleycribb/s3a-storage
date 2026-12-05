@@ -438,6 +438,7 @@ pub fn set_agent_manifest(
             && last.declared_capabilities == declared_capabilities
             && last.records_financial_data == records_financial_data
             && last.charter_sha256 == charter_sha256
+            && last.publisher_human_id == publisher_human_id
         {
             return Err(StoreError::Validation(
                 "Agent manifest unchanged from current version (no change)".to_string(),
@@ -519,8 +520,7 @@ pub fn load_agent_manifest(root: &Path, name: &str) -> Result<AgentManifestView,
     let registry = load_signer_registry(root)?;
 
     let current_charter_sha = read_document_record(&path, AGENT_CHARTER_KEY)
-        .ok()
-        .flatten()
+        .map_err(StoreError::Validation)?
         .map(|b| sha256_hex(&b));
 
     let history: Vec<AgentManifestHistoryEntry> = entries
