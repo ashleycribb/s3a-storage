@@ -2,13 +2,13 @@ name: S3A Gate Worker & Navigation CI
 
 on:
   push:
-    branches: [ "main", "master" ]
+    branches: [ "main" ]
     paths:
       - "cloudflare/**"
       - "scripts/**"
       - ".github/workflows/s3a-gate-ci.yml"
   pull_request:
-    branches: [ "main", "master" ]
+    branches: [ "main" ]
     paths:
       - "cloudflare/**"
       - "scripts/**"

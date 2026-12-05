@@ -2,7 +2,8 @@
 
 Lives outside `crates/` and outside the main workspace. Fuzzes untrusted-input parsers:
 `tile_header` (file/header/tile reader), `sealed_footer` (v2 sealed index), `vault_grant`
-(DelegationGrantRecord verify), `edge_reader` (edge flash recovery).
+(DelegationGrantRecord verify), `edge_reader` (edge flash recovery), `schema_tile`
+(schema tile payload).
 
     rustup toolchain install nightly && cargo install cargo-fuzz --locked
     ./fuzz/seed.sh
