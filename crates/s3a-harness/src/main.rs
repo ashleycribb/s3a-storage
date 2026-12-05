@@ -1641,7 +1641,7 @@ fn run_eval_cli(args: &[String]) {
 fn run_agent_file_cli(args: &[String]) {
     if args.is_empty() {
         eprintln!(
-            "Usage: s3a-harness agent <init|list|seal|charter|memory|rubric|assess|human|limits|contract|certificate|clear> ..."
+            "Usage: s3a-harness agent <init|list|seal|charter|memory|rubric|assess|human|limits|contract|certificate|clear|manifest> ..."
         );
         std::process::exit(1);
     }
@@ -1681,6 +1681,10 @@ fn run_agent_file_cli(args: &[String]) {
     }
     if sub == "clear" {
         run_agent_clear_cli(&args[1..]);
+        return;
+    }
+    if sub == "manifest" {
+        run_agent_manifest_cli(&args[1..]);
         return;
     }
     let mut root = PathBuf::from(".");
@@ -3925,6 +3929,185 @@ fn run_agent_clear_cli(args: &[String]) {
         }
         Err(e) => {
             eprintln!("Error generating report: {}", e);
+            std::process::exit(1);
+        }
+    }
+}
+
+fn run_agent_manifest_cli(args: &[String]) {
+    if args.is_empty() {
+        eprintln!("Usage: s3a-harness agent manifest <set|show> <Name> ...");
+        std::process::exit(1);
+    }
+    let sub = args[0].as_str();
+    match sub {
+        "set" => {
+            let mut root = PathBuf::from(".");
+            let mut profile_id: Option<String> = None;
+            let mut xapi_iri: Option<String> = None;
+            let mut owl_iri: Option<String> = None;
+            let mut human_id: Option<String> = None;
+            let mut key_path: Option<PathBuf> = None;
+            let mut positional: Vec<String> = Vec::new();
+            let mut i = 1;
+            while i < args.len() {
+                match args[i].as_str() {
+                    "--root" if i + 1 < args.len() => {
+                        root = PathBuf::from(&args[i + 1]);
+                        i += 2;
+                    }
+                    "--profile" if i + 1 < args.len() => {
+                        profile_id = Some(args[i + 1].clone());
+                        i += 2;
+                    }
+                    "--xapi-profile-iri" if i + 1 < args.len() => {
+                        xapi_iri = Some(args[i + 1].clone());
+                        i += 2;
+                    }
+                    "--ontology" if i + 1 < args.len() => {
+                        owl_iri = Some(args[i + 1].clone());
+                        i += 2;
+                    }
+                    "--human" if i + 1 < args.len() => {
+                        human_id = Some(args[i + 1].clone());
+                        i += 2;
+                    }
+                    "--key" if i + 1 < args.len() => {
+                        key_path = Some(PathBuf::from(&args[i + 1]));
+                        i += 2;
+                    }
+                    other if other.starts_with("--") => {
+                        eprintln!("Unknown flag: '{}'", other);
+                        std::process::exit(1);
+                    }
+                    other => {
+                        positional.push(other.to_string());
+                        i += 1;
+                    }
+                }
+            }
+            if positional.len() != 1 {
+                eprintln!(
+                    "Usage: s3a-harness agent manifest set <Name> --profile <id> [--xapi-profile-iri <iri>] [--ontology <iri>] --human <HumanId> --key <path.key> [--root <dir>]"
+                );
+                std::process::exit(1);
+            }
+            let name = &positional[0];
+            let profile_id = profile_id.unwrap_or_else(|| {
+                eprintln!("Missing required --profile <id>");
+                std::process::exit(1);
+            });
+            let human_id = human_id.unwrap_or_else(|| {
+                eprintln!("Missing required --human <HumanId>");
+                std::process::exit(1);
+            });
+            let key_path = key_path.unwrap_or_else(|| {
+                eprintln!("Missing required --key <path.key>");
+                std::process::exit(1);
+            });
+            let signing_key = s3a_harness::load_signing_key_file(&key_path).unwrap_or_else(|e| {
+                eprintln!("Failed to load signing key '{}': {}", key_path.display(), e);
+                std::process::exit(1);
+            });
+            match s3a_harness::set_agent_manifest(
+                &root,
+                name,
+                &profile_id,
+                xapi_iri.as_deref(),
+                owl_iri.as_deref(),
+                &human_id,
+                &signing_key,
+            ) {
+                Ok(entry) => {
+                    println!(
+                        "Recorded manifest for {} (seq {}, profile={}, publisher={})",
+                        entry.agent_name, entry.seq, entry.profile_id, entry.publisher_human_id
+                    );
+                }
+                Err(e) => {
+                    eprintln!("Error setting agent manifest: {}", e);
+                    std::process::exit(1);
+                }
+            }
+        }
+        "show" => {
+            let mut root = PathBuf::from(".");
+            let mut json_out = false;
+            let mut positional: Vec<String> = Vec::new();
+            let mut i = 1;
+            while i < args.len() {
+                match args[i].as_str() {
+                    "--root" if i + 1 < args.len() => {
+                        root = PathBuf::from(&args[i + 1]);
+                        i += 2;
+                    }
+                    "--json" => {
+                        json_out = true;
+                        i += 1;
+                    }
+                    other if other.starts_with("--") => {
+                        eprintln!("Unknown flag: '{}'", other);
+                        std::process::exit(1);
+                    }
+                    other => {
+                        positional.push(other.to_string());
+                        i += 1;
+                    }
+                }
+            }
+            if positional.len() != 1 {
+                eprintln!("Usage: s3a-harness agent manifest show <Name> [--json] [--root <dir>]");
+                std::process::exit(1);
+            }
+            let name = &positional[0];
+            match s3a_harness::load_agent_manifest(&root, name) {
+                Ok(view) => {
+                    if json_out {
+                        println!("{}", serde_json::to_string_pretty(&view).unwrap());
+                        return;
+                    }
+                    if let Some(cur) = &view.current {
+                        println!(
+                            "Manifest for {} ({}) seq {} (sha256={})",
+                            view.agent_name,
+                            view.agent_id,
+                            cur.seq,
+                            view.current_sha256.as_deref().unwrap_or("")
+                        );
+                        println!("  Profile: {}", cur.profile_id);
+                        println!(
+                            "  xAPI profile IRI: {}",
+                            cur.xapi_profile_iri.as_deref().unwrap_or("null")
+                        );
+                        println!(
+                            "  OWL ontology IRI: {}",
+                            cur.owl_ontology_iri.as_deref().unwrap_or("null")
+                        );
+                        println!("  Declared capabilities: {:?}", cur.declared_capabilities);
+                        println!("  Records financial data: {}", cur.records_financial_data);
+                        println!(
+                            "  Publisher: {} ({}; key={})",
+                            cur.publisher_human_id,
+                            view.current_signature_status.as_deref().unwrap_or(""),
+                            cur.public_key_hex
+                        );
+                        println!("  Matches Tile 18: {}", view.matches_tile18);
+                        println!("  Charter current: {}", view.charter_current);
+                    } else {
+                        println!("No manifest recorded for {}", name);
+                    }
+                    println!(
+                        "A manifest describes the agent. Installing or listing it grants no permission."
+                    );
+                }
+                Err(e) => {
+                    eprintln!("Error loading agent manifest: {}", e);
+                    std::process::exit(1);
+                }
+            }
+        }
+        other => {
+            eprintln!("Unknown agent manifest subcommand: '{}'", other);
             std::process::exit(1);
         }
     }

@@ -6,6 +6,7 @@ pub mod agent;
 pub mod agent_assessment;
 pub mod agent_charter;
 pub mod agent_limits;
+pub mod agent_manifest;
 pub mod agent_memory;
 pub mod clearing;
 pub mod client_identity;
@@ -71,6 +72,11 @@ pub use agent_limits::{
 pub(crate) use agent_limits::{
     load_agent_limits as load_agent_bounds, validate_declared_path as validate_relative_path,
     validate_host_list as validate_bounds_hosts, validate_path_list as validate_bounds_paths,
+};
+pub use agent_manifest::{
+    agent_manifest_key, agent_manifest_message, load_agent_manifest, set_agent_manifest,
+    AgentManifestEntry, AgentManifestHistoryEntry, AgentManifestView, AGENT_MANIFEST_PREFIX,
+    AGENT_MANIFEST_SCHEMA, AGENT_MANIFEST_VERSION, MAX_IRI_CHARS, MAX_MANIFEST_SEQ,
 };
 pub use agent_memory::{
     append_agent_memory, list_memory_sessions, load_agent_memory, long_memory_key,
