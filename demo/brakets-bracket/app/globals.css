@@ -203,11 +203,6 @@
 }
 
 /* desk desk — thin organizer ledger UI */
-.page--desk {
-  justify-content: flex-start;
-  align-items: stretch;
-}
-
 .desk-shell {
   width: 100%;
   max-width: 960px;
@@ -373,77 +368,6 @@
 
 .desk-hash__copy:hover {
   border-color: var(--accent);
-}
-
-/* Finals run desk — reuse desk shell, thin lobby list */
-.page--finals {
-  justify-content: flex-start;
-  align-items: stretch;
-}
-
-.finals-lobbies {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-}
-
-.finals-standings {
-  margin: 0;
-  padding-left: 1.25rem;
-  color: var(--fg-2);
-  font-size: var(--text-sm);
-}
-
-.finals-order {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.finals-order__row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding: var(--space-2) 0;
-  border-bottom: 1px solid var(--border-1, #2a2a2a);
-  font-size: var(--text-sm);
-}
-
-/* Game Bar WebView2 chrome (PR-G1) */
-.page--widget {
-  padding: 12px;
-  max-width: 420px;
-  margin: 0 auto;
-}
-.widget-shell {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.widget-header {
-  margin-bottom: 4px;
-}
-.widget-title {
-  font-size: 1.25rem;
-  margin: 0.15rem 0;
-  line-height: 1.2;
-}
-.widget-meta {
-  font-size: 0.8rem;
-  opacity: 0.8;
-  margin: 0.25rem 0;
-}
-.widget-lobby-title {
-  font-size: 1rem;
-  margin: 0;
-}
-.widget-banner,
-.widget-panel {
-  padding: 10px 12px;
 }
 
 /* ============================================================
