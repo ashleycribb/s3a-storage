@@ -1,8 +1,7 @@
 # s3a-spatial design principles
 
-Source: the nine lessons from 3D file-standards construction, recorded in
-`~/workspace/s3a-spatial/research/file-standards-for-s3a.md` §14 ("Lessons for a
-250-year engine"), Nov 19, 2026. The lessons come from how glTF, USD, 3D Tiles,
+Source: the nine lessons from 3D file-standards construction ("Lessons for a
+250-year engine", Nov 19, 2026). The lessons come from how glTF, USD, 3D Tiles,
 VRM, CityGML/IFC, X3D, and Gaussian splats are constructed — manifest+payload,
 containers-within-containers — and from what makes a format readable 250 years
 after it was written.
