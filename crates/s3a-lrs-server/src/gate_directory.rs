@@ -755,11 +755,6 @@ impl GateDirectoryService {
         let clean = address.trim().to_ascii_lowercase();
         self.mailboxes.get(&clean).map(|q| q.len()).unwrap_or(0)
     }
-
-    /// Returns the active configured limits.
-    pub fn limits(&self) -> GateDirectoryLimits {
-        self.limits
-    }
 }
 
 pub fn handle_gate_directory(

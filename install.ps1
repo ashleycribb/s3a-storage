@@ -9,23 +9,45 @@ Write-Host "   Stratified Simplicial Storage Architecture   " -ForegroundColor C
 Write-Host "                 S3A Installer                  " -ForegroundColor Cyan
 Write-Host "=================================================" -ForegroundColor Cyan
 
-$Arch = $env:PROCESSOR_ARCHITECTURE
-if ($Arch -ne "AMD64" -and $Arch -ne "ARM64") {
-    Write-Error "Unsupported Windows architecture: $Arch (expected AMD64 or ARM64)"
-    exit 1
+# Chosen before any download, so a failed release fetch cannot be hidden by a source build.
+if ($env:S3A_INSTALL_FROM_SOURCE -eq "1") {
+    Write-Host "S3A_INSTALL_FROM_SOURCE=1: installing with 'cargo install s3a-cli' and not downloading a release."
+    if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) {
+        Write-Error "cargo is not installed." -ErrorAction Continue
+        exit 1
+    }
+    cargo install s3a-cli
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    exit 0
 }
 
-$Target = "x86_64-pc-windows-msvc"
+$Arch = $env:PROCESSOR_ARCHITECTURE
+switch ($Arch) {
+    "AMD64" { $Target = "x86_64-pc-windows-msvc" }
+    "ARM64" {
+        Write-Error "No prebuilt S3A binary for Windows ARM64. Refusing to install the x64 zip. Source install is separate: set S3A_INSTALL_FROM_SOURCE=1 before running this installer." -ErrorAction Continue
+        exit 1
+    }
+    default {
+        Write-Error "Unsupported Windows architecture: $Arch" -ErrorAction Continue
+        exit 1
+    }
+}
+
 $ArchiveName = "s3a-$Target.zip"
 $ChecksumName = "$ArchiveName.sha256"
 
-# Query latest release tag
-$LatestTag = $null
+$ApiUrl = "https://api.github.com/repos/$Repo/releases/latest"
 try {
-    $ReleaseInfo = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases/latest" -Headers @{ "User-Agent" = "S3A-Installer" }
+    $ReleaseInfo = Invoke-RestMethod -Uri $ApiUrl -Headers @{ "User-Agent" = "S3A-Installer" }
     $LatestTag = $ReleaseInfo.tag_name
 } catch {
-    $LatestTag = "v0.1.0"
+    Write-Error "Failed to read the latest release tag from ${ApiUrl}: $($_.Exception.Message)" -ErrorAction Continue
+    exit 1
+}
+if ([string]::IsNullOrWhiteSpace([string]$LatestTag)) {
+    Write-Error "GitHub API response from ${ApiUrl} did not include a release tag." -ErrorAction Continue
+    exit 1
 }
 
 $BaseUrl = "https://github.com/$Repo/releases/download/$LatestTag"
@@ -41,31 +63,27 @@ try {
     try {
         Invoke-WebRequest -Uri $DownloadUrl -OutFile $ZipPath -UseBasicParsing
     } catch {
-        Write-Warning "Prebuilt binary release asset not found at $DownloadUrl."
-        if (Get-Command cargo -ErrorAction SilentlyContinue) {
-            Write-Host "Compiling from source via 'cargo install s3a-cli'..." -ForegroundColor Yellow
-            cargo install s3a-cli
-            exit 0
-        } else {
-            Write-Error "Failed to download binary and Cargo is not installed. Install Rust or download release manually."
-            exit 1
-        }
+        Write-Error "Failed to download ${DownloadUrl}: $($_.Exception.Message)" -ErrorAction Continue
+        exit 1
     }
 
-    # Verify SHA-256 checksum if available
     try {
         $ExpectedChecksumRaw = (Invoke-WebRequest -Uri $ChecksumUrl -UseBasicParsing).Content.Trim()
-        $ExpectedHash = ($ExpectedChecksumRaw -split '\s+')[0].ToLower()
-        $ActualHash = (Get-FileHash -Path $ZipPath -Algorithm SHA256).Hash.ToLower()
-
-        if ($ExpectedHash -and ($ActualHash -ne $ExpectedHash)) {
-            Write-Error "Checksum verification failed! Expected: $ExpectedHash, Got: $ActualHash"
-            exit 1
-        }
-        Write-Host "Checksum verification passed." -ForegroundColor Green
     } catch {
-        # Checksum file optional if release newly created
+        Write-Error "Checksum file missing or failed to download ${ChecksumUrl}: $($_.Exception.Message)" -ErrorAction Continue
+        exit 1
     }
+    $ExpectedHash = (($ExpectedChecksumRaw -split '\s+')[0]).ToLower()
+    if ([string]::IsNullOrWhiteSpace($ExpectedHash)) {
+        Write-Error "Checksum file at ${ChecksumUrl} did not contain a SHA-256 hash." -ErrorAction Continue
+        exit 1
+    }
+    $ActualHash = (Get-FileHash -Path $ZipPath -Algorithm SHA256).Hash.ToLower()
+    if ($ActualHash -ne $ExpectedHash) {
+        Write-Error "Checksum verification failed for ${DownloadUrl}. Expected: $ExpectedHash, Got: $ActualHash" -ErrorAction Continue
+        exit 1
+    }
+    Write-Host "Checksum verification passed." -ForegroundColor Green
 
     if (-not (Test-Path $InstallDir)) {
         New-Item -ItemType Directory -Path $InstallDir -Force | Out-Null
@@ -73,7 +91,7 @@ try {
 
     Write-Host "Extracting binaries to $InstallDir..." -ForegroundColor Green
     Expand-Archive -Path $ZipPath -DestinationPath $TempDir -Force
-    
+
     Get-ChildItem -Path $TempDir -Recurse -Filter "s3a*.exe" | ForEach-Object {
         Copy-Item -Path $_.FullName -Destination $InstallDir -Force
     }

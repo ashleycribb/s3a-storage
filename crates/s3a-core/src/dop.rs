@@ -94,7 +94,6 @@ impl Dop14Hull {
     }
 
     /// Tests if this 14-DOP intersects another 14-DOP.
-    /// In single-cycle SIMD, if ANY axis does not overlap, intersection is FALSE.
     #[inline(always)]
     pub fn intersects(&self, other: &Dop14Hull) -> bool {
         for i in 0..7 {

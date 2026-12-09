@@ -1701,9 +1701,6 @@ fn filter_single_language_map(
     }
 }
 
-// -----------------------------------------------------------------------------
-// STATEMENTS RESOURCE (/xapi/statements)
-// -----------------------------------------------------------------------------
 fn handle_statements(
     method: Method,
     params: &HashMap<String, String>,
@@ -2261,9 +2258,6 @@ fn handle_statements(
     }
 }
 
-// -----------------------------------------------------------------------------
-// STATE API (/xapi/activities/state)
-// -----------------------------------------------------------------------------
 fn handle_activities_state(
     method: Method,
     params: &HashMap<String, String>,
@@ -2427,9 +2421,6 @@ fn handle_activities_state(
     }
 }
 
-// -----------------------------------------------------------------------------
-// ACTIVITY PROFILE API (/xapi/activities/profile)
-// -----------------------------------------------------------------------------
 fn handle_activities_profile(
     method: Method,
     params: &HashMap<String, String>,
@@ -2569,9 +2560,6 @@ fn handle_activities_profile(
     }
 }
 
-// -----------------------------------------------------------------------------
-// AGENT PROFILE API (/xapi/agents/profile)
-// -----------------------------------------------------------------------------
 fn handle_agents_profile(
     method: Method,
     params: &HashMap<String, String>,
@@ -2735,9 +2723,6 @@ fn deep_merge_json(target: &mut serde_json::Value, source: &serde_json::Value) {
     }
 }
 
-// -----------------------------------------------------------------------------
-// ACTIVITIES API (/xapi/activities)
-// -----------------------------------------------------------------------------
 fn handle_activities(
     method: Method,
     params: &HashMap<String, String>,
@@ -2811,9 +2796,6 @@ fn handle_activities(
     make_response(200, "application/json", resp_json.as_bytes(), is_head)
 }
 
-// -----------------------------------------------------------------------------
-// AGENTS API (/xapi/agents)
-// -----------------------------------------------------------------------------
 fn handle_agents(
     method: Method,
     params: &HashMap<String, String>,
@@ -2899,9 +2881,6 @@ fn handle_agents(
     make_response(200, "application/json", resp_json.as_bytes(), is_head)
 }
 
-// -----------------------------------------------------------------------------
-// MULTIPART/MIXED PARSING AND RECONSTRUCTION
-// -----------------------------------------------------------------------------
 fn parse_multipart_request(
     content_type: &str,
     body: &[u8],
@@ -3120,9 +3099,6 @@ fn make_multipart_response(
     make_response(200, &content_type, &body, is_head)
 }
 
-// -----------------------------------------------------------------------------
-// RESPONSE BUILDERS
-// -----------------------------------------------------------------------------
 pub fn build_options_response(headers_map: &HashMap<String, String>) -> Response<Cursor<Vec<u8>>> {
     let mut headers = vec![
         Header::from_bytes(&b"Access-Control-Allow-Origin"[..], &b"*"[..]).unwrap(),
@@ -3215,9 +3191,6 @@ fn format_http_date() -> String {
     humantime::format_rfc3339_seconds(now).to_string()
 }
 
-// -----------------------------------------------------------------------------
-// URL & QUERY PARSING HELPERS
-// -----------------------------------------------------------------------------
 fn parse_url(url: &str) -> (String, String) {
     if let Some(pos) = url.find('?') {
         (url[..pos].to_string(), url[pos + 1..].to_string())
