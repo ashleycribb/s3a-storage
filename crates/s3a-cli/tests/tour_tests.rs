@@ -495,7 +495,7 @@ fn test_tour_cli_binary_and_json() {
 
     seal_archive_v2(raw.path(), sealed.path(), &SealOptionsV2::default()).unwrap();
 
-    let bin = env!("CARGO_BIN_EXE_s3a-cli");
+    let bin = env!("CARGO_BIN_EXE_s3a");
 
     // 1. Plain text lobby
     let out_plain = Command::new(bin)
@@ -579,7 +579,7 @@ fn test_tour_displays_manifest_in_lobby_and_floor() {
     };
     seal_archive_v2(raw.path(), sealed.path(), &opts).unwrap();
 
-    let bin = env!("CARGO_BIN_EXE_s3a-cli");
+    let bin = env!("CARGO_BIN_EXE_s3a");
 
     // 1. Plain text lobby includes the manifest
     let out_plain = Command::new(bin)

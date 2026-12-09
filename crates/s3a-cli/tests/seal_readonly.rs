@@ -12,7 +12,7 @@ fn tmp(label: &str) -> PathBuf {
     std::env::temp_dir().join(format!("s3a_seal_ro_{}_{}.s3a", label, std::process::id()))
 }
 fn run(args: &[&str]) -> std::process::Output {
-    Command::new(env!("CARGO_BIN_EXE_s3a-cli"))
+    Command::new(env!("CARGO_BIN_EXE_s3a"))
         .args(args)
         .output()
         .unwrap()
