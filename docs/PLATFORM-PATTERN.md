@@ -267,7 +267,7 @@ export class GenericPlatformHarness<TContext, TSpec extends DomainSpec> {
 An existing enterprise tournament platform (`apps/brakets-gg/`) running on Cloudflare Workers + Durable Objects + R2 evidence storage.
 
 ### 1. Define Domain as Data
-Instead of writing custom code for single elimination, double elimination, and Swiss systems, formats are defined as declarative configs in [`cloudflare/src/rehearsal/FormatRegistry.ts`](file:///c:/Users/Ashley/Downloads/s3a/cloudflare/src/rehearsal/FormatRegistry.ts):
+Instead of writing custom code for single elimination, double elimination, and Swiss systems, formats are defined as declarative configs in [`cloudflare/src/rehearsal/FormatRegistry.ts`](../cloudflare/src/rehearsal/FormatRegistry.ts):
 
 ```json
 {
