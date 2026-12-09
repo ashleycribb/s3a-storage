@@ -30,7 +30,7 @@ The **Stratified Simplicial Storage Architecture (S3A)** is a domain-specialized
 
 Unlike relational engines built for row-oriented or columnar B-Trees, S3A structures all data into fixed-size **Hyper-Tiles (128 KB)** and **Micro-Tiles (4 KB)** with embedded $n$-dimensional **Simplicial Convex Hulls** (`SimplexHull`).
 
-**S3A-QL** (or **STQL** — *Simplicial Tile Query Language*) is the native, zero-compilation query language for S3A archives. It maps directly to physical memory mapping (`mmap`), x86-64 AVX2 / ARM Neon SIMD registers, and $O(1)$ coordinate offsets without intermediate abstract syntax tree (AST) overhead or query execution planners.
+**S3A-QL** (or **STQL** — *Simplicial Tile Query Language*) is the native, zero-compilation query language for S3A archives.
 
 ### Core Design Goals:
 * **Zero Allocation & Zero Copy:** S3A-QL queries operate on memory-mapped byte slices (`bytemuck::cast_slice`) with zero heap allocation during scanning.

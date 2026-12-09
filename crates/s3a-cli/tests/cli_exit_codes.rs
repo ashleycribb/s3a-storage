@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 static TEST_COUNTER: AtomicU64 = AtomicU64::new(900);
 
 fn bin() -> &'static str {
-    env!("CARGO_BIN_EXE_s3a-cli")
+    env!("CARGO_BIN_EXE_s3a")
 }
 
 fn temp_path(label: &str) -> PathBuf {
