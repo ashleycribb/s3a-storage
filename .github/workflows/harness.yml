@@ -3,7 +3,7 @@ name: S3A Research Agent Harness CI
 
 on:
   push:
-    branches: [ "main", "master" ]
+    branches: [ "main" ]
     paths:
       - "crates/s3a-harness/**"
       - "crates/s3a-cli/**"
@@ -12,7 +12,7 @@ on:
       - "crates/s3a-pack-scholar/**"
       - ".github/workflows/harness.yml"
   pull_request:
-    branches: [ "main", "master" ]
+    branches: [ "main" ]
     paths:
       - "crates/s3a-harness/**"
       - "crates/s3a-cli/**"
@@ -52,6 +52,3 @@ jobs:
 
       - name: Run Harness Tests
         run: cargo test -p s3a-harness --all-targets
-
-      - name: Self-Hosted Stack & 007 Viewer Demo Test
-        run: cargo test -p s3a-harness --test stack_tests -- test_stack_up_and_007_viewer_demo --nocapture

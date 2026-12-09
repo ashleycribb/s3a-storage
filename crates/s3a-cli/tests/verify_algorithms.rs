@@ -11,7 +11,7 @@ fn seal_and_verify(case: &str) -> (Option<i32>, String) {
     let input = dir.join(format!("s3a_alg_{case}_{}.s3a", std::process::id()));
     let sealed = dir.join(format!("s3a_alg_{case}_{}.sealed.s3a", std::process::id()));
     std::fs::copy(&src, &input).unwrap();
-    let bin = env!("CARGO_BIN_EXE_s3a-cli");
+    let bin = env!("CARGO_BIN_EXE_s3a");
     // Sealing without --about copies the Schema tile, so the declared IDs carry through.
     let st = Command::new(bin)
         .args(["seal", input.to_str().unwrap(), sealed.to_str().unwrap()])

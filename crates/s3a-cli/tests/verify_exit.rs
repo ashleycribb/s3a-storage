@@ -19,7 +19,7 @@ impl Drop for G {
     }
 }
 fn run(args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_s3a-cli"))
+    Command::new(env!("CARGO_BIN_EXE_s3a"))
         .args(args)
         .output()
         .unwrap()

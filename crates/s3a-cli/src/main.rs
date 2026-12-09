@@ -39,12 +39,7 @@ use s3a_pack_scholar::{
 #[cfg(feature = "packs")]
 use s3a_pack_wearable::{CompactWearableRecord, WearablePack, WearableTileType};
 
-mod gate_cli;
 mod mcp;
-mod scholar_add;
-mod tour;
-mod tour_html;
-mod vcs_cli;
 
 const INDEX_HTML: &str = r#"<!DOCTYPE html>
 <html lang="en">
@@ -604,7 +599,7 @@ fn main() {
                     eprintln!("usage: s3a-cli tour --html <archive> <out.html>");
                     std::process::exit(2);
                 }
-                match tour_html::write_html(rest[0], rest[1]) {
+                match s3a_cli::tour_html::write_html(rest[0], rest[1]) {
                     Ok(n) => println!("Wrote {} ({} tiles, self-contained, offline)", rest[1], n),
                     Err(e) => {
                         eprintln!("Tour error: {}", e);
@@ -648,7 +643,7 @@ fn main() {
             });
             match file_opt {
                 Some(f) => {
-                    let opts = tour::TourOptions {
+                    let opts = s3a_cli::tour::TourOptions {
                         json: json_mode,
                         floor: floor_opt,
                         slice: slice_opt,
@@ -664,8 +659,8 @@ fn main() {
                                     exit_failure();
                                 }
                             };
-                            match tour::tour_file(&mut file, len, &f, &opts) {
-                                Ok(report) => tour::print_tour_report(&report, json_mode),
+                            match s3a_cli::tour::tour_file(&mut file, len, &f, &opts) {
+                                Ok(report) => s3a_cli::tour::print_tour_report(&report, json_mode),
                                 Err(e) => {
                                     if json_mode {
                                         println!(
@@ -1364,7 +1359,7 @@ fn main() {
                     run_scholar_ingest(&args[3], &args[4], fresh);
                 }
                 "add-paper" => {
-                    scholar_add::run_scholar_add_paper(&args[3..]);
+                    s3a_cli::scholar_add::run_scholar_add_paper(&args[3..]);
                 }
                 "recheck" => {
                     if args.len() < 4 {
@@ -1563,10 +1558,10 @@ fn main() {
             run_snapshot_inspect(&args[2]);
         }
         "vcs" => {
-            vcs_cli::handle_vcs_command(&args);
+            s3a_cli::vcs_cli::handle_vcs_command(&args);
         }
         "gate" => {
-            gate_cli::handle_gate_command(&args);
+            s3a_cli::gate_cli::handle_gate_command(&args);
         }
         "vault" => {
             std::process::exit(s3a_vault::share_cli::run(&args[2..]));

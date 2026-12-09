@@ -8,6 +8,7 @@ repository.workspace = true
 description = "Command-line interface and tools for S3A multidimensional hyper-tile spatial storage"
 keywords = ["storage", "database", "hyper-tile", "spatial", "cli"]
 categories = ["command-line-utilities", "database-implementations"]
+autobins = false
 
 [dependencies]
 s3a-core = { path = "../s3a-core" }
@@ -56,10 +57,6 @@ path = "src/lib.rs"
 
 [[bin]]
 name = "s3a"
-path = "src/bin/s3a.rs"
-
-[[bin]]
-name = "s3a-cli"
 path = "src/main.rs"
 
 [dev-dependencies]
