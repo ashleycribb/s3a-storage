@@ -239,7 +239,7 @@ fn tour_scholar_demo_decodes_records() {
         TEST_COUNTER.fetch_add(1, Ordering::SeqCst)
     ));
     fs::create_dir_all(&dir).unwrap();
-    let bin = env!("CARGO_BIN_EXE_s3a-cli");
+    let bin = env!("CARGO_BIN_EXE_s3a");
     let raw = dir.join("demo.s3a");
     let sealed = dir.join("demo-sealed.s3a");
 
@@ -471,7 +471,7 @@ fn tour_unsealed_honest_numbers() {
         TEST_COUNTER.fetch_add(1, Ordering::SeqCst)
     ));
     fs::create_dir_all(&dir).unwrap();
-    let bin = env!("CARGO_BIN_EXE_s3a-cli");
+    let bin = env!("CARGO_BIN_EXE_s3a");
     let raw = dir.join("demo.s3a");
     let seed = Command::new(bin)
         .args(["scholar", "demo-seed", raw.to_str().unwrap()])

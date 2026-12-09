@@ -47,7 +47,7 @@ impl Drop for TempDir {
 }
 
 fn cli() -> &'static str {
-    env!("CARGO_BIN_EXE_s3a-cli")
+    env!("CARGO_BIN_EXE_s3a")
 }
 
 fn run(args: &[&str]) -> Output {

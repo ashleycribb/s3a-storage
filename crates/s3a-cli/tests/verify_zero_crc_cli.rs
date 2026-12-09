@@ -7,7 +7,7 @@ use std::process::Command;
 
 #[test]
 fn cli_verify_rejects_non_legacy_zero_header_crc() {
-    let bin = env!("CARGO_BIN_EXE_s3a-cli");
+    let bin = env!("CARGO_BIN_EXE_s3a");
     let path = std::env::temp_dir().join(format!("s3a_cli_zero_crc_{}.s3a", std::process::id()));
     let _ = std::fs::remove_file(&path);
     {
@@ -46,7 +46,7 @@ fn cli_verify_rejects_non_legacy_zero_header_crc() {
 
 #[test]
 fn cli_verify_still_rejects_raw_v1_0_fixture() {
-    let bin = env!("CARGO_BIN_EXE_s3a-cli");
+    let bin = env!("CARGO_BIN_EXE_s3a");
     let f = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../s3a-engine/tests/fixtures/legacy_v1_0_telemetry.s3a"
