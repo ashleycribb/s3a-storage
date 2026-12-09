@@ -9,4 +9,4 @@
 
 **Unchanged:** wire format, `get_schema_definitions`, `resolve_tile_type_name`, writers. Files without a Schema tile read as before.
 
-**Tests:** `crates/s3a-engine/tests/schema_catalog.rs`; vector `spec-vectors/valid_schema_catalog`; fuzz `fuzz/fuzz_targets/schema_tile.rs`. See ADR-0008.
+**Tests:** `crates/s3a-engine/tests/schema_catalog.rs`; vector `conformance/vectors-1.0/files/valid_schema_catalog.s3a`; fuzz `fuzz/fuzz_targets/schema_tile.rs`. See ADR-0008.
