@@ -2,51 +2,51 @@
 
 [![License](https://img.shields.io/badge/license-MIT%2FApache--2.0-blue.svg)](LICENSE-MIT)
 [![Rust](https://img.shields.io/badge/rust-stable-brightgreen.svg)](https://www.rust-lang.org)
-[![Tests](https://img.shields.io/badge/tests-417%20passed-success.svg)]()
 
 **S3A** is a high-performance, crash-resilient, multi-modal columnar database and storage engine. It replaces traditional row-based databases and flat vector indexes with **bounded, self-indexing geometric manifolds** called **Hyper-Tiles**. 
 
 High-dimensional states, spatiotemporal points, robotics kinematics, and continuous learning records are bounded by simplicial convex hulls and SIMD Bloom filters directly within 512-byte sector-aligned headers—enabling single-cycle SIMD tile rejection and zero-copy memory mapping.
 
-**New here?** Start with [docs/NEWCOMERS.md](docs/NEWCOMERS.md) (5-minute quickstart, Python reader, conformance) and the [glossary](docs/GLOSSARY.md). Contributors and agents: see [AGENTS.md](AGENTS.md).
+**New here?** Start with [QUICKSTART.md](QUICKSTART.md). [docs/NEWCOMERS.md](docs/NEWCOMERS.md) points at the spec, and the [glossary](docs/GLOSSARY.md) defines the terms. Contributors and agents: see [AGENTS.md](AGENTS.md).
 
 ---
 
 ## Workspace Crates & Architecture
 
-### Core Storage & Execution Engine
 | Crate | Description |
 | :--- | :--- |
-| **[`s3a-core`](crates/s3a-core)** | Zero-copy byte layouts (`bytemuck::Pod`), record formats, 512B Hyper-Tile headers, coordinate addressing (`L<lvl>:T<tile>:R<offset>`), and `no_std` geometry. |
-| **[`s3a-simd`](crates/s3a-simd)** | SIMD acceleration (AVX2/NEON): cosine similarity, Int8 & 4-bit vector quantization, 960-bit Blocked-Bloom filtering, learned index interpolation, and "alive-before-scoring" pruning. |
-| **[`s3a-engine`](crates/s3a-engine)** | Zero-copy `MmapReader`, `TileWriter` with dual-slot A/B atomic commits, `L0RingBuffer` real-time streaming, background compactor daemon, native S3A-QL parser/executor, and `S3AP` binary TCP wire protocol. |
-| **[`s3a-edge`](crates/s3a-edge)** | Ultra-low-latency edge ingestion and streaming query engine for distributed sensor and edge nodes. |
-| **[`s3a-cabi`](crates/s3a-cabi)** | C Foreign Function Interface (`libs3a.so` / `s3a.dll` / `s3a.h`) for Python, C, C++, and Go integrations. |
-| **[`s3a-cli`](crates/s3a-cli)** | CLI command-line tool, interactive SQL shell (`s3a-cli shell`), TCP daemon (`serve-tcp`), MCP server (`mcp-server`), web dashboard (`serve`), and comprehensive benchmark suites. |
-
-### Autonomous Agent Swarms & Edge Coordination
-| Crate / Subsystem | Description |
-| :--- | :--- |
-| **[`s3a-gate` (Cloudflare)](cloudflare/)** | Edge routing worker + `RepoCoordinator` Durable Object per project. Provides GitHub-style UI shell, WebCrypto Ed25519 commit and supervisor authorization, automated in-gate PM/builder agent (`gate-agent`), R2 screenshot evidence verification barrier, and rehearsal simulation dashboard. |
-| **[`s3a-swarm`](crates/s3a-swarm)** | High-concurrency agent swarm coordination CLI (`s3a-swarm run --remote`), deterministic LWW merge rules, signature tie-breaking, shadow-mode evaluation, and epistemic conflict detection. |
-| **[`s3a-harness`](crates/s3a-harness)** | Open-source Model Context Protocol (MCP 2024-11-05) research-agent harness, path-confinement sandbox, and supervisor clearance gates (`ask_human`). |
-| **[`s3a-ledger`](crates/s3a-ledger)** | Usage metering for agent swarms: counts tokens, sandbox and browser seconds and storage operations, estimates their cost in USD, and applies a daily budget cap that defers paid actions. The dollar figures are cost estimates only. It takes no payments, makes no transfers and sends no invoices. Entries are kept in memory; the crate does not sign them or store them in hyper-tiles. |
-| **[`s3a-trace`](crates/s3a-trace)** | Agent trajectory capture, replay harness, and fine-tuning export in ShareGPT and ChatML formats. |
-| **[`s3a-vcs`](crates/s3a-vcs)** | Cryptographic version control for S3A archives (branching, commits, Merkle seals, deterministic union merges, and read-only Git repo export). |
-| **[`s3a-vault`](crates/s3a-vault)** | Decentralized Ed25519 identity, `gate://` addressing, scoped capability delegations, and key rotations. |
-| **[`s3a-lrs-server`](crates/s3a-lrs-server)** | Standards-compliant IEEE P2997 ELR projection, deterministic rules engine, and batch synchronization server (`POST /xapi/s3a/batch`). |
-| **[`s3a-wasm-snapshot`](crates/s3a-wasm-snapshot)** | Additive in-memory WebAssembly snapshot engine for browser-side research, vector search, and agent executions with zero panics across the WASM boundary. |
-
-### Domain Packs & Conformance
-| Crate | Description |
-| :--- | :--- |
-| **[`s3a-pack-scholar`](crates/s3a-pack-scholar)** | Literature graph, academic papers, claims, evidence, dual-trace provenance, and citation recheck. |
-| **[`s3a-pack-ontology`](crates/s3a-pack-ontology)** | Formal ontology concepts, axioms, analogy bridges, and pedagogical rules. |
-| **[`s3a-pack-da`](crates/s3a-pack-da)** | Blockchain and AI Data Availability block commitment pack with KZG polynomial verification. |
-| **[`s3a-pack-gis`](crates/s3a-pack-gis)** | 3D GIS, LiDAR, and subsurface topographic mesh geometry pack. |
-| **[`s3a-pack-robotics`](crates/s3a-pack-robotics)** | 1 kHz continuous 3D kinematic trajectory ring-buffering pack. |
-| **[`s3a-pack-wearable`](crates/s3a-pack-wearable)** | Zero-heap 4KB Flash page wearable biosensor pack. |
-| **[`s3a-spec-vectors`](crates/s3a-spec-vectors)** | Conformance test vectors and validation suites. |
+| **[`s3a-core`](crates/s3a-core)** | — |
+| **[`s3a-agent-registry`](crates/s3a-agent-registry)** | Domain-neutral Tile 18 AgentRegistryRecord (64-byte POD) and its tile-type descriptor |
+| **[`s3a-simd`](crates/s3a-simd)** | — |
+| **[`s3a-engine`](crates/s3a-engine)** | — |
+| **[`s3a-cabi`](crates/s3a-cabi)** | — |
+| **[`s3a-cli`](crates/s3a-cli)** | Command-line interface and tools for S3A multidimensional hyper-tile spatial storage |
+| **[`s3a-harness`](crates/s3a-harness)** | Publishable research-agent harness and Model Context Protocol (MCP) server for S3A |
+| **[`s3a-pack-scholar`](crates/s3a-pack-scholar)** | Scholar Explorer Domain Pack for S3A Database (Tiles 10-15: Literature, Cognitive Provenance, SRS/LRS) |
+| **[`s3a-pack-wearable`](crates/s3a-pack-wearable)** | Wearable Micro-Telemetry Domain Pack for S3A Database (Tile 3: Earbuds, Smart Rings, Wristbands) |
+| **[`s3a-pack-robotics`](crates/s3a-pack-robotics)** | Robotics Kinematic & IMU Trajectory Domain Pack for S3A Database (Tile 4: Humanoids, Drones, Manipulators) |
+| **[`s3a-pack-gis`](crates/s3a-pack-gis)** | GIS Surveying & Subsurface Topography Mesh Domain Pack for S3A Database (Tile 5: Point Clouds, LiDAR, Terrains) |
+| **[`s3a-spatial`](crates/s3a-spatial)** | Spatial Computing Domain Pack for S3A Database (Tile 33: OGC GeoPose Basic-Quaternion records) |
+| **[`s3a-pack-da`](crates/s3a-pack-da)** | Decentralized Data Availability & State Commitments Domain Pack for S3A Database (Tile 6: Rollups, State Roots, KZG) |
+| **[`s3a-pack-ontology`](crates/s3a-pack-ontology)** | S3A Domain Pack for Web Ontologies (OWL), Axiom Grounding, and xAPI Profile Verification (Tiles 16..=17) |
+| **[`s3a-pack-to`](crates/s3a-pack-to)** | S3A Domain Pack for Technical Order and OEM maintenance manual records (Tiles 41..=46, 49..=51, and 52) |
+| **[`s3a-can-bridge`](crates/s3a-can-bridge)** | S3A CAN bus bridge: J1939/OBD ingest, fail-closed fault-isolation triggers (Tiles 47..=48) |
+| **[`s3a-wasm-snapshot`](crates/s3a-wasm-snapshot)** | Additive In-Memory WebAssembly Snapshot Engine for Scholar Explorer Web Application & AI Agents |
+| **[`s3a-lrs-server`](crates/s3a-lrs-server)** | S3A xAPI 1.0.3 LRS Server. |
+| **[`s3a-spec-vectors`](crates/s3a-spec-vectors)** | Conformance test vectors and vector generator for the S3A Hyper-Tile Storage Specification |
+| **[`s3a-edge`](crates/s3a-edge)** | S3A Edge Profile: #![no_std] heapless flash writer with power-loss safety and trust chain |
+| **[`s3a-vault`](crates/s3a-vault)** | S3A Digital Vault: cryptographic identity, physical asset custody, delegation grants, and gate network addressing |
+| **[`s3a-vcs`](crates/s3a-vcs)** | Git-style version control for S3A archives: commits, refs, log, diff, merge, vault sync, and git export |
+| **[`s3a-swarm`](crates/s3a-swarm)** | `s3a-swarm`: High-concurrency agent simulation and deterministic merge demo for S3A Git-Style Version Control. |
+| **[`s3a-ledger`](crates/s3a-ledger)** | Usage metering and daily budget caps for agent actions. USD figures are cost estimates only; no payments. |
+| **[`s3a-trace`](crates/s3a-trace)** | S3A Task Tracing & Fine-Tuning Replay Engine |
+| **[`s3a-pack-clean`](crates/s3a-pack-clean)** | Clean Pack for S3A: raw-sealed intake, company rulebook, signed cleaned versions with provenance |
+| **[`s3a-exp-neighbor-delta`](crates/s3a-exp-neighbor-delta)** | EXPERIMENT: lossless neighbour-residual (delta / Laplacian) coding of Hyper-Tile payloads before zstd. Not part of the S3A format. |
+| **[`s3a-flat`](crates/s3a-flat)** | Flattened transport/storage form (.s3af) for sealed/export/backup/sync copies of S3A files: zero runs elided, byte-identical unflatten. Outside S3A core; the .s3a format is unchanged. |
+| **[`s3a-runledger`](crates/s3a-runledger)** | Append-only, hash-chained, Ed25519-signed ledger of research plans, amendments and runs |
+| **[`s3a-timestamp`](crates/s3a-timestamp)** | Anchor a hash with RFC 3161 timestamps from k-of-n independent TSAs (outside S3A core) |
+| **[`s3a-pack-tdp`](crates/s3a-pack-tdp)** | Technical Data Package (TDP) pack for S3A: PDF metadata, AP242 STEP parsing, and BOM generation |
+| **[`s3a-sandbox`](crates/s3a-sandbox)** | Work-queue sandboxes and isolated task runners for S3A |
 
 ---
 
@@ -86,7 +86,7 @@ S3A natively unifies multiple data domains in a single engine:
 # Verify all crates compile
 cargo check --workspace
 
-# Run full test suite (42 unit tests)
+# Run the workspace tests
 cargo test --workspace
 ```
 
@@ -223,7 +223,6 @@ cargo run -p s3a-cli -- benchmark-bvh
 - **[Scholar Ingestion & Snapshot Specification](docs/scholar-ingest.md)**: Ingestion of external literature corpora into Scholar Hyper-Tiles and portable SRS snapshot containers.
 - **[Commercial Vision & Business Architecture](docs/VISION-BUSINESS.md)**: Autonomous agent data cleaning, problem scoping, human-in-the-loop governance, and commercial engagement flow.
 - **[Pull Request Triage & Human Governance Checklist](docs/PR-TRIAGE.md)**: Swarm duplicate PR closure, canonical PR identification, Playwright QA evaluation, and sensitive subsystem review policies.
-- **[End-to-End Walkthrough & Architecture Log](walkthrough.md)**: Comprehensive architectural walkthrough covering all 32 development phases, IEEE P2997 ELR projection, VCS engine, Cloudflare Workers gate, and full 417-test suite verification.
 
 ---
 
