@@ -25,7 +25,7 @@ impl Drop for TempArchiveGuard {
 
 #[test]
 fn test_cli_help_and_stable_usage() {
-    let bin = env!("CARGO_BIN_EXE_s3a-cli");
+    let bin = env!("CARGO_BIN_EXE_s3a");
     let output = Command::new(bin)
         .output()
         .expect("Failed to execute s3a-cli");
@@ -44,7 +44,7 @@ fn test_cli_help_and_stable_usage() {
 
 #[test]
 fn test_cli_query_and_json_output() {
-    let bin = env!("CARGO_BIN_EXE_s3a-cli");
+    let bin = env!("CARGO_BIN_EXE_s3a");
     let p = temp_archive_path("query_json");
     let guard = TempArchiveGuard(p.clone());
     let path_str = p.to_str().unwrap();
@@ -148,7 +148,7 @@ fn test_cli_anchor_wrong_merkle_root_exits_4() {
 fn anchor_confirm_flow(wrong_root: bool) -> std::process::Output {
     use s3a_engine::anchor::mock_calendar::MockOtsCalendar;
 
-    let bin = env!("CARGO_BIN_EXE_s3a-cli");
+    let bin = env!("CARGO_BIN_EXE_s3a");
     let raw = temp_archive_path("anchor_raw");
     let sealed = temp_archive_path("anchor_sealed");
     let _g1 = TempArchiveGuard(raw.clone());
@@ -262,7 +262,7 @@ fn test_cli_scholar_recheck_command() {
         CitationFingerprintRecord, MockScholarServer, ScholarCrudExt, CONTENT_KIND_PDF,
     };
 
-    let bin = env!("CARGO_BIN_EXE_s3a-cli");
+    let bin = env!("CARGO_BIN_EXE_s3a");
     let server = MockScholarServer::start();
     let archive = temp_archive_path("scholar_recheck_cli");
     let _g = TempArchiveGuard(archive.clone());
@@ -368,7 +368,7 @@ fn test_cli_scholar_proof_and_export_bib() {
         CLAIM_KIND_EMPIRICAL, CONTENT_KIND_PDF,
     };
 
-    let bin = env!("CARGO_BIN_EXE_s3a-cli");
+    let bin = env!("CARGO_BIN_EXE_s3a");
     let raw = temp_archive_path("scholar_proof_raw");
     let sealed = temp_archive_path("scholar_proof_sealed");
     let _g1 = TempArchiveGuard(raw.clone());
