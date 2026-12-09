@@ -1,11 +1,5 @@
 //! `scholar add-paper` CLI command (usability fix B2).
 //!
-//! The command function lives here so the `scholar` dispatch in
-//! `main.rs` — owned by another agent — only needs the hook described at
-//! the bottom of this file. This module is declared in the `s3a-cli`
-//! library crate (`src/lib.rs`), so the binary can call it as
-//! `s3a_cli::scholar_add::run_scholar_add_paper(&args)`.
-//!
 //! Usage:
 //! ```text
 //! s3a-cli scholar add-paper <archive.s3a> --doi <doi> [--file <paper.pdf>]
@@ -32,25 +26,6 @@
 //! All hashing and Hilbert-coordinate computation happens inside
 //! `s3a_pack_scholar::add_paper`; this module only parses arguments,
 //! reads the optional file, and prints the receipt.
-//!
-//! ## Dispatch hook for the coordinator (add to `crates/s3a-cli/src/main.rs`)
-//!
-//! Inside the `"scholar"` match arm (next to `"ingest"`), add:
-//! ```ignore
-//! "add-paper" => {
-//!     s3a_cli::scholar_add::run_scholar_add_paper(&args[3..]);
-//! }
-//! ```
-//! and add the usage line to the bare-`scholar` usage print:
-//! ```ignore
-//! println!("  s3a-cli scholar add-paper <archive.s3a> --doi <doi> [--file <paper.pdf>] [--dossier <dossier.json>] [--title \"...\"] [--year <n>] [--venue <id>] [--citations <n>] [--open-access] [--topic x,y,z]");
-//! ```
-//! No `mod scholar_add;` line is needed in `main.rs`: this file is a
-//! module of the `s3a_cli` library crate, which the binary already links.
-//! (If the coordinator prefers a binary-local module instead, add
-//! `mod scholar_add;` to `main.rs` and call
-//! `scholar_add::run_scholar_add_paper(&args[3..])` — the function
-//! signature is the same either way.)
 //!
 //! Failure behaviour follows the neighbouring scholar commands in
 //! `main.rs`: errors print `[ERROR] …` to stderr and exit 1 (the

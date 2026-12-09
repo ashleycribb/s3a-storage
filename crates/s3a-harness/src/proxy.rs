@@ -124,7 +124,7 @@ pub fn extract_host_from_str(s: &str) -> String {
     host.trim().to_string()
 }
 
-/// Abstract secret store provider (Vault, OS Keystore, Memory).
+/// Abstract secret store provider.
 pub trait SecretStore: Send + Sync {
     fn get_secret(&self, secret_ref: &str) -> Result<String, ProxyError>;
 }
@@ -158,91 +158,6 @@ impl SecretStore for MemorySecretStore {
             .get(secret_ref)
             .cloned()
             .ok_or_else(|| ProxyError::SecretNotFound(secret_ref.to_string()))
-    }
-}
-
-/// Vault-backed secret store wrapping `s3a_vault::keystore::KeyStore`.
-pub struct VaultSecretStore {
-    keystore: Arc<dyn s3a_vault::keystore::KeyStore>,
-    named_seeds: RwLock<HashMap<String, [u8; 16]>>,
-}
-
-impl VaultSecretStore {
-    pub fn new(keystore: Arc<dyn s3a_vault::keystore::KeyStore>) -> Self {
-        Self {
-            keystore,
-            named_seeds: RwLock::new(HashMap::new()),
-        }
-    }
-
-    pub fn register_identity(&self, name: impl Into<String>, identity_id: [u8; 16]) {
-        self.named_seeds
-            .write()
-            .unwrap()
-            .insert(name.into(), identity_id);
-    }
-}
-
-impl SecretStore for VaultSecretStore {
-    fn get_secret(&self, secret_ref: &str) -> Result<String, ProxyError> {
-        let guard = self.named_seeds.read().unwrap();
-        if let Some(id) = guard.get(secret_ref) {
-            let pk = self
-                .keystore
-                .get_public_key(id)
-                .map_err(|e| ProxyError::SecretNotFound(format!("Vault key error: {}", e)))?;
-            Ok(hex::encode(pk))
-        } else {
-            Err(ProxyError::SecretNotFound(secret_ref.to_string()))
-        }
-    }
-}
-
-/// OS-backed secret store reading from system environment or OS secure store.
-pub struct OsSecretStore {
-    prefix: String,
-}
-
-impl OsSecretStore {
-    pub fn new(prefix: impl Into<String>) -> Self {
-        Self {
-            prefix: prefix.into(),
-        }
-    }
-}
-
-impl SecretStore for OsSecretStore {
-    fn get_secret(&self, secret_ref: &str) -> Result<String, ProxyError> {
-        let env_key = format!(
-            "{}{}",
-            self.prefix,
-            secret_ref.replace(['-', '.'], "_").to_uppercase()
-        );
-        std::env::var(&env_key)
-            .or_else(|_| std::env::var(secret_ref))
-            .map_err(|_| ProxyError::SecretNotFound(secret_ref.to_string()))
-    }
-}
-
-/// Chained secret store falling back across multiple stores in order.
-pub struct ChainedSecretStore {
-    stores: Vec<Arc<dyn SecretStore>>,
-}
-
-impl ChainedSecretStore {
-    pub fn new(stores: Vec<Arc<dyn SecretStore>>) -> Self {
-        Self { stores }
-    }
-}
-
-impl SecretStore for ChainedSecretStore {
-    fn get_secret(&self, secret_ref: &str) -> Result<String, ProxyError> {
-        for s in &self.stores {
-            if let Ok(sec) = s.get_secret(secret_ref) {
-                return Ok(sec);
-            }
-        }
-        Err(ProxyError::SecretNotFound(secret_ref.to_string()))
     }
 }
 

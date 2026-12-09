@@ -202,6 +202,8 @@ def test_epistemic_engagement_careful_vs_novice(tmp_path: Path) -> None:
 def test_live_gcp_lrs_about_handshake() -> None:
     if os.environ.get("S3A_SKIP_LIVE_LRS") == "1":
         pytest.skip("S3A_SKIP_LIVE_LRS=1")
+    if not os.environ.get("S3A_LRS_URL", "").strip():
+        pytest.skip("S3A_LRS_URL is not set")
     client = lrs_sync.S3aLrsSyncClient()
     about = client.check_about()
     assert "version" in about
