@@ -6,7 +6,11 @@ import crypto from "node:crypto";
 
 const BASE_URL = process.env.GATE_URL || "https://s3a-gate.ashley-e-cribb.workers.dev";
 const PROJECT_ID = "s3a-swarm-main";
-const ADMIN_SECRET = "s3a_admin_sec_9f8b2a14e6c7d35";
+const ADMIN_SECRET = process.env.ADMIN_SECRET;
+if (!ADMIN_SECRET) {
+  console.error("ADMIN_SECRET is not set; refusing to run (no built-in secret).");
+  process.exit(1);
+}
 
 // Deterministic supervisor key helper
 function getSupervisorSigner(name) {

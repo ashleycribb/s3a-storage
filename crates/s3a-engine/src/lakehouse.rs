@@ -1,10 +1,8 @@
-//! Apache Software Foundation & Linux Foundation Lakehouse Adapters
+//! In-process projections of telemetry into other table shapes.
 //!
-//! Provides enterprise connectivity between S3A databases and modern lakehouse analytical platforms:
-//! 1. Snowflake External Function REST Protocol (`POST /api/v1/snowflake`)
-//! 2. Apache Arrow In-Memory Columnar Schema Projector (DuckDB / Polars / Trino IPC)
-//! 3. Apache Iceberg Table Metadata Generator (`v1.metadata.json` for Snowflake External Tables)
-//! 4. Linux Foundation Delta Lake UniForm Transaction Log Generator (Databricks / Microsoft Fabric)
+//! Parses a Snowflake-style JSON batch and answers coordinate reads from the
+//! engine, projects telemetry and columnar tiles into in-memory column vectors,
+//! and formats Iceberg metadata and Delta log JSON.
 
 use crate::S3ACrudEngine;
 use s3a_core::{S3ACoordinate, S3AError, TelemetryRecord};

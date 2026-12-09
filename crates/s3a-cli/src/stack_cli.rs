@@ -36,7 +36,6 @@ pub fn handle_stack_command(args: &[String], verbose: bool) {
         "up" => handle_up(&args[3..], verbose),
         "status" => handle_status(&args[3..], verbose),
         "down" => handle_down(&args[3..], verbose),
-        "_serve-native" => handle_serve_native(&args[3..], verbose),
         "--help" | "-h" | "help" => print_stack_help(),
         other => {
             eprintln!("Unknown stack subcommand: '{}'", other);
@@ -365,38 +364,6 @@ fn handle_down(args: &[String], _verbose: bool) {
         std::process::exit(1);
     } else {
         println!("S3A stack successfully shut down. All services are DOWN.");
-    }
-}
-
-fn handle_serve_native(args: &[String], _verbose: bool) {
-    let mut config_path = PathBuf::from("stack.toml");
-    let mut i = 0;
-    while i < args.len() {
-        if args[i] == "--config" && i + 1 < args.len() {
-            config_path = PathBuf::from(&args[i + 1]);
-            i += 2;
-        } else {
-            i += 1;
-        }
-    }
-
-    let config = match StackConfig::load(&config_path) {
-        Ok(c) => c,
-        Err(e) => {
-            eprintln!("Failed to load config: {}", e);
-            std::process::exit(1);
-        }
-    };
-
-    let mgr = StackManager::new(".");
-    match mgr.start_native(&config) {
-        Ok(_handle) => loop {
-            thread::sleep(Duration::from_secs(1));
-        },
-        Err(e) => {
-            eprintln!("Native stack error: {}", e);
-            std::process::exit(1);
-        }
     }
 }
 

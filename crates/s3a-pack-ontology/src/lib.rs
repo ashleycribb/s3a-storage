@@ -1,4 +1,4 @@
-//! S3A Domain Pack for Web Ontologies (OWL), Axiom Grounding, and xAPI Profile Verification.
+//! S3A Domain Pack for Web Ontologies (OWL) and Axiom Grounding.
 //!
 //! Provides first-class binary representations for:
 //! - Tile 16: Normalized Ontology Concept Record (`OntologyConceptRecord`, 64 bytes)

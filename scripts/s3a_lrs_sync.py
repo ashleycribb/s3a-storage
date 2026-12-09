@@ -2,11 +2,11 @@
 """Resilient GCP LRS batch-sync client for S3A dual-trace xAPI telemetry.
 
 Connects scholar-explorer, artifactIdentifier, 3Pass, and paperlab to the
-GCP-hosted S3A LRS server (default: https://34.74.163.88.sslip.io).
+S3A LRS server named by S3A_LRS_URL.
 
 Features:
-- Reads S3A_LRS_URL (default https://34.74.163.88.sslip.io) and optional
-  S3A_LRS_TOKEN from environment variables (never hardcoded).
+- Reads S3A_LRS_URL (required) and optional S3A_LRS_TOKEN from environment
+  variables. The host is never hardcoded.
 - Builds valid xAPI 1.0.3 statements for AiTraceRecord (Tile 11) and
   HumanLrsRecord (Tile 10) with review-gate extensions:
   dwell_time_ms, evidence_inspected, override_delta, note_substantiveness.
@@ -32,7 +32,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
-DEFAULT_LRS_URL = "https://34.74.163.88.sslip.io"
 XAPI_VERSION = "1.0.3"
 
 EXT_DWELL_TIME_MS = "https://w3id.org/xapi/s3a/extensions/dwell_time_ms"
@@ -44,10 +43,10 @@ VERB_BASE = "https://w3id.org/xapi/s3a/verbs/"
 
 
 def get_lrs_config() -> Tuple[str, Optional[str]]:
-    """Read S3A_LRS_URL and optional S3A_LRS_TOKEN from environment variables."""
-    base_url = os.environ.get("S3A_LRS_URL", DEFAULT_LRS_URL).strip().rstrip("/")
+    """Read required S3A_LRS_URL and optional S3A_LRS_TOKEN. The host is never hardcoded."""
+    base_url = os.environ.get("S3A_LRS_URL", "").strip().rstrip("/")
     if not base_url:
-        base_url = DEFAULT_LRS_URL
+        raise RuntimeError("S3A_LRS_URL is not set; refusing to use a hardcoded LRS host.")
     token = os.environ.get("S3A_LRS_TOKEN")
     if token is not None:
         token = token.strip() or None
@@ -191,8 +190,16 @@ class S3aLrsSyncClient:
         timeout_sec: float = 15.0,
         transport: Optional[TransportFn] = None,
     ) -> None:
-        env_url, env_token = get_lrs_config()
-        self.base_url = (base_url or env_url).rstrip("/")
+        if base_url is None or not str(base_url).strip():
+            env_url, env_token = get_lrs_config()
+            base_url = env_url
+        else:
+            env_token = os.environ.get("S3A_LRS_TOKEN")
+            if env_token is not None:
+                env_token = env_token.strip() or None
+        self.base_url = str(base_url).strip().rstrip("/")
+        if not self.base_url:
+            raise RuntimeError("S3A_LRS_URL is not set; refusing to use a hardcoded LRS host.")
         self.token = token if token is not None else env_token
         self.offline_queue_path = Path(offline_queue_path) if offline_queue_path else None
         self.manifest_path = Path(manifest_path) if manifest_path else None
@@ -485,7 +492,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ]
     res = client.sync_statements(stmts, session_id=args.session_id, batch_size=args.batch_size)
     print(json.dumps(res.__dict__, indent=2))
-    return 0
+    return 1 if res.queued_batches > 0 else 0
 
 
 if __name__ == "__main__":

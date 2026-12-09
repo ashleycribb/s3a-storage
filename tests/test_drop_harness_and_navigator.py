@@ -111,7 +111,11 @@ def test_academic_and_technical_tracks_end_to_end(tmp_path: Path) -> None:
 
 
 def test_http_bridge_roundtrip(tmp_path: Path) -> None:
-    ws = harness.DropHarnessWorkspace(tmp_path / "http_ws")
+    lrs_client = lrs_sync.S3aLrsSyncClient(
+        base_url="https://lrs.example.test",
+        offline_queue_path=tmp_path / "lrs_queue.jsonl",
+    )
+    ws = harness.DropHarnessWorkspace(tmp_path / "http_ws", lrs_client=lrs_client)
     server = ThreadingHTTPServer(("127.0.0.1", 0), harness.make_http_handler(ws))
     port = server.server_address[1]
     thread = threading.Thread(target=server.serve_forever, daemon=True)
