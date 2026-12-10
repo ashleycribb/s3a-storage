@@ -330,7 +330,7 @@ fn workspace_members() -> Vec<String> {
     let rest = &text[start..];
     let end = rest.find(']').expect("members close");
     rest[..end]
-        .split(|c| c == ',' || c == '\n')
+        .split([',', '\n'])
         .filter_map(|s| {
             let s = s.trim().trim_start_matches("members = [").trim();
             let s = s.trim_matches('"');
