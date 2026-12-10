@@ -1697,6 +1697,7 @@ fn run_agent_file_cli(args: &[String]) {
     }
     let mut root = PathBuf::from(".");
     let mut json_out = false;
+    let mut no_summary = false;
     let mut profile_raw: Option<String> = None;
     let mut profile_missing_value = false;
     let mut xapi_profile_iri: Option<String> = None;
@@ -1725,6 +1726,10 @@ fn run_agent_file_cli(args: &[String]) {
             }
             "--json" => {
                 json_out = true;
+                i += 1;
+            }
+            "--no-summary" => {
+                no_summary = true;
                 i += 1;
             }
             other => {
@@ -1769,42 +1774,13 @@ fn run_agent_file_cli(args: &[String]) {
                 }
             }
         }
-        "list" => match s3a_harness::named_agent::list_named_agent_files(&root) {
-            Ok(agents) => {
-                if json_out {
-                    println!("{}", serde_json::to_string_pretty(&agents).unwrap());
-                } else if agents.is_empty() {
-                    println!(
-                        "No named agent .s3a files found under {}/agents",
-                        root.display()
-                    );
-                } else {
-                    for a in agents {
-                        let mut flag_labels = Vec::new();
-                        if a.active {
-                            flag_labels.push("active");
-                        }
-                        if a.disabled {
-                            flag_labels.push("disabled");
-                        }
-                        if a.requires_human_gate {
-                            flag_labels.push("requires-human-gate");
-                        }
-                        println!(
-                            "{}\tagent_id=0x{:016X}\tflags=[{}]\tversion={}",
-                            a.name,
-                            a.agent_id,
-                            flag_labels.join(","),
-                            a.version
-                        );
-                    }
-                }
+        "list" => {
+            if no_summary {
+                run_agent_list_plain(&root, json_out);
+            } else {
+                run_agent_list_summary(&root, json_out);
             }
-            Err(e) => {
-                eprintln!("Error listing agents: {}", e);
-                std::process::exit(1);
-            }
-        },
+        }
         "seal" => {
             let Some(name) = positional.first() else {
                 eprintln!("Usage: s3a-harness agent seal <Name> [--root <dir>]");
@@ -1827,6 +1803,146 @@ fn run_agent_file_cli(args: &[String]) {
             );
             std::process::exit(1);
         }
+    }
+}
+
+/// The `agent list` first line for one agent, exactly as it was before
+/// NA-09. Shared by the plain and summary paths so the first line cannot
+/// drift between them.
+fn agent_list_first_line(a: &s3a_harness::named_agent::NamedAgentSummary) -> String {
+    let mut flag_labels = Vec::new();
+    if a.active {
+        flag_labels.push("active");
+    }
+    if a.disabled {
+        flag_labels.push("disabled");
+    }
+    if a.requires_human_gate {
+        flag_labels.push("requires-human-gate");
+    }
+    format!(
+        "{}\tagent_id=0x{:016X}\tflags=[{}]\tversion={}",
+        a.name,
+        a.agent_id,
+        flag_labels.join(","),
+        a.version
+    )
+}
+
+/// Today's `agent list` output, unchanged: the first line per agent, or
+/// the JSON array. Used when `--no-summary` is given.
+fn run_agent_list_plain(root: &Path, json_out: bool) {
+    match s3a_harness::named_agent::list_named_agent_files(root) {
+        Ok(agents) => {
+            if json_out {
+                println!("{}", serde_json::to_string_pretty(&agents).unwrap());
+            } else if agents.is_empty() {
+                println!(
+                    "No named agent .s3a files found under {}/agents",
+                    root.display()
+                );
+            } else {
+                for a in agents {
+                    println!("{}", agent_list_first_line(&a));
+                }
+            }
+        }
+        Err(e) => {
+            eprintln!("Error listing agents: {}", e);
+            std::process::exit(1);
+        }
+    }
+}
+
+/// One `agent list` JSON row: today's keys, plus `summary` for a good
+/// file or `integrity_error` for a file that could not be verified.
+/// `NamedAgentSummary` itself is untouched.
+#[derive(serde::Serialize)]
+struct AgentListSummaryRow {
+    #[serde(flatten)]
+    base: s3a_harness::named_agent::NamedAgentSummary,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    summary: Option<s3a_harness::AgentFileSummary>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    integrity_error: Option<String>,
+}
+
+/// `agent list` with the NA-09 per-agent summary: each agent's first line,
+/// then its indented summary line. A file that cannot be verified still
+/// prints its first line (or the Tile 18 fallback) and an
+/// `integrity=unverifiable (...)` line; the list exits 1 after all agents
+/// are printed. Read-only: listing writes nothing.
+fn run_agent_list_summary(root: &Path, json_out: bool) {
+    let rows = s3a_harness::list_named_agent_summaries(root);
+    let base_map: std::collections::HashMap<String, s3a_harness::named_agent::NamedAgentSummary> =
+        match s3a_harness::named_agent::list_named_agent_files(root) {
+            Ok(agents) => agents.into_iter().map(|a| (a.name.clone(), a)).collect(),
+            Err(_) => std::collections::HashMap::new(),
+        };
+    if json_out {
+        let out: Vec<serde_json::Value> = rows
+            .iter()
+            .map(|row| match row {
+                s3a_harness::AgentSummaryRow::Ok(summary) => {
+                    if let Some(base) = base_map.get(&summary.name) {
+                        serde_json::to_value(AgentListSummaryRow {
+                            base: base.clone(),
+                            summary: Some(summary.as_ref().clone()),
+                            integrity_error: None,
+                        })
+                        .unwrap()
+                    } else {
+                        serde_json::json!({
+                            "name": summary.name,
+                            "summary": summary,
+                        })
+                    }
+                }
+                s3a_harness::AgentSummaryRow::Unverifiable { name, reason } => {
+                    if let Some(base) = base_map.get(name) {
+                        serde_json::to_value(AgentListSummaryRow {
+                            base: base.clone(),
+                            summary: None,
+                            integrity_error: Some(reason.clone()),
+                        })
+                        .unwrap()
+                    } else {
+                        serde_json::json!({
+                            "name": name,
+                            "integrity_error": reason,
+                        })
+                    }
+                }
+            })
+            .collect();
+        println!("{}", serde_json::to_string_pretty(&out).unwrap());
+    } else if rows.is_empty() {
+        println!(
+            "No named agent .s3a files found under {}/agents",
+            root.display()
+        );
+    } else {
+        for row in &rows {
+            let name = row.name();
+            match base_map.get(name) {
+                Some(base) => println!("{}", agent_list_first_line(base)),
+                None => println!("{}\tTile 18 unreadable", name),
+            }
+            match row {
+                s3a_harness::AgentSummaryRow::Ok(summary) => {
+                    println!("{}", s3a_harness::format_agent_summary_line(summary));
+                }
+                s3a_harness::AgentSummaryRow::Unverifiable { reason, .. } => {
+                    println!("  integrity=unverifiable ({})", reason);
+                }
+            }
+        }
+    }
+    if rows
+        .iter()
+        .any(|row| matches!(row, s3a_harness::AgentSummaryRow::Unverifiable { .. }))
+    {
+        std::process::exit(1);
     }
 }
 
