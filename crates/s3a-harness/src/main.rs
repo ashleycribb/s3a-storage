@@ -1641,7 +1641,7 @@ fn run_eval_cli(args: &[String]) {
 fn run_agent_file_cli(args: &[String]) {
     if args.is_empty() {
         eprintln!(
-            "Usage: s3a-harness agent <init|list|seal|charter|memory|rubric|assess|human|limits|contract|certificate|clear|manifest> ..."
+            "Usage: s3a-harness agent <init|list|seal|charter|memory|rubric|assess|human|limits|contract|certificate|clear|manifest|install|installs> ..."
         );
         std::process::exit(1);
     }
@@ -1685,6 +1685,14 @@ fn run_agent_file_cli(args: &[String]) {
     }
     if sub == "manifest" {
         run_agent_manifest_cli(&args[1..]);
+        return;
+    }
+    if sub == "install" {
+        run_agent_install_cli(&args[1..]);
+        return;
+    }
+    if sub == "installs" {
+        run_agent_installs_cli(&args[1..]);
         return;
     }
     let mut root = PathBuf::from(".");
@@ -1814,9 +1822,142 @@ fn run_agent_file_cli(args: &[String]) {
         }
         other => {
             eprintln!(
-                "Unknown agent subcommand '{}'. Expected init, list, seal, charter, memory, rubric, assess, or human.",
+                "Unknown agent subcommand '{}'. Expected init, list, seal, charter, memory, rubric, assess, human, limits, contract, certificate, clear, manifest, install, or installs.",
                 other
             );
+            std::process::exit(1);
+        }
+    }
+}
+
+fn run_agent_install_cli(args: &[String]) {
+    let mut root = PathBuf::from(".");
+    let mut human_id: Option<String> = None;
+    let mut key_path: Option<PathBuf> = None;
+    let mut positional: Vec<String> = Vec::new();
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--root" if i + 1 < args.len() => {
+                root = PathBuf::from(&args[i + 1]);
+                i += 2;
+            }
+            "--human" if i + 1 < args.len() => {
+                human_id = Some(args[i + 1].clone());
+                i += 2;
+            }
+            "--key" if i + 1 < args.len() => {
+                key_path = Some(PathBuf::from(&args[i + 1]));
+                i += 2;
+            }
+            other if other.starts_with("--") => {
+                eprintln!("Unknown flag: '{}'", other);
+                std::process::exit(1);
+            }
+            other => {
+                positional.push(other.to_string());
+                i += 1;
+            }
+        }
+    }
+    if positional.len() != 1 {
+        eprintln!(
+            "Usage: s3a-harness agent install <path/to/Name.s3a> --human <HumanId> --key <path.key> [--root <dir>]"
+        );
+        std::process::exit(1);
+    }
+    let source = PathBuf::from(&positional[0]);
+    let human_id = human_id.unwrap_or_else(|| {
+        eprintln!("Missing required --human <HumanId>");
+        std::process::exit(1);
+    });
+    let key_path = key_path.unwrap_or_else(|| {
+        eprintln!("Missing required --key <path.key>");
+        std::process::exit(1);
+    });
+    let signing_key = s3a_harness::load_signing_key_file(&key_path).unwrap_or_else(|e| {
+        eprintln!("Failed to load signing key '{}': {}", key_path.display(), e);
+        std::process::exit(1);
+    });
+    match s3a_harness::install_agent_file(&root, &source, &human_id, &signing_key) {
+        Ok(entry) => {
+            println!(
+                "Installed agent '{}' at {}",
+                entry.agent_name,
+                root.join(&entry.installed_path).display()
+            );
+            println!(
+                "Publisher: {} (key {} in this harness's registry)",
+                entry.publisher_human_id, entry.publisher_key_status_in_this_root
+            );
+            println!(
+                "Installed. This grants no permission: the agent has no limits, no contract, and no policy in this harness until a human adds them."
+            );
+        }
+        Err(e) => {
+            eprintln!("Error installing agent: {}", e);
+            std::process::exit(1);
+        }
+    }
+}
+
+fn run_agent_installs_cli(args: &[String]) {
+    let mut root = PathBuf::from(".");
+    let mut json_out = false;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--root" if i + 1 < args.len() => {
+                root = PathBuf::from(&args[i + 1]);
+                i += 2;
+            }
+            "--json" => {
+                json_out = true;
+                i += 1;
+            }
+            other if other.starts_with("--") => {
+                eprintln!("Unknown flag: '{}'", other);
+                std::process::exit(1);
+            }
+            _ => {
+                eprintln!("Usage: s3a-harness agent installs [--json] [--root <dir>]");
+                std::process::exit(1);
+            }
+        }
+    }
+    match s3a_harness::load_install_receipts(&root) {
+        Ok(view) => {
+            if json_out {
+                println!("{}", serde_json::to_string_pretty(&view).unwrap());
+                return;
+            }
+            if view.history.is_empty() {
+                println!("No agent installs recorded");
+                return;
+            }
+            for h in &view.history {
+                let e = &h.entry;
+                println!(
+                    "seq {} {} ({}) installed {} publisher {} (key {}) installed by {} (signature {})",
+                    e.seq,
+                    e.agent_name,
+                    e.agent_id,
+                    e.installed_path,
+                    e.publisher_human_id,
+                    e.publisher_key_status_in_this_root,
+                    e.installed_by_human_id,
+                    h.signature_status
+                );
+                if !h.installed_file_matches_source {
+                    println!("  installed file changed since install");
+                }
+            }
+            println!(
+                "An install receipt proves which bytes were installed and who installed them, not that the publisher is trustworthy."
+            );
+        }
+        Err(e) => {
+            eprintln!("Error loading install receipts: {}", e);
             std::process::exit(1);
         }
     }
