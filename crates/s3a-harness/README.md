@@ -226,11 +226,24 @@ Manifests record the agent's profile ID, declared capabilities, `records_financi
 
 ---
 
-### Agent Install (placeholder)
+### Agent Install (Signed Receipt, Grants Nothing)
 
-Status: not started; PR: pending
+```bash
+s3a-harness agent install <path/to/Name.s3a> --human <HumanId> --key <path.key> [--root <dir>]
+s3a-harness agent installs [--json] [--root <dir>]
+```
 
-Reserved placeholder for the NA-08 `s3a-harness agent install` / `agent installs` CLI section. The NA-08 run must fill in this heading and block in place. Do not append a new section and do not move the other placeholders.
+Install copies a sealed `agents/<Name>.s3a` into the harness root (never
+overwriting) after proving the file is sealed, its Tile 18 record matches
+the name, and its manifest verifies under NA-07's rules — then records a
+signed receipt in `<root>/installs/receipts.s3a`
+(`s3a-harness/install/receipt/<seq>.v1.json`) with the source hash, the
+manifest seq and hash, the publisher key and its status in this root's
+registry (`verified`, `key_revoked`, `key_not_registered`), and the client
+identity seq and hash. Installing grants no permission: the agent has no
+limits, no contract, and no policy in this harness until a human adds
+them. A receipt proves which bytes were installed and who installed them,
+not that the publisher is trustworthy.
 
 ---
 

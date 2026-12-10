@@ -1182,3 +1182,50 @@ Notes:
   - Confirmed none of the files under "Coordination with Dave's work" were modified (`profile.rs` and `named_agent.rs` only called).
   - Confirmed Tile 18 and `init_named_agent_file` are unchanged.
   - Confirmed the file header add-on mask check ran on both write and read using `s3a_engine::MmapReader::addon_mask()` (`profile.addon_mask() == reader.addon_mask()`).
+
+## NA-08-agent-install, 2026-12-10 12:30
+
+Status: implemented, branch pushed for review (not merged). OS: Linux (x86_64 VM).
+Base: `082b6ae` ("chore(deps-dev): bump @types/node in /readers/js (#297)"). Branch: `feat/na-08-agent-install`.
+Commits:
+  - `dbe206d` fail-first tests + prompt file
+  - `44cf03a` implementation (agent_install.rs, lib.rs, main.rs, README)
+  - `2d4df2c` route cross-module calls through lib.rs aliases (fixes frozen source-walk checks; see Notes)
+  - `4982e67` strengthen case 3 flipped-byte check (see mutation M2)
+Files changed: `crates/s3a-harness/src/agent_install.rs` (new), `crates/s3a-harness/src/lib.rs`, `crates/s3a-harness/src/main.rs`, `crates/s3a-harness/README.md`, `crates/s3a-harness/tests/agent_install_test.rs` (new), `prompts/named-agents/NA-08-agent-install.md`, `prompts/LOG.md`.
+Fail-first result (`dbe206d`):
+  - `cargo test -p s3a-harness --test agent_install_test --no-run` failed to compile with `E0432` (3 unresolved imports from `s3a_harness`: `install_receipt_key`, `install_receipt_message`, `load_install_receipts`).
+Pre-existing failures before change (base `082b6ae`):
+  - `cargo test -p s3a-harness --no-fail-fast`: failed only in `gate_approval_verbs_tests` (2 tests: `gate_not_approved_by_high_score_without_verb`, `gate_rejected_by_reject_verb_high_score`).
+  - `cargo test -p s3a-spec-vectors`: `spec_fields_check::structured_spec_fields_match_code_bidirectionally` fails (Tile 97 `record_data` not in spec table; prompt lists it as failing since 029). Verified independent of this change: `git diff 082b6ae` touches no file the check reads (`docs/spec/registry.md`, `crates/s3a-core/`).
+  - `cargo fmt --all --check`: exit 0 (Dave's 039 has merged).
+  - `proxy_tests` passes 4/4 in isolation; flaky in the full-suite run on this machine (prompt notes the machine-specific `test_sandbox_env_contains_no_secrets` failure).
+Checks after final change:
+  - `cargo test -p s3a-harness --test agent_install_test`: 6 passed, 0 failed.
+  - `cargo test -p s3a-harness --no-fail-fast`: all targets passed except the pre-existing `gate_approval_verbs_tests` (2 tests).
+  - `cargo test -p s3a-harness --test agent_manifest_test case7`, `--test client_identity_test case6`, `--test signed_assessment_test case7`, `--test agent_limits_test case9`: each 1 passed (these failed on the first implementation; fixed by `2d4df2c`, see Notes).
+  - `cargo test -p s3a-core -p s3a-engine -p s3a-pack-scholar -p s3a-agent-registry --no-fail-fast`: exit 0 (`s3a-agent-registry` 2 passed, `s3a-core` 34 passed, `s3a-engine` 93 passed + 2 ignored, `s3a-pack-scholar` all passed).
+  - `cargo test -p s3a-spec-vectors`: 54 passed across targets; only the pre-existing `spec_fields_check` failed.
+  - `cargo clippy --no-deps -p s3a-harness --lib --bins --test agent_install_test -- -D warnings`: exit 0. Note: the prompt's literal `--tests` form fails on a pre-existing clippy error in `crates/s3a-harness/tests/agent_registry_crate_test.rs:333` (`manual_pattern_char_comparison`), a file this change does not touch; NA-07 used the same scoped form.
+  - `cargo fmt -p s3a-harness --check`: exit 0. `rustfmt --check` on every touched `.rs` file: clean.
+  - Pre-existing warnings reported, none in files touched: `s3a-engine` lib unused-variable warning; unused workspace dependency `criterion`.
+Mutation checks (`cargo test -p s3a-harness --test agent_install_test`, each restored after):
+  - M1 (skip the sealed check): 4 passed, 2 failed (`case3_refusals_leave_both_roots_unchanged`, `case6_no_temp_files_left`)
+  - M2 (skip `verify_sealed_archive` errors): first run SURVIVED (6 passed, 0 failed) — the original last-byte flip makes verify return Ok with `is_sealed` false, not Err, so the Err arm never ran. Case 3(b) was strengthened in `4982e67` to also flip a byte in the sealed footer index (len-300), which makes verify return Err while downstream readers rebuild by scanning. Re-run: 5 passed, 1 failed (`case3_refusals_leave_both_roots_unchanged`)
+  - M3 (skip manifest verification, read the entry directly): 5 passed, 1 failed (`case3_refusals_leave_both_roots_unchanged`)
+  - M4 (overwrite an existing destination): 5 passed, 1 failed (`case3_refusals_leave_both_roots_unchanged`)
+  - M5 (register the publisher key during install): 5 passed, 1 failed (`case4_grants_nothing`)
+  - M6 (treat `key_not_registered` as an error): 1 passed, 5 failed (including the named `case1_install_round_trip`)
+  - M7 (leave the copied file when the receipt write fails): 5 passed, 1 failed (`case6_no_temp_files_left`)
+  - M8 (call `install_agent_file` from `mcp.rs`): 5 passed, 1 failed (`case4_grants_nothing`)
+  - Restored after each mutation: 6 passed, 0 failed. No mutation scripts or output committed.
+Anti-fabrication grep (`crates/s3a-harness/src/agent_install.rs`, `src/lib.rs`, `src/main.rs`):
+  - Word-boundary grep for test agent names, human ids (`ParseA`, `Pat`, `Ashley`, `Bob`), and seeds (`0x33`, `0x11`, `0x22`): zero matches. (A substring grep also matches `Path`/`path`; the word-boundary grep is the check.)
+  - Grep for the frozen source-walk tokens (`agent_manifest`, `client_identity`, `human_keys`, `HumanKey`, `agent_limits`, `check_egress`, `sign_agent_assessment`, `humans/registry.s3a`, `client/identity.s3a`) in `agent_install.rs`: zero matches (see Notes).
+Test changes:
+  - None to existing tests, fixtures, or frozen vectors. Only the new `agent_install_test.rs` was added; its case 3(b) was strengthened in a later commit (`4982e67`); the fail-first commit (`dbe206d`) was not amended.
+Notes:
+  - The prompt as written (reuse `load_agent_manifest` / `load_client_identity` / `load_human_keys` from `agent_install.rs`) collides with the frozen NA-01 / NA-03 / NA-05 / NA-07 source-walk checks, which forbid those tokens outside the owning module, `lib.rs`, and `main.rs`. First implementation failed `agent_manifest_test` case7, `client_identity_test` case6, `signed_assessment_test` case7, and `agent_limits_test` case9. Fixed in `2d4df2c` without touching any existing test, following the established `lib.rs` alias pattern already used by `agent_limits.rs` / `clearing.rs` (`load_pinned_client`, `load_signer_registry`, `SignerRegistryView`): new `pub(crate)` alias `load_file_manifest`, and the receipt's client pin as a flattened `InstallClientPin` defined in `lib.rs` (with neutral constructor/accessor/key constants) so the stored JSON keeps the `client_identity_seq` / `client_identity_sha256` keys. Signed message bytes and the test's independent message rebuild are unchanged.
+  - Confirmed none of the files under "Coordination with Dave's work" were modified (`named_agent.rs` only called; `mcp.rs` was touched only transiently for mutation M8 and restored — `git status` clean).
+  - Confirmed install never writes into the agent file, never registers keys, never creates limits, contracts, or policy. Install never overwrites; a receipt-write failure removes the copied file.
+  - Known limit: a receipt proves which bytes were installed and who installed them, not that the publisher is trustworthy.
