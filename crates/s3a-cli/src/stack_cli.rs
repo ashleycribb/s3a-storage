@@ -67,7 +67,7 @@ pub fn print_stack_help() {
     println!("GUARANTEES:");
     println!("  - Services are reported UP only after an actual network health check.");
     println!(
-        "  - Secrets (API keys, tokens) stay strictly in OS SecretStore or environment variables."
+        "  - Secrets (API keys, tokens) stay in environment variables. The only secret store is MemorySecretStore."
     );
     println!("  - Stopped services report DOWN with zero fabricated states.");
 }

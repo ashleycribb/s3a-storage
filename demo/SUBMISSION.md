@@ -1,6 +1,5 @@
 # S3A: Autonomous Agent Version Control for the Next GitHub
-**Cloudflare Challenge Submission — "Build the Next GitHub"**  
-**Live Gateway & Dashboard:** `https://s3a-gate.ashley-e-cribb.workers.dev`
+**Cloudflare Challenge Submission — "Build the Next GitHub"**
 
 ---
 
@@ -34,14 +33,14 @@ Unlike conventional merge tools that attempt heuristic text reconciliation, S3A 
 - Auto-merged: 4,851 | Rejected by grant: 100 | Sent to human queue: 49
 - Signatures verified: 4,851 / 4,851 (100%) | Seal: `170964ecfd26acee5f8e48e0dec5f78a9414f7796875368c1f13071199e88d21`
 
-**B. Live Cloudflare Remote Benchmark (`demo/results-cloudflare.json`):**
-- 200 agents pushing over HTTP to `https://s3a-gate.ashley-e-cribb.workers.dev` (50 concurrency)
+**B. Remote benchmark (`demo/results-cloudflare.json`):**
+- 200 agents, 50 concurrency, over HTTP to `https://s3a-gate.ashley-e-cribb.workers.dev`
 - 1,000 commits | **33.72 commits/sec** (29.66 s) | p50 latency: 210.6 ms
 - Auto-merged: 969 | Rejected by grant: 20 | Rejected (Bad Sig): 1 | Sent to human queue: 9
 - Seal: `8cac49d55a247bfc36e53cbb65b38afe1b7d2bbd59d87c8ea064ae408f2d5b8f`
 
 ### 6. Implementation on Cloudflare
-- **Cloudflare Workers (`s3a-gate`)**: Serves edge routing and the live reactive dashboard at `/` showing real-time counters, agent links, merge streams, and one-click dispute resolution.
+- **Cloudflare Workers (`s3a-gate`)**: Edge routing and a dashboard at `/` for counters, agent links, merge streams, and dispute resolution.
 - **Durable Objects (`RepoCoordinator`)**: SQLite-backed single-writer coordinator per project for push intake, signature verification, grant checking, and deterministic merges.
 - **Cloudflare Artifacts**: Each agent forks the baseline repository into an isolated Artifacts Git repository (`s3a-agent-<hash>`). Commits are recorded using `isomorphic-git` and an in-memory virtual filesystem (`MemoryFS`), then merged into `s3a-baseline-<project>`. The baseline repository is standard Git—clonable via `git clone` with an Artifacts bearer token.
 

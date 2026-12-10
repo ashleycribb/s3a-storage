@@ -17,7 +17,7 @@
 > [!NOTE]
 > **SPECIFICATION AUDIT STATUS: IMPLEMENTED (Phase 1: Device-Side Writer)**  
 > In accordance with S3A Specification Audit Policy, Phase 1 (the `#![no_std]` device-side writer, `FlashStorage` SPI NOR abstraction, power-loss crash safety, delta bit-packing, cryptographic SHA-256 seal chain, Ed25519 hardware signatures, and lossless `s3a-engine` interop) is **FULLY IMPLEMENTED** and verified across `crates/s3a-edge`, `crates/s3a-core`, `crates/s3a-engine`, and `crates/s3a-spec-vectors`.
-> All 228 workspace tests pass 100% green. Conformance vectors `MICRO-VEC-01`, `MICRO-VEC-02`, and `MICRO-VEC-03` are generated and verified. Phase 2 (mobile transport/BLE GATT client) remains specified for subsequent delivery.
+> Conformance vectors `MICRO-VEC-01`, `MICRO-VEC-02`, and `MICRO-VEC-03` are generated and verified. Phase 2 (mobile transport/BLE GATT client) remains specified for subsequent delivery.
 
 ---
 
@@ -618,22 +618,20 @@ The table below documents how Edge Profile tile types map to canonical S3A regis
 
 Phase 1 (Device-Side Writer, Flash Abstraction, Power-Loss Resilience, and Engine Interop) is fully implemented in pure Rust (`no_std`, heapless, fixed stack buffers):
 
-| Component | Repository Path | Lines of Code | Spec Section | Primary Responsibilities |
-|:---|:---|:---:|:---:|:---|
-| **Storage Abstraction & Flash Mock** | `crates/s3a-edge/src/flash.rs` | 167 | §3.1, §4.1 | `FlashStorage` trait (`page_size`, `total_size`, `read`, `write`, `erase`) and `RamFlash` simulator with NOR 1→0 bit physics and power-cut injection. |
-| **Hardware CRCs** | `crates/s3a-edge/src/crc.rs` | 106 | §4.3 | Pure `no_std` compile-time table Castagnoli CRC32C and CCITT CRC16 without `std::io` dependency. |
-| **Edge Framing & Headers** | `crates/s3a-edge/src/header.rs` | 177 | §2.2, §2.4 | `FileHeader` (64 B), `DualFileHeader` (512 B), `CommonTileHeader` (64 B), and `UltraCompactTileHeader` (32 B). |
-| **Record Layouts** | `crates/s3a-edge/src/records.rs` | 331 | §5, §6, §7 | Zero-copy Pod records: `CompactEdgeSensorRecord` (16 B), `EquipmentEventRecord` (32 B), `ConfigEntryRecord` (32 B), `DeviceIdentityRecord` (96 B), `EdgeConsentRecord` (64 B), `DeviceSealRecord` (144 B). |
-| **Time-Series Compression** | `crates/s3a-edge/src/timeseries.rs` | 240 | §5.1.2 | Delta timestamping, Frame-of-Reference (FoR) quantization, and bit packing (`bit_pack_u16`/`bit_unpack_u16`). Ratio > 2.0x. |
-| **Trust Chain & Signatures** | `crates/s3a-edge/src/trust.rs` | 120 | §6.1, §6.2 | On-device SHA-256 seal hash chaining (`compute_seal_hash`, `verify_seal_chain_link`) and optional Ed25519 signing (`sign` feature). |
-| **Crash-Resilient Writer** | `crates/s3a-edge/src/writer.rs` | 472 | §3, §4 | Zero-allocation `EdgeWriter<S, TILE_SIZE>` with two-phase sector commit, boot-time atomic recovery, and append+seal state machine. |
-| **Lossless Full Engine Interop** | `crates/s3a-engine/src/edge_import.rs` | 140 | §9.2 | `import_edge_archive`: maps micro-tiles losslessly to `HyperTileHeader`, preserves `device_id` tenant provenance, validates seal chain, and skips duplicates. |
-| **Full Engine Mmap Reader** | `crates/s3a-engine/src/lib.rs` | L820–859, L935–965 | §1.2 | Native recognition of `FLAG_PROFILE_EDGE`, micro-stride slicing, lossless tile promotion (`get_promoted_tile`), and CRC32C/payload hash verification. |
-| **Conformance Vectors** | `crates/s3a-spec-vectors/src/lib.rs` | L1312–1580, L1728–1793 | §11.1 | Official binary `.s3a` vectors and expected json schemas for `MICRO-VEC-01`, `MICRO-VEC-02`, and `MICRO-VEC-03`. |
+| Component | Repository Path | Spec Section | Primary Responsibilities |
+|:---|:---|:---:|:---|
+| **Storage Abstraction & Flash Mock** | `crates/s3a-edge/src/flash.rs` | §3.1, §4.1 | `FlashStorage` trait (`page_size`, `total_size`, `read`, `write`, `erase`) and `RamFlash` simulator with NOR 1→0 bit physics and power-cut injection. |
+| **Hardware CRCs** | `crates/s3a-edge/src/crc.rs` | §4.3 | Pure `no_std` compile-time table Castagnoli CRC32C and CCITT CRC16 without `std::io` dependency. |
+| **Edge Framing & Headers** | `crates/s3a-edge/src/header.rs` | §2.2, §2.4 | `FileHeader` (64 B), `DualFileHeader` (512 B), `CommonTileHeader` (64 B), and `UltraCompactTileHeader` (32 B). |
+| **Record Layouts** | `crates/s3a-edge/src/records.rs` | §5, §6, §7 | Zero-copy Pod records: `CompactEdgeSensorRecord` (16 B), `EquipmentEventRecord` (32 B), `ConfigEntryRecord` (32 B), `DeviceIdentityRecord` (96 B), `EdgeConsentRecord` (64 B), `DeviceSealRecord` (144 B). |
+| **Time-Series Compression** | `crates/s3a-edge/src/timeseries.rs` | §5.1.2 | Delta timestamping, Frame-of-Reference (FoR) quantization, and bit packing (`bit_pack_u16`/`bit_unpack_u16`). Ratio > 2.0x. |
+| **Trust Chain & Signatures** | `crates/s3a-edge/src/trust.rs` | §6.1, §6.2 | On-device SHA-256 seal hash chaining (`compute_seal_hash`, `verify_seal_chain_link`) and optional Ed25519 signing (`sign` feature). |
+| **Crash-Resilient Writer** | `crates/s3a-edge/src/writer.rs` | §3, §4 | Zero-allocation `EdgeWriter<S, TILE_SIZE>` with two-phase sector commit, boot-time atomic recovery, and append+seal state machine. |
+| **Lossless Full Engine Interop** | `crates/s3a-engine/src/edge_import.rs` | §9.2 | `import_edge_archive`: maps micro-tiles losslessly to `HyperTileHeader`, preserves `device_id` tenant provenance, validates seal chain, and skips duplicates. |
+| **Full Engine Mmap Reader** | `crates/s3a-engine/src/lib.rs` | §1.2 | Native recognition of `FLAG_PROFILE_EDGE`, micro-stride slicing, lossless tile promotion (`get_promoted_tile`), and CRC32C/payload hash verification. |
+| **Conformance Vectors** | `crates/s3a-spec-vectors/src/lib.rs` | §11.1 | Official binary `.s3a` vectors and expected json schemas for `MICRO-VEC-01`, `MICRO-VEC-02`, and `MICRO-VEC-03`. |
 
 ### 14.2 Test Matrix & Verification Results
-
-All tests across the entire repository workspace pass with zero failures:
 
 | Test Suite | Test Location | Test Count | Result | Scope / Invariants Tested |
 |:---|:---|:---:|:---:|:---|
@@ -641,8 +639,6 @@ All tests across the entire repository workspace pass with zero failures:
 | `s3a-edge` Writer Tests | `crates/s3a-edge/tests/writer_tests.rs` | 6 | **PASS** | Append/seal roundtrip; **power cut at all 4,160 byte offsets** during tile commit; CRC mismatch rejection; seal chain break detection; Ed25519 signature verify/forge rejection; sensor compression ratio > 2.0x. |
 | Full Engine Edge Interop | `crates/s3a-engine/tests/edge_engine_interop.rs` | 4 | **PASS** | `MmapReader` native edge open & verification; corrupted micro-tile detection; lossless tile promotion & record reading; `import_edge_archive` provenance retention and duplicate skip. |
 | Edge Spec Vectors | `crates/s3a-spec-vectors/src/lib.rs` | 3 | **PASS** | `MICRO-VEC-01` (4KB valid), `MICRO-VEC-02` (power loss recovery), `MICRO-VEC-03` (signed seal chain). |
-| Core & Engine Suite | Workspace crates | 209 | **PASS** | `s3a-core` (43), `s3a-engine` (100), `s3a-pack-scholar` (41), `s3a-pack-wearable` (3), `s3a-simd` (13), `s3a-wasm-snapshot` (5), `scholar_session_join` (1). |
-| **Workspace Total** | `cargo test --workspace` | **228** | **PASS** | **100% green across all crates.** |
 
 ### 14.3 Microcontroller Size & Memory Budget Audit
 

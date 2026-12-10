@@ -97,7 +97,7 @@ FETCH RECORD AT L0:T0:R12 FROM "telemetry.s3a";
 Returns: Single record at stratum level `L0`, tile index `T0`, and record payload offset `R12`. Fails with `not_found` if coordinate exceeds committed tile or record bounds.
 
 ### 3.2 `SIFT TELEMETRY`
-Range sieve over Core Telemetry Hyper-Tiles (Tile 0). Pruned instantly via SIMD min/max timestamp headers.
+Range sieve over Core Telemetry Hyper-Tiles (Tile 0). Tiles outside the range are rejected by `can_reject_tile_time` on the header min/max timestamps.
 ```sql
 SIFT TELEMETRY FROM "fleet.s3a"
 WHERE TIME BETWEEN 1700000000 AND 1700003600

@@ -8,7 +8,7 @@
 2. [S3A-QL vs SQL Physical Paradigm Comparison](#2-s3a-ql-vs-sql-physical-paradigm-comparison)
 3. [Language Grammar & EBNF Specification](#3-language-grammar--ebnf-specification)
 4. [Direct Coordinate Addressing (`FETCH AT`)](#4-direct-coordinate-addressing-fetch-at)
-5. [SIMD Sifting Statements (`SIFT`)](#5-simd-sifting-statements-sift)
+5. [Sifting Statements (`SIFT`)](#5-sifting-statements-sift)
    - [5.1 Telemetry Sifting](#51-telemetry-sifting)
    - [5.2 High-Frequency 1 kHz Robotics Trajectory Sifting](#52-high-frequency-1-khz-robotics-trajectory-sifting)
    - [5.3 3D GIS Survey & Subsurface Topography Mesh Sifting](#53-3d-gis-survey--subsurface-topography-mesh-sifting)
@@ -34,7 +34,7 @@ Unlike relational engines built for row-oriented or columnar B-Trees, S3A struct
 
 ### Core Design Goals:
 * **Zero Allocation & Zero Copy:** S3A-QL queries operate on memory-mapped byte slices (`bytemuck::cast_slice`) with zero heap allocation during scanning.
-* **Deterministic SIMD Sifting:** Queries leverage single-cycle SIMD scalar comparisons on tile header bounding boxes (`can_reject_tile_time`, `can_reject_tile_range`) to skip entire 128 KB tiles in $O(1)$ time.
+* **Header rejection:** Queries call `can_reject_tile_time`, `can_reject_tile_range`, and `can_reject_tile_bloom` (time-range, bounds, and bloom) on tile headers to skip entire 128 KB tiles.
 * **Direct Coordinate Addressability:** S3A-QL supports Excel-style cell addressing (`L<level>:T<tile_id>:R<record_offset>`) for $O(1)$ record lookups.
 * **Native AI Agent Interoperability:** All S3A-QL queries map 1:1 to JSON schemas for LLM tool function calling (`/api/agent/execute`).
 
@@ -46,9 +46,9 @@ Unlike relational engines built for row-oriented or columnar B-Trees, S3A struct
 | :--- | :--- | :--- |
 | **Data Organization** | Tables, Rows, Columns | Page-Aligned 128 KB Hyper-Tiles & 4 KB Micro-Tiles |
 | **Point Lookup** | B-Tree Index Traversal ($O(\log N)$) | Coordinate Address (`L0:T12:R4`) Direct Calculation ($O(1)$) |
-| **Spatial Querying** | R-Tree / PostGIS Spatial Index | Single-Cycle SIMD Simplex Convex Hull Rejection |
-| **Time Filtering** | Partition Scans / Index Scans | SIMD Single-Cycle Min/Max Header Timestamp Filter |
-| **Vector Search** | External Vector Index Plugin (HNSW, IVFFlat) | Native Hardware-Accelerated SIMD Cosine/Dot-Product Sifting |
+| **Spatial Querying** | R-Tree / PostGIS Spatial Index | Bounds rejection (`can_reject_tile_range`) |
+| **Time Filtering** | Partition Scans / Index Scans | Time-range rejection (`can_reject_tile_time`) |
+| **Vector Search** | External Vector Index Plugin (HNSW, IVFFlat) | Scalar `cosine_similarity` / `dot_product` |
 | **Garbage Collection** | Vacuum / Background Compaction | Append-Only Tombstoning & Stratified Hyper-Tile Compactor |
 | **Multi-Tile Merge** | Distributed Join Engine | `FUSE TILES` Primitive with Hull Re-Indexing & Deduplication |
 
@@ -83,9 +83,9 @@ FETCH RECORD AT L0:T4:R12 FROM "telemetry.s3a";
 
 ---
 
-## 5. SIMD Sifting Statements (`SIFT`)
+## 5. Sifting Statements (`SIFT`)
 
-The `SIFT` statement performs single-cycle hardware-accelerated sifting over memory-mapped S3A Hyper-Tiles.
+The `SIFT` statement scans memory-mapped S3A Hyper-Tiles, rejecting tiles with `can_reject_tile_time`, `can_reject_tile_range`, and `can_reject_tile_bloom`.
 
 ### 5.1 Telemetry Sifting
 Sifts time-series telemetry records filtering by sensor, metric, and timestamp bounds.
@@ -99,7 +99,7 @@ WHERE TIME BETWEEN 1000 AND 5000
 ```
 
 ### 5.2 High-Frequency 1 kHz Robotics Trajectory Sifting
-Sifts high-frequency kinematics records (6 DoF pose, orientation quaternions, linear/angular velocity) using 3D Simplex Convex Hull SIMD rejection.
+Sifts high-frequency kinematics records (6 DoF pose, orientation quaternions, linear/angular velocity) using bounds rejection (`can_reject_tile_range`).
 
 ```sql
 SIFT KINEMATICS
@@ -123,7 +123,7 @@ WHERE LATITUDE  BETWEEN 37.770000 AND 37.780000
 ```
 
 ### 5.4 Multi-Dimensional Vector Embedding Similarity Sifting
-Sifts multi-dimensional vector embeddings using hardware-accelerated AVX2 / ARM Neon SIMD kernels (`cosine_similarity` or `dot_product`).
+Sifts multi-dimensional vector embeddings with the scalar functions `cosine_similarity` or `dot_product`.
 
 ```sql
 SIFT EMBEDDINGS

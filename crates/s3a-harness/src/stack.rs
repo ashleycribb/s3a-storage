@@ -5,7 +5,7 @@
 //! Architectural Guarantees:
 //! 1. Real Health Checks: A service is reported as `Up` strictly after an actual network health
 //!    check (TCP port + response verification). Failed checks override any "running" label.
-//! 2. Zero Secrets in Config/Logs: Secrets stay strictly in the OS SecretStore or environment variables.
+//! 2. Zero Secrets in Config/Logs: Secrets stay in environment variables. The only secret store is MemorySecretStore.
 //!    Config parsing and docker-compose generation enforce zero plaintext secrets.
 //! 3. Cross-Platform: Works identically on Linux and Windows.
 //! 4. Core Isolation: Zero stack code in `s3a-core` or `s3a-engine`.
@@ -448,7 +448,7 @@ impl StackConfig {
         format!(
             r#"# S3A One-Command Self-Hosted Stack Configuration
 # Secrets (GEMINI_API_KEY, ANTHROPIC_API_KEY, etc.) must NEVER be placed in this file.
-# They stay strictly in environment variables or SecretStore.
+# They stay in environment variables. The only secret store is MemorySecretStore.
 
 [stack]
 name = "{name}"
