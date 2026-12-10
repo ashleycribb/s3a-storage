@@ -8,6 +8,7 @@
 
 ### Specification Changelog
 
+- **§12 layout bounds**: Tile 12 (`academic_papers`) and tile 13 (`research_graph`) have `current_layout_version = 2` and `min_supported_layout_version = 1`. After the version-0 alias, a `record_layout_version` strictly greater than that tile type's `current_layout_version` is rejected with `UnsupportedLayoutVersion`. Every other registered tile type stays at `current_layout_version = 1`. No on-disk bytes change.
 - **v1.5-draft (October 2026)**:
   - **Crypto-agility (§14.5.4, registry.md §6, item 9)**: algorithm ID registry with statuses (recommended, allowed, deprecated, reserved) and a deprecation policy. Optional `seal_hash_alg` / `sig_alg` keys in the about entry; readers reject unknown and reserved IDs. ML-DSA (FIPS 204) IDs are reserved. Additive: absent keys mean SHA-256 as before, no seal-hash change. New suite `vectors-1.5`.
   - **Compaction conservation (§6.1)**: same-key records are no longer collapsed (that was data loss), there is a hard from-disk live-record gate, and manifests are dropped on rewrite. Sealer-generated tiles now get unique tile IDs, so sealed files with a manifest compact instead of being quarantined. New suite `vectors-1.4`.
@@ -790,7 +791,7 @@ The `s3a-cli tour <file>` command provides a high-level, interactive, read-only 
    - Each tile declares its layout version in `HyperTileHeader.record_layout_version`.
    - **Version 0 Compatibility Alias**: Readers MUST treat `record_layout_version == 0` as a legacy compatibility alias for version `1`.
    - Writers MUST write `record_layout_version >= 1`.
-2. **Fail-Closed Boundary Rules** (in this specification version every tile type has `current_layout_version = 1` and `min_supported_layout_version = 1`, so after the version-0 alias any `record_layout_version > 1` MUST be rejected with `UnsupportedLayoutVersion`):
+2. **Fail-Closed Boundary Rules** (in this specification version every registered tile type has `min_supported_layout_version = 1`. `current_layout_version` is `1` except tile 12 (`academic_papers`) and tile 13 (`research_graph`), which have `current_layout_version = 2`. After the version-0 alias, a `record_layout_version` strictly greater than that tile type's `current_layout_version` MUST be rejected with `UnsupportedLayoutVersion`):
    - If a tile's layout version is strictly less than the reader's `min_supported_layout_version`, the reader MUST reject the tile.
    - If a tile's layout version is strictly greater than the reader's `current_layout_version`, the reader MUST reject the tile.
 3. **Non-Breaking Evolution**:
