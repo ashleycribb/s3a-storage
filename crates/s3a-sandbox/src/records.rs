@@ -165,7 +165,7 @@ pub enum WorkQueueRecord {
     Result(ResultRecord),
 }
 
-/// Computes a deterministic ed25519-compatible signature or HMAC digest for testing & verification.
+/// Computes a deterministic SHA-256 digest for testing & verification.
 pub fn compute_record_signature(
     record_type: u16,
     job_id: &[u8; 16],

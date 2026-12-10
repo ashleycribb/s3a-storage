@@ -29,50 +29,6 @@ pub fn dot_product(a: &[f32], b: &[f32]) -> f32 {
     total
 }
 
-/// Calculates squared Euclidean distance between two float slices.
-pub fn euclidean_distance_sq(a: &[f32], b: &[f32]) -> f32 {
-    let len = a.len().min(b.len());
-    let mut sum0 = 0.0f32;
-    let mut sum1 = 0.0f32;
-    let mut sum2 = 0.0f32;
-    let mut sum3 = 0.0f32;
-
-    let chunks_a = a[..len].chunks_exact(4);
-    let chunks_b = b[..len].chunks_exact(4);
-    let remainder_a = chunks_a.remainder();
-    let remainder_b = chunks_b.remainder();
-
-    for (ca, cb) in chunks_a.zip(chunks_b) {
-        let d0 = ca[0] - cb[0];
-        let d1 = ca[1] - cb[1];
-        let d2 = ca[2] - cb[2];
-        let d3 = ca[3] - cb[3];
-
-        sum0 += d0 * d0;
-        sum1 += d1 * d1;
-        sum2 += d2 * d2;
-        sum3 += d3 * d3;
-    }
-
-    let mut total = sum0 + sum1 + sum2 + sum3;
-    for (x, y) in remainder_a.iter().zip(remainder_b.iter()) {
-        let d = x - y;
-        total += d * d;
-    }
-    total
-}
-
-fn sqrt_approx(x: f32) -> f32 {
-    if x <= 0.0 {
-        return 0.0;
-    }
-    let mut guess = x;
-    for _ in 0..10 {
-        guess = 0.5 * (guess + x / guess);
-    }
-    guess
-}
-
 /// Calculates cosine similarity between two float slices.
 pub fn cosine_similarity(a: &[f32], b: &[f32]) -> f32 {
     let dot = dot_product(a, b);
@@ -82,8 +38,8 @@ pub fn cosine_similarity(a: &[f32], b: &[f32]) -> f32 {
     if norm_a <= 0.0 || norm_b <= 0.0 {
         0.0
     } else {
-        let sqrt_a = sqrt_approx(norm_a);
-        let sqrt_b = sqrt_approx(norm_b);
+        let sqrt_a = f32::sqrt(norm_a);
+        let sqrt_b = f32::sqrt(norm_b);
         if sqrt_a <= 0.0 || sqrt_b <= 0.0 {
             0.0
         } else {
@@ -194,14 +150,6 @@ mod tests {
         let b = [2.0, 0.5, 1.0, -1.0, 2.0];
         // 2 + 1 + 3 - 4 + 10 = 12
         assert_eq!(dot_product(&a, &b), 12.0);
-    }
-
-    #[test]
-    fn test_euclidean_distance_sq() {
-        let a = [1.0, 2.0, 3.0];
-        let b = [4.0, 6.0, 3.0];
-        // (3)^2 + (4)^2 + (0)^2 = 25
-        assert_eq!(euclidean_distance_sq(&a, &b), 25.0);
     }
 
     #[test]
