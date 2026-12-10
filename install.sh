@@ -116,9 +116,16 @@ fi
 
 mkdir -p "${INSTALL_DIR}"
 echo "Extracting binary to ${INSTALL_DIR}..."
-tar -xzf "${TMP_DIR}/${ARCHIVE_NAME}" -C "${INSTALL_DIR}" s3a s3a-cli 2>/dev/null || tar -xzf "${TMP_DIR}/${ARCHIVE_NAME}" -C "${INSTALL_DIR}"
+# Release tarballs are `tar -C "$STAGE_DIR" .`, so the member is `./s3a`.
+if ! tar -xzf "${TMP_DIR}/${ARCHIVE_NAME}" -C "${INSTALL_DIR}" ./s3a; then
+  echo "Error: failed to extract s3a from ${ARCHIVE_NAME}" >&2
+  exit 1
+fi
 
-chmod +x "${INSTALL_DIR}/s3a" "${INSTALL_DIR}/s3a-cli" 2>/dev/null || true
+if ! chmod +x "${INSTALL_DIR}/s3a"; then
+  echo "Error: failed to mark ${INSTALL_DIR}/s3a executable" >&2
+  exit 1
+fi
 
 # Check PATH
 if [[ ":$PATH:" != *":${INSTALL_DIR}:"* ]]; then
@@ -129,9 +136,15 @@ if [[ ":$PATH:" != *":${INSTALL_DIR}:"* ]]; then
 fi
 
 echo ""
+# `--version` is not a command (exit 1). `help` prints the version banner and exits 0.
+if ! "${INSTALL_DIR}/s3a" help; then
+  echo "Error: ${INSTALL_DIR}/s3a did not run" >&2
+  exit 1
+fi
+
+echo ""
 echo "================================================="
 echo "S3A installed successfully!"
-"${INSTALL_DIR}/s3a" --version || true
 echo ""
 echo "Next steps:"
 echo "  1. Initialize your first vault:"
