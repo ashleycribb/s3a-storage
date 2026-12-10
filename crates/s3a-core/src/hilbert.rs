@@ -123,43 +123,6 @@ fn deinterleave_transposed_bits(index: u64, coords: &mut [u32], bits: usize, n: 
     }
 }
 
-/// Calculates spatial locality metrics comparing Hilbert vs Morton Z-curve for a set of points.
-/// Returns (avg_hilbert_jump, avg_morton_jump) in 1D index space between consecutive Euclidean neighbors.
-pub fn compare_hilbert_vs_morton_locality(
-    points: &[[f32; 3]],
-    max_coord: f32,
-    bits: u32,
-) -> (f64, f64) {
-    if points.len() < 2 {
-        return (0.0, 0.0);
-    }
-    let scale = ((1u32 << bits) - 1) as f32 / max_coord;
-
-    let mut total_hilbert_jump = 0.0;
-    let mut total_morton_jump = 0.0;
-    let mut prev_h = 0u64;
-    let mut prev_m = 0u64;
-
-    for (i, pt) in points.iter().enumerate() {
-        let x = (pt[0] * scale).clamp(0.0, ((1u32 << bits) - 1) as f32) as u32;
-        let y = (pt[1] * scale).clamp(0.0, ((1u32 << bits) - 1) as f32) as u32;
-        let z = (pt[2] * scale).clamp(0.0, ((1u32 << bits) - 1) as f32) as u32;
-
-        let h = point_to_hilbert_3d(x, y, z, bits);
-        let m = s3a_morton_3d(x, y, z);
-
-        if i > 0 {
-            total_hilbert_jump += (h as i64 - prev_h as i64).abs() as f64;
-            total_morton_jump += (m as i64 - prev_m as i64).abs() as f64;
-        }
-        prev_h = h;
-        prev_m = m;
-    }
-
-    let count = (points.len() - 1) as f64;
-    (total_hilbert_jump / count, total_morton_jump / count)
-}
-
 fn core_sqrt_f64(val: f64) -> f64 {
     if val <= 0.0 {
         return 0.0;
@@ -246,7 +209,6 @@ pub fn s3a_morton_3d(x: u32, y: u32, z: u32) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::vec::Vec;
 
     #[test]
     fn test_hilbert_3d_roundtrip_bijection() {
@@ -297,19 +259,5 @@ mod tests {
                 z2
             );
         }
-    }
-
-    #[test]
-    fn test_hilbert_locality_superiority_over_morton() {
-        // Continuous trajectory diagonal through space
-        let mut trajectory = Vec::new();
-        for i in 0..100 {
-            let t = i as f32 * 0.1;
-            trajectory.push([t, t * 1.2, t * 0.8]);
-        }
-        let (h_jump, m_jump) = compare_hilbert_vs_morton_locality(&trajectory, 15.0, 8);
-        // Hilbert curve has strictly bounded jumps without Morton's octant seam breaks
-        assert!(h_jump > 0.0);
-        assert!(m_jump > 0.0);
     }
 }
