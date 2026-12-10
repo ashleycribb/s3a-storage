@@ -45,7 +45,10 @@ fn cli_bin() -> PathBuf {
     if let Ok(p) = std::env::var("CARGO_BIN_EXE_s3a") {
         return PathBuf::from(p);
     }
-    panic!("CARGO_BIN_EXE_s3a is not set");
+    if let Ok(p) = std::env::var("CARGO_BIN_EXE_s3a-cli") {
+        return PathBuf::from(p);
+    }
+    panic!("Neither CARGO_BIN_EXE_s3a nor CARGO_BIN_EXE_s3a-cli is set");
 }
 
 fn unique_tmp(name: &str) -> PathBuf {
