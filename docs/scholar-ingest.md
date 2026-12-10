@@ -12,7 +12,7 @@ All Scholar Pack domain data is mapped into dedicated Hyper-Tiles (10–15) behi
 | :--- | :---: | :--- | :---: | :--- |
 | `xapi_statement_log`, `human_rework_decisions` | **10** | `HumanLrsRecord` | 64B | Researcher feedback, xAPI actions, approval/rework decisions |
 | `reasoning_paths`, `hallucination_events` | **11** | `AiTraceRecord` | 64B | AI agent steps, hallucination flags, bilateral cross-trace pointers |
-| `source_package_papers`, literature DOIs | **12** | `AcademicPaperRecord` | 64B | Literature corpus, 3D semantic topic coordinates, citation counts |
+| `source_package_papers`, literature DOIs | **12** | `ScholarPaperRecord` | 64B hdr | Layout v2 (`record_layout_version = 2`): 64-byte `ScholarPaperBlobHeader` plus UTF-8 JSON |
 | `scholar_advisor_edges`, `scholar_brain_edges` | **13** | `ResearchGraphEdgeRecord` | 64B | Subject-predicate-object knowledge graph relations & weights |
 | `workspace.json`, project context | **14** | `SrsWorkspaceRecord` | 64B | Active research question, topic centroid, collection bitmasks |
 | Container / Batch Metadata | **15** | `SrsManifestHeader` | 512B | Authoritative SRS snapshot manifest, Project/Snapshot UUIDs, CRC32C |
