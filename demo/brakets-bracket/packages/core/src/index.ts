@@ -3,4 +3,3 @@
  */
 export * from "./ids";
 export * from "./tournament";
-export * from "./finals";

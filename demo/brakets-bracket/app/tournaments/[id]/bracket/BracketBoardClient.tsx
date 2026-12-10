@@ -423,7 +423,7 @@ export function BracketBoardClient({
     <section className={`desk-shell${isEmbed ? " desk-shell--embed" : ""}`}>
       {isEmbed ? null : (
         <header className="desk-header">
-          <div className="font-display font-bold text-xl tracking-wider text-accent uppercase">
+          <div className="desk-wordmark">
             BRAKETS
           </div>
           <div>
