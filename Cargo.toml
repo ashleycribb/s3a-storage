@@ -9,6 +9,7 @@ members = [
     "crates/s3a-cabi",
     "crates/s3a-cli",
     "crates/s3a-harness",
+    "crates/s3a-agentfile-verify",
     "crates/s3a-pack-scholar",
     "crates/s3a-pack-wearable",
     "crates/s3a-pack-robotics",

@@ -241,6 +241,36 @@ pub fn load_agent_charter_with_manual(
 
     let charter: AgentCharter = serde_json::from_slice(&raw_charter)?;
 
+    // NA-10: the loader used to verify only the job manual. A stored
+    // charter is a record like any other: its schema, agent binding,
+    // and tools are load-checked too, or a tampered charter loads
+    // silently. (Vectors err_charter_bad_schema, err_charter_wrong_agent,
+    // and err_charter_tile18_tools exposed this.)
+    if charter.schema != AGENT_CHARTER_SCHEMA || charter.version != AGENT_CHARTER_VERSION {
+        return Err(StoreError::Validation(format!(
+            "Invalid charter schema/version in '{}'",
+            AGENT_CHARTER_KEY
+        )));
+    }
+    let tile18_rec = load_matching_tile18_record(&path, name)?;
+    if charter.agent_name != name || charter.agent_id != format_agent_id(tile18_rec.agent_id) {
+        return Err(StoreError::Validation(format!(
+            "Charter '{}' does not belong to agent '{}'",
+            charter.agent_name, name
+        )));
+    }
+    for tool_name in &charter.tools {
+        let bit = tool_bit_for_name(tool_name).ok_or_else(|| {
+            StoreError::Validation(format!("Unknown tool '{}' in charter", tool_name))
+        })?;
+        if (tile18_rec.denied_tool_mask & bit) != 0 || (tile18_rec.allowed_tool_mask & bit) == 0 {
+            return Err(StoreError::Validation(format!(
+                "Tool '{}' is not permitted by Tile 18 masks for agent '{}'",
+                tool_name, name
+            )));
+        }
+    }
+
     let manual_text = match &charter.job_manual {
         None => None,
         Some(meta) => {
