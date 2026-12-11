@@ -973,7 +973,7 @@ Notes: Reserved placeholder. The NA-09 run must fill in this entry in place (add
 
 ## NA-10-agent-file-conformance, 2026-12-11 02:04
 
-Status: implemented, local commits only (not pushed). OS: Linux (x86_64 VM).
+Status: implemented, pushed, PR #309, squash-merged as `e229886` (2026-12-11; status corrected by NA-15). OS: Linux (x86_64 VM).
 Base: `f503374b4` ("Remove unused slab allocator, conformance scripts, and Hilbert locality helper. (#304)"). Branch: `feat/na-10-agent-file-conformance`.
 Commits:
   - `e574b72` fail-first tests + verifier skeleton + vectors + prompt file (vector `.s3a` files folded in by fixup + autosquash; see Notes)
@@ -1322,3 +1322,51 @@ Notes:
   - Confirmed none of the files under "Coordination with Dave's work" were modified (`named_agent.rs` only called; `mcp.rs`, `tools.rs`, `store.rs`, `agent.rs` untouched; registry/scholar/core/engine crates untouched).
   - Confirmed listing writes nothing: case 6 checks bytes and mtimes of the agent, human-registry, and client-identity files across text, JSON, and `--no-summary` runs.
   - Known limit: the summary reports counts and statuses only; it cannot tell whether a charter, rubric, or limit is good, only whether it is present and what it counts.
+
+## NA-15-conformance-v2-bad-seal, 2026-12-11 12:52
+
+Status: implemented, local commits only (not pushed; push route is Ashley's call, update this line with push status and PR number once they exist). OS: Linux (x86_64 VM).
+Base: `e229886` ("Feat/na 10 agent file conformance (#309)"). Branch: `feat/na-15-conformance-v2-bad-seal`. Run ahead of the blocked NA-11–13 with Ashley's approval (2026-12-11); touches none of Dave's files.
+Compare: https://github.com/ashleycribb/s3a-storage/compare/main...feat/na-15-conformance-v2-bad-seal
+Commits:
+  - `4808c09` fail-first tests + minimal v2 vectors (41 cases) + prompt file
+  - `72e8a28` implementation (verifier `bad_seal` fail-closed, spec amendment)
+  - `e9f8c00` rustfmt clean for the verifier test
+  - this LOG entry (NA-10 status correction + NA-15 entry)
+Files changed: `crates/s3a-agentfile-verify/src/lib.rs` (`BadSeal` class + fail-closed seal check only), `docs/named-agent-file-v1.md` (amendment note, §3.7 seal rule, §3.9 `bad_seal` row, §22 step 1), `conformance/named-agent-v2/**` (new: README, expects.json, generate.sh, manifest.json, 41 case dirs, 84 `.s3a` files), `crates/s3a-agentfile-verify/tests/named_agent_v1_vectors.rs` (v1+v2 runner, directory-walk spec coverage), `crates/s3a-harness/tests/agent_file_conformance_harness_test.rs` (v1+v2 runner, `bad_seal` classifier), `prompts/named-agents/NA-15-conformance-v2-bad-seal.md`, `prompts/LOG.md`. No harness source changed; no new dependencies (none added, workspace or otherwise).
+Baseline (base `e229886`, before any change):
+  - `cargo test -p s3a-agentfile-verify --test named_agent_v1_vectors`: 4 passed, 0 failed.
+  - `cargo test -p s3a-harness --test agent_file_conformance_harness_test`: 1 passed, 0 failed.
+  - `cargo test -p s3a-harness --no-fail-fast`: 320 passed, 1 failed — `proxy_tests::test_sandbox_env_contains_no_secrets` (sandbox worker subprocess: Permission denied, os error 13, in this VM; pre-existing environment failure, passed in the final run).
+Fail-first result (`4808c09`):
+  - `cargo test -p s3a-agentfile-verify --test named_agent_v1_vectors`: 4 passed, 1 failed. `named_agent_v2_vectors` FAILED at `err_seal_corrupt`: "case err_seal_corrupt: expected error bad_seal, got ok report Report { outcome: \"ok\", ..., sealed: Some(false), ... }" — the fail-open seal, exactly as required. v1 vectors, independence, spec coverage (directory walk), and grants-nothing passed.
+  - `cargo test -p s3a-harness --test agent_file_conformance_harness_test`: 2 passed, 0 failed (v1 and v2; the harness already fails closed on seals).
+Checks after final change:
+  - `cargo test -p s3a-agentfile-verify --test named_agent_v1_vectors`: 5 passed, 0 failed (v1 40 cases + v2 41 cases, independence, spec coverage, grants-nothing). `err_seal_corrupt` reports `bad_seal`.
+  - `cargo test -p s3a-harness --test agent_file_conformance_harness_test`: 2 passed, 0 failed (v1 + v2 through the harness loaders; `err_seal_corrupt` classified `bad_seal` — the two implementations agree).
+  - `cargo test -p s3a-harness --no-fail-fast`: EXIT 0, 322 passed, 0 failed (+2 vs baseline: the new v2 harness test, and the baseline proxy sandbox failure passing this run). No regressions.
+  - `cargo test -p s3a-harness --test agent_charter_test`: 11 passed, 0 failed.
+  - `cargo clippy --no-deps -p s3a-agentfile-verify --lib --bins --tests -- -D warnings`: exit 0. `cargo clippy --no-deps -p s3a-harness --lib --bins --tests -- -D warnings`: exit 0.
+  - `cargo fmt -p s3a-agentfile-verify -p s3a-harness -- --check`: exit 0 (after `e9f8c00`).
+  - Pre-existing warning, not in files touched: `s3a-engine` lib unused-variable `effective_version` (`crates/s3a-engine/src/lib.rs:1098`).
+  - v1 frozen proof: `git diff e229886..HEAD --stat -- conformance/named-agent-v1/` is empty (zero changes). `git diff e229886..HEAD --name-only -- crates/s3a-harness/src/` is also empty.
+  - Vector size: v2 is 30,452,176 bytes logical (29.04 MiB), 41 cases, 84 `.s3a` files — vs v1 93,498,720 bytes (89.17 MiB), 40 cases, 118 files. See Notes for the size-target deviation.
+Mutation checks (each on its own, restored after; verifier v2 test unless noted):
+  - M1 (required: restore the old `.unwrap_or(false)` seal handling): FAILED at `err_seal_corrupt` (expected `bad_seal`, got ok report with `sealed: Some(false)`). Killed.
+  - M2 (verifier skips `prev_sha256` chain checks, `check_prev` returns Ok): FAILED at `err_client_chain_broken` (expected `chain_broken`, got ok). Killed.
+  - M3 (verifier skips cryptographic signature verification, shape checks kept): FAILED at `err_amendment_bad_signature` (expected `bad_signature`, got ok). Killed.
+  - M4 (one byte of a v2 vector file flipped, `good_minimal` agent file offset 1000): FAILED (SHA-256 mismatch for `files/good_minimal/agents/VectorAgent.s3a`). Byte flipped back; SHA-256 re-verified against the manifest. Killed.
+  - M5 (delete one schema string from the spec doc, `s3a.agent.memory.amendment`): `spec_covers_harness_constants` FAILED (missing `s3a.agent.memory.amendment`; found 35 constants by directory walk). Killed.
+  - Restored after each mutation: verifier test 5 passed, 0 failed. No mutation scripts or output committed.
+Anti-fabrication grep:
+  - Grep for test agent names/seeds/session (`VectorAgent`, `na-10-test-seed`, `11111111-1111-4111`) in `crates/s3a-agentfile-verify/src/` and `crates/s3a-harness/src/agent_summary.rs`: zero matches.
+Test changes:
+  - Existing test files edited in the fail-first commit `4808c09`, each with its reason: (a) both conformance suites generalized from the v1 manifest to a per-version runner and gained a v2 test (`named_agent_v2_vectors`, `named_agent_v2_vectors_harness`) — required to run the new set while keeping v1 coverage; (b) verifier spec-coverage test walks `crates/s3a-harness/src/` recursively at runtime instead of the hardcoded 11-module list — NA-15 requirement (the NA-10 guessed list named a module that does not exist); the walk finds 35 constants, all in the spec; (c) harness classifier learned `sealed verification failed` -> `bad_seal`, checked first — the classifier edit the fix forces, listed here as required; it entered in the fail-first commit so the harness side passed fail-first and only the verifier failed.
+  - Edits to fail-first tests after the fail-first commit: exactly one, in `e9f8c00` — rustfmt reflowed one `version_dir("named-agent-v1").join(...)` chain in `spec_and_report_grant_nothing` across three lines. Formatting only; no assertion, case, or expectation changed.
+  - No other existing tests, fixtures, or frozen vectors changed. The v1 directory is byte-untouched (proof above).
+Notes:
+  - Size target missed, flagged: the prompt targeted ≤ ~20 MB logical; v2 is 30,452,176 bytes (29.04 MiB). The floor is structural: the engine writes one 128 KiB tile per record write (init alone is 131,584 bytes), so every case costs at least its write count in tiles, and each tamper rewrite adds a tile. The two integration cases alone are 5.94 MiB (`good_full_scholar` 2,508,288 + `good_sealed` 3,427,744); the sealed family (`good_install_receipt` + two receipt errors + `err_seal_corrupt`) is another ~4.1 MiB because sealing adds ~5 tiles. `s3a compact` does not shrink these files — tested on five cases, output grew in every one (e.g. `good_minimal` 262,656 -> 393,728; the compactor preserves tile count). 29.04 MiB is a 3.07x shrink from v1's 89.17 MiB with one more case; hitting ~20 MiB would require dropping the full/sealed integration cases or a packed-layout generation method the harness itself never produces. Ashley's call.
+  - Minimal-shape changes, flagged: `good_revoked_key` / `good_missing_registry` use a minimal signed agent (amendment, assessment signature, limits, manifest) instead of the fully populated agent — every signature status present still reads `key_revoked` / `key_not_registered`, but contract/certificate statuses are no longer exercised in those two cases (they remain covered in `good_full_scholar`). `good_install_receipt` installs a sealed charter+manifest agent (install requires a manifest; a sealed charter-only source is refused). `err_assessment_wrong_agent` tampers a self assessment instead of a human one. All other cases keep their v1 tamper and error class on the smallest stage that contains their streams.
+  - `err_seal_corrupt` flips the last byte of the sealed footer index (file length - 65, immediately before the 64-byte endcap), so `verify_sealed_archive` errors with a footer index hash mismatch. Verified empirically that flipping an endcap byte instead only rebuilds the directory by scanning and reads unsealed (not an error) — the spec §3.7 now says so explicitly.
+  - The v2 `generate.sh` was run end to end twice from scratch (41 cases both times, identical logical size); the second run caught and fixed a stage-directory cleanup bug (`rm -rf "$STAGE"` before recreating it, so a reused scratch dir cannot leak stale stage roots).
+  - The repo's `.gitignore` `*.s3a` rule required `git add -f` for the 84 vector files, as in NA-10.
