@@ -134,8 +134,8 @@ S3A includes native support for the **Model Context Protocol (MCP 2024-11-05)** 
 **The MCP server is read-only by default.** An AI tool that connects can query and inspect an archive, and it cannot change it. The write tools are neither listed nor callable unless you start the server with the explicit `--allow-writes` flag (off by default):
 
 ```bash
-s3a-cli mcp-server production.s3a                  # read-only (default)
-s3a-cli mcp-server production.s3a --allow-writes   # also exposes insert, delete, compact and export
+s3a mcp-server production.s3a                  # read-only (default)
+s3a mcp-server production.s3a --allow-writes   # also exposes insert, delete, compact and export
 ```
 
 Register S3A in Claude Desktop, Cursor, or Gemini (read-only):
@@ -143,7 +143,7 @@ Register S3A in Claude Desktop, Cursor, or Gemini (read-only):
 {
   "mcpServers": {
     "s3a-storage": {
-      "command": "s3a-cli.exe",
+      "command": "s3a.exe",
       "args": ["mcp-server", "production.s3a"]
     }
   }

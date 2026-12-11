@@ -100,15 +100,18 @@ def _write_exe(path: Path, body: str) -> None:
     path.chmod(path.stat().st_mode | stat.S_IEXEC)
 
 
-def _payload(tmp_path: Path) -> tuple[Path, Path]:
+def _payload(tmp_path: Path, *, s3a_body: str | None = "#!/bin/sh\necho s3a-test\n") -> tuple[Path, Path]:
     stage = tmp_path / "stage"
     stage.mkdir()
-    (stage / "s3a").write_text("#!/bin/sh\necho s3a-test\n", encoding="utf-8")
-    (stage / "s3a-cli").write_text("#!/bin/sh\necho s3a-cli-test\n", encoding="utf-8")
+    # Same layout as release.yml: `tar -C "$STAGE_DIR" .` stores `./s3a`, not a bare `s3a` member.
+    if s3a_body is None:
+        (stage / "README.txt").write_text("no binary\n", encoding="utf-8")
+    else:
+        (stage / "s3a").write_text(s3a_body, encoding="utf-8")
     archive_name = "s3a-x86_64-unknown-linux-gnu.tar.gz"
     archive = tmp_path / archive_name
     subprocess.run(
-        ["tar", "-czf", str(archive), "-C", str(stage), "s3a", "s3a-cli"],
+        ["tar", "-czf", str(archive), "-C", str(stage), "."],
         check=True,
     )
     listed = subprocess.run(
@@ -130,6 +133,7 @@ def _run_install(
     extra_env: dict[str, str] | None = None,
     darwin_x64: bool = False,
     cargo_exit: int = 0,
+    s3a_body: str | None = "#!/bin/sh\necho s3a-test\n",
 ) -> subprocess.CompletedProcess[str]:
     bindir = tmp_path / "bin"
     bindir.mkdir()
@@ -139,7 +143,7 @@ def _run_install(
     _write_exe(bindir / "cargo", _CARGO_SH)
     if darwin_x64:
         _write_exe(bindir / "uname", _UNAME_DARWIN_X64)
-    archive, checksum = _payload(tmp_path)
+    archive, checksum = _payload(tmp_path, s3a_body=s3a_body)
     home = tmp_path / "home"
     home.mkdir()
     env = {
@@ -278,6 +282,25 @@ def test_install_sh_installs_when_tag_archive_and_checksum_match(tmp_path: Path)
     assert (tmp_path / "home" / ".local" / "bin" / "s3a").exists()
     assert _cargo_log(tmp_path) == ""
     assert "v9.9.9-repro" in _curl_log(tmp_path)
+
+
+@needs_bash
+def test_install_sh_fails_when_archive_has_no_s3a_member(tmp_path: Path) -> None:
+    proc = _run_install(tmp_path, "ok", s3a_body=None)
+    text = _combined(proc)
+    assert proc.returncode != 0
+    assert "installed successfully" not in text
+    assert "failed to extract s3a" in text
+    assert not (tmp_path / "home" / ".local" / "bin" / "s3a").exists()
+
+
+@needs_bash
+def test_install_sh_fails_when_installed_binary_does_not_run(tmp_path: Path) -> None:
+    proc = _run_install(tmp_path, "ok", s3a_body="#!/bin/sh\nexit 1\n")
+    text = _combined(proc)
+    assert proc.returncode != 0
+    assert "installed successfully" not in text
+    assert "did not run" in text
 
 
 def test_install_ps1_does_not_invent_a_tag_or_hand_arm64_the_x64_zip() -> None:

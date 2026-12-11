@@ -5,7 +5,7 @@ Executes across all 5 curated open-access cases in `paperlab/cases/`:
 1. 3Pass intake & text-layer verification (`pdf-verified` vs. `held, review` blocks)
 2. `paperlab check` (network/existence checklist)
 3. `paperlab verify` (presence % and table-pairing %)
-4. `paperlab ingest-s3a` + `s3a-cli verify --json`
+4. `paperlab ingest-s3a` + `s3a verify --json`
 5. `paperlab.rules.guard_output` enforcement on all generated reports
 
 Outputs both a JSON report and a Markdown evaluation table.
@@ -47,13 +47,15 @@ CORPUS_SPECS = [
 
 def _find_s3a_cli() -> str:
     candidates = [
-        S3A_REPO / "target" / "debug" / "s3a-cli.exe",
-        S3A_REPO / "target" / "release" / "s3a-cli.exe",
+        S3A_REPO / "target" / "debug" / "s3a.exe",
+        S3A_REPO / "target" / "debug" / "s3a",
+        S3A_REPO / "target" / "release" / "s3a.exe",
+        S3A_REPO / "target" / "release" / "s3a",
     ]
     for cand in candidates:
         if cand.exists():
             return str(cand)
-    return "s3a-cli"
+    return "s3a"
 
 
 def _run_3pass_verification(case_dir: Path, wiki_dir: Path) -> Dict[str, Any]:
@@ -221,7 +223,7 @@ def render_markdown_table(results: List[Dict[str, Any]]) -> str:
         "",
         "Strict adherence to PaperLab rules: open-access papers only, MIT/Apache/BSD reference code, no committed restricted PDFs, and zero AI verdict claims.",
         "",
-        "| Paper ID | Domain Category | 3Pass Path | Verified Block % (Held Count) | PaperLab Presence % | Table-Pairing % | `needs-a-human` Flags | Sandbox Validated | S3A Archive (`s3a-cli verify --json`) |",
+        "| Paper ID | Domain Category | 3Pass Path | Verified Block % (Held Count) | PaperLab Presence % | Table-Pairing % | `needs-a-human` Flags | Sandbox Validated | S3A Archive (`s3a verify --json`) |",
         "|---|---|---|---|---|---|---|---|---|",
     ]
     for row in results:

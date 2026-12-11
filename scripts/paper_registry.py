@@ -46,12 +46,14 @@ def _hash64(text: str) -> int:
 
 def _find_s3a_cli() -> str:
     for cand in (
-        S3A_REPO / "target" / "debug" / "s3a-cli.exe",
-        S3A_REPO / "target" / "release" / "s3a-cli.exe",
+        S3A_REPO / "target" / "debug" / "s3a.exe",
+        S3A_REPO / "target" / "debug" / "s3a",
+        S3A_REPO / "target" / "release" / "s3a.exe",
+        S3A_REPO / "target" / "release" / "s3a",
     ):
         if cand.exists():
             return str(cand)
-    return "s3a-cli"
+    return "s3a"
 
 
 def _index_path(registry_archive: Path) -> Path:
@@ -153,7 +155,7 @@ def _sync_archive_tiles(registry_archive: Path, index: Dict[str, Any]) -> None:
             check=False,
         )
         if proc.returncode != 0:
-            raise RuntimeError(f"s3a-cli scholar ingest failed: {proc.stderr.strip() or proc.stdout.strip()}")
+            raise RuntimeError(f"s3a scholar ingest failed: {proc.stderr.strip() or proc.stdout.strip()}")
 
 
 def register_verified_paper(
