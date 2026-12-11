@@ -1,6 +1,7 @@
 //! Conformance vectors for named agent files (spec version 1).
 //!
-//! Every case in `conformance/named-agent-v1/manifest.json` is checked
+//! Every case in `conformance/named-agent-v1/manifest.json` and
+//! `conformance/named-agent-v2/manifest.json` is checked
 //! twice: first its file SHA-256 and size against the manifest (vector
 //! integrity), then its expected outcome against
 //! `verify_agent_root` (case 1). The same manifest is exercised
@@ -24,8 +25,8 @@ fn repo_root() -> PathBuf {
         .join("..")
 }
 
-fn version_dir() -> PathBuf {
-    repo_root().join("conformance").join("named-agent-v1")
+fn version_dir(version: &str) -> PathBuf {
+    repo_root().join("conformance").join(version)
 }
 
 fn sha256_hex(bytes: &[u8]) -> String {
@@ -49,19 +50,20 @@ fn copy_dir_recursive(src: &Path, dst: &Path) {
     }
 }
 
-fn temp_root(case_id: &str) -> PathBuf {
+fn temp_root(version: &str, case_id: &str) -> PathBuf {
     let root = std::env::temp_dir().join(format!(
-        "s3a-agentfile-verify-vectors-{}-{}",
+        "s3a-agentfile-verify-vectors-{}-{}-{}",
         std::process::id(),
+        version,
         case_id
     ));
     let _ = fs::remove_dir_all(&root);
     root
 }
 
-fn manifest_cases() -> Vec<Value> {
-    let manifest = fs::read_to_string(version_dir().join("manifest.json"))
-        .expect("read named-agent-v1 manifest.json");
+fn manifest_cases(version: &str) -> Vec<Value> {
+    let manifest = fs::read_to_string(version_dir(version).join("manifest.json"))
+        .unwrap_or_else(|e| panic!("read {version} manifest.json: {e}"));
     let parsed: Value = serde_json::from_str(&manifest).expect("parse manifest.json");
     parsed["cases"]
         .as_array()
@@ -70,10 +72,10 @@ fn manifest_cases() -> Vec<Value> {
 }
 
 /// Case 1 (vector outcomes) and case 2 (vector integrity): every
-/// manifest case, file hashes first, then the expected outcome.
-#[test]
-fn named_agent_v1_vectors() {
-    let cases = manifest_cases();
+/// manifest case in one version directory, file hashes first, then
+/// the expected outcome.
+fn run_manifest_cases(version: &str) {
+    let cases = manifest_cases(version);
     assert!(!cases.is_empty(), "manifest has no cases");
     for case in &cases {
         let id = case["id"].as_str().expect("case id");
@@ -82,7 +84,7 @@ fn named_agent_v1_vectors() {
         // must equal the manifest before the case is used.
         for file in case["files"].as_array().expect("case files") {
             let rel = file["path"].as_str().expect("file path");
-            let bytes = fs::read(version_dir().join(rel))
+            let bytes = fs::read(version_dir(version).join(rel))
                 .unwrap_or_else(|e| panic!("case {id}: read {rel}: {e}"));
             assert_eq!(
                 sha256_hex(&bytes),
@@ -96,8 +98,8 @@ fn named_agent_v1_vectors() {
             );
         }
         // Case 1: outcome through the independent verifier.
-        let case_dir = version_dir().join("files").join(id);
-        let root = temp_root(id);
+        let case_dir = version_dir(version).join("files").join(id);
+        let root = temp_root(version, id);
         copy_dir_recursive(&case_dir, &root);
         let outcome = expect["outcome"].as_str().expect("expect outcome");
         match outcome {
@@ -126,6 +128,16 @@ fn named_agent_v1_vectors() {
         }
         let _ = fs::remove_dir_all(&root);
     }
+}
+
+#[test]
+fn named_agent_v1_vectors() {
+    run_manifest_cases("named-agent-v1");
+}
+
+#[test]
+fn named_agent_v2_vectors() {
+    run_manifest_cases("named-agent-v2");
 }
 
 /// Case 3 (independence): the verifier crate must not depend on the
@@ -182,24 +194,29 @@ fn verifier_is_independent() {
 fn spec_covers_harness_constants() {
     let spec = fs::read_to_string(repo_root().join("docs").join("named-agent-file-v1.md"))
         .expect("read docs/named-agent-file-v1.md");
-    let modules = [
-        "agent_charter.rs",
-        "agent_memory.rs",
-        "memory_amendment.rs",
-        "agent_assessment.rs",
-        "agent_limits.rs",
-        "agent_manifest.rs",
-        "job_contract.rs",
-        "job_certificate.rs",
-        "human_keys.rs",
-        "client_identity.rs",
-        "agent_install.rs",
-    ];
+    // Walk the harness module directory at runtime: no hardcoded
+    // filename list (NA-15; a guessed list is how NA-10's fail-first
+    // test named a module that does not exist).
     let src_dir = repo_root().join("crates").join("s3a-harness").join("src");
+    let mut module_files: Vec<PathBuf> = Vec::new();
+    let mut stack = vec![src_dir];
+    while let Some(dir) = stack.pop() {
+        for entry in fs::read_dir(&dir).expect("read harness src dir") {
+            let entry = entry.expect("harness src entry");
+            let path = entry.path();
+            if entry.file_type().expect("entry type").is_dir() {
+                stack.push(path);
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                module_files.push(path);
+            }
+        }
+    }
+    module_files.sort();
+    assert!(!module_files.is_empty(), "no harness .rs files found");
     let mut found: BTreeSet<String> = BTreeSet::new();
-    for module in modules {
-        let text = fs::read_to_string(src_dir.join(module))
-            .unwrap_or_else(|e| panic!("read {module}: {e}"));
+    for module_path in &module_files {
+        let text = fs::read_to_string(module_path)
+            .unwrap_or_else(|e| panic!("read {}: {e}", module_path.display()));
         for line in text.lines() {
             let line = line.trim();
             let Some(rest) = line.strip_prefix("pub const ") else {
@@ -244,8 +261,10 @@ fn spec_and_report_grant_nothing() {
         "spec doc lacks the grants-nothing sentence"
     );
     // A report from a good case must have no verdict keys anywhere.
-    let case_dir = version_dir().join("files").join("good_full_scholar");
-    let root = temp_root("good_full_scholar");
+    let case_dir = version_dir("named-agent-v1")
+        .join("files")
+        .join("good_full_scholar");
+    let root = temp_root("named-agent-v1", "good_full_scholar");
     copy_dir_recursive(&case_dir, &root);
     let report = verify_agent_root(&root).expect("good_full_scholar verifies");
     let report_json = serde_json::to_value(&report).expect("report serializes");

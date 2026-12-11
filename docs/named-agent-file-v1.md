@@ -9,6 +9,12 @@ enforced by `crates/s3a-harness/src/` (modules `named_agent`,
 `job_certificate`, `agent_manifest`, `agent_install`, `profile`,
 `agent_summary`), except where a rule is explicitly marked write-time only.
 
+Amended 2026-12-11 (NA-15): the error taxonomy gains a ninth class,
+`bad_seal` (§3.9), and the seal rule is stated fail-closed (§3.7,
+§22 step 1). The on-disk format does not change. Conformance vectors
+for the amended taxonomy live in `conformance/named-agent-v2/`; the
+v1 vector directory is frozen and untouched.
+
 **Every record in a named agent file grants no permission.** A record is a
 record only: it describes a job, a memory, a limit, a contract, or a
 certificate. It never installs anything, never activates anything, never
@@ -154,6 +160,15 @@ with parity on, seal generation 1, a manifest, record roots, title
 still be installed (install requires the source to be sealed and
 verifiable); a sealed file can never be appended to.
 
+A verifier fails closed on seals: if `verify_sealed_archive` errors
+on the agent file (for example a sealed footer index whose hash does
+not match), the load fails with `bad_seal` (§3.9). It never reports
+such a file as merely unsealed. `sealed=false` means only that the
+file verifiably carries no seal; a seal that cannot be verified is a
+different fact, and it is the tamper signal. (A flipped endcap byte
+is not this case: the directory is rebuilt by scanning and the file
+verifiably reads unsealed.)
+
 ### 3.8 Load fails closed
 
 A load that cannot verify every record it reads returns an error, never a
@@ -178,6 +193,7 @@ A verifier reports one of these classes for a failed load:
 | `pin_mismatch` | a pinned hash or id does not match the record it pins (a signature's `contract_sha256`/`assessment_sha256`/`certificate_sha256`/`job_id`/`contract_seq`, a certificate's `contract_sha256`, an assessment's `rubric_sha256`, an amendment target's `sha256`) |
 | `tile18_mismatch` | a value does not match the file's Tile 18 record (missing Tile 18 record for the name, an IRI hash mismatch, an addon-mask mismatch, a charter tool outside the Tile 18 masks) |
 | `bad_key_shape` | a `public_key_hex` or `signature_hex` that is not the required lowercase hex shape, is non-canonical, or is not a valid Ed25519 key/signature encoding |
+| `bad_seal` | the agent file's seal cannot be verified (`verify_sealed_archive` errors, e.g. a sealed footer index hash mismatch); archive-level, not a record signature. Never reported as `sealed=false` |
 
 ## 4. Tile 18: the agent registry record
 
@@ -990,7 +1006,9 @@ An independent verifier checks a root in this order and reports the
 first failure (one error class, §3.9):
 
 1. the agent file exists and holds a Tile 18 record for the name;
-   `agent_id` is FNV-1a of the name (§2, §4);
+   `agent_id` is FNV-1a of the name (§2, §4); the seal verifies or is
+   verifiably absent — a seal that cannot be verified is `bad_seal`
+   (§3.7);
 2. charter and job manual (§5);
 3. long-term memory, then each short-term session in sorted session
    order, then amendments (§6, §7, §21);

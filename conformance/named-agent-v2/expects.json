@@ -1,0 +1,927 @@
+[
+  {
+    "id": "err_amendment_bad_key_shape",
+    "description": "Memory amendment public_key_hex was uppercased (non-canonical).",
+    "agent_name": "VectorAgent",
+    "expect": {
+      "error_class": "bad_key_shape",
+      "outcome": "error"
+    }
+  },
+  {
+    "id": "err_amendment_bad_signature",
+    "description": "Memory amendment signature_hex has one flipped hex digit (well-formed, does not verify).",
+    "agent_name": "VectorAgent",
+    "expect": {
+      "error_class": "bad_signature",
+      "outcome": "error"
+    }
+  },
+  {
+    "id": "err_amendment_target_pin_mismatch",
+    "description": "Long-term memory entry seq 0 (the amendment's correct target) text was changed, so its SHA-256 no longer matches the amendment target's pinned sha256.",
+    "agent_name": "VectorAgent",
+    "expect": {
+      "error_class": "pin_mismatch",
+      "outcome": "error"
+    }
+  },
+  {
+    "id": "err_assessment_sig_pin_mismatch",
+    "description": "Human assessment summary text was changed, so its SHA-256 no longer matches the assessment signature's pinned assessment_sha256.",
+    "agent_name": "VectorAgent",
+    "expect": {
+      "error_class": "pin_mismatch",
+      "outcome": "error"
+    }
+  },
+  {
+    "id": "err_assessment_wrong_agent",
+    "description": "Self assessment agent_name is OtherAgent.",
+    "agent_name": "VectorAgent",
+    "expect": {
+      "error_class": "wrong_agent",
+      "outcome": "error"
+    }
+  },
+  {
+    "id": "err_certificate_pin_mismatch",
+    "description": "Certificate contract_sha256 was replaced with all zeros, so it no longer matches the contract's SHA-256.",
+    "agent_name": "VectorAgent",
+    "expect": {
+      "error_class": "pin_mismatch",
+      "outcome": "error"
+    }
+  },
+  {
+    "id": "err_charter_bad_schema",
+    "description": "Charter schema is s3a.agent.charter.v2.",
+    "agent_name": "VectorAgent",
+    "expect": {
+      "error_class": "bad_schema",
+      "outcome": "error"
+    }
+  },
+  {
+    "id": "err_charter_tile18_tools",
+    "description": "Charter tools were changed to include publish, which the Tile 18 denied_tool_mask forbids for this agent.",
+    "agent_name": "VectorAgent",
+    "expect": {
+      "error_class": "tile18_mismatch",
+      "outcome": "error"
+    }
+  },
+  {
+    "id": "err_charter_wrong_agent",
+    "description": "Charter agent_name is OtherAgent.",
+    "agent_name": "VectorAgent",
+    "expect": {
+      "error_class": "wrong_agent",
+      "outcome": "error"
+    }
+  },
+  {
+    "id": "err_client_bad_schema",
+    "description": "Client identity entry seq 0 has schema s3a.harness.client.v2.",
+    "agent_name": "VectorAgent",
+    "expect": {
+      "error_class": "bad_schema",
+      "outcome": "error"
+    }
+  },
+  {
+    "id": "err_client_chain_broken",
+    "description": "Client identity entry seq 1 has a prev_sha256 of all zeros instead of the SHA-256 of seq 0.",
+    "agent_name": "VectorAgent",
+    "expect": {
+      "error_class": "chain_broken",
+      "outcome": "error"
+    }
+  },
+  {
+    "id": "err_contract_sig_bad_signature",
+    "description": "Contract signature signature_hex has one flipped hex digit (well-formed, does not verify).",
+    "agent_name": "VectorAgent",
+    "expect": {
+      "error_class": "bad_signature",
+      "outcome": "error"
+    }
+  },
+  {
+    "id": "err_contract_sig_chain_broken",
+    "description": "Contract signature seq 0 has a prev_sha256 of all zeros instead of null.",
+    "agent_name": "VectorAgent",
+    "expect": {
+      "error_class": "chain_broken",
+      "outcome": "error"
+    }
+  },
+  {
+    "id": "err_contract_sig_pin_mismatch",
+    "description": "Contract scope text was changed, so its SHA-256 no longer matches the contract signature's pinned contract_sha256.",
+    "agent_name": "VectorAgent",
+    "expect": {
+      "error_class": "pin_mismatch",
+      "outcome": "error"
+    }
+  },
+  {
+    "id": "err_limits_bad_key_shape",
+    "description": "Limits signature_hex was truncated to 64 characters (must be 128 lowercase hex).",
+    "agent_name": "VectorAgent",
+    "expect": {
+      "error_class": "bad_key_shape",
+      "outcome": "error"
+    }
+  },
+  {
+    "id": "err_limits_seq_gap",
+    "description": "Limits entry under key 000000 carries seq 1.",
+    "agent_name": "VectorAgent",
+    "expect": {
+      "error_class": "seq_gap",
+      "outcome": "error"
+    }
+  },
+  {
+    "id": "err_manifest_bad_signature",
+    "description": "Manifest signature_hex has one flipped hex digit (well-formed, does not verify).",
+    "agent_name": "VectorAgent",
+    "expect": {
+      "error_class": "bad_signature",
+      "outcome": "error"
+    }
+  },
+  {
+    "id": "err_manifest_tile18_owl",
+    "description": "Manifest owl_ontology_iri was changed to an IRI whose FNV-1a hash does not match the Tile 18 owl_ontology_iri_hash.",
+    "agent_name": "VectorAgent",
+    "expect": {
+      "error_class": "tile18_mismatch",
+      "outcome": "error"
+    }
+  },
+  {
+    "id": "err_manifest_tile18_xapi",
+    "description": "Manifest xapi_profile_iri was changed to an IRI whose FNV-1a hash does not match the Tile 18 xapi_profile_iri_hash.",
+    "agent_name": "VectorAgent",
+    "expect": {
+      "error_class": "tile18_mismatch",
+      "outcome": "error"
+    }
+  },
+  {
+    "id": "err_memory_bad_schema",
+    "description": "Long-term memory entry seq 0 has version 2.",
+    "agent_name": "VectorAgent",
+    "expect": {
+      "error_class": "bad_schema",
+      "outcome": "error"
+    }
+  },
+  {
+    "id": "err_memory_chain_broken",
+    "description": "Long-term memory entry seq 1 has a prev_sha256 of all zeros instead of the SHA-256 of seq 0.",
+    "agent_name": "VectorAgent",
+    "expect": {
+      "error_class": "chain_broken",
+      "outcome": "error"
+    }
+  },
+  {
+    "id": "err_memory_seq_gap",
+    "description": "Long-term memory entry under key 000001 carries seq 5.",
+    "agent_name": "VectorAgent",
+    "expect": {
+      "error_class": "seq_gap",
+      "outcome": "error"
+    }
+  },
+  {
+    "id": "err_memory_wrong_agent",
+    "description": "Long-term memory entry seq 0 has agent_id 0x0000000000000000.",
+    "agent_name": "VectorAgent",
+    "expect": {
+      "error_class": "wrong_agent",
+      "outcome": "error"
+    }
+  },
+  {
+    "id": "err_receipt_bad_signature",
+    "description": "Install receipt signature_hex has one flipped hex digit (well-formed, does not verify).",
+    "agent_name": "VectorAgent",
+    "expect": {
+      "error_class": "bad_signature",
+      "outcome": "error"
+    }
+  },
+  {
+    "id": "err_receipt_chain_broken",
+    "description": "Install receipt seq 0 has a prev_sha256 of all zeros instead of null.",
+    "agent_name": "VectorAgent",
+    "expect": {
+      "error_class": "chain_broken",
+      "outcome": "error"
+    }
+  },
+  {
+    "id": "err_registry_bad_key_shape",
+    "description": "Registry entry seq 0 public_key_hex was truncated to 62 characters (must be 64 hex).",
+    "agent_name": "VectorAgent",
+    "expect": {
+      "error_class": "bad_key_shape",
+      "outcome": "error"
+    }
+  },
+  {
+    "id": "err_registry_bad_schema",
+    "description": "Registry entry seq 1 has action suspend (not add or revoke).",
+    "agent_name": "VectorAgent",
+    "expect": {
+      "error_class": "bad_schema",
+      "outcome": "error"
+    }
+  },
+  {
+    "id": "err_registry_chain_broken",
+    "description": "Registry entry seq 1 (bob add) has a prev_sha256 of all zeros instead of the SHA-256 of seq 0.",
+    "agent_name": "VectorAgent",
+    "expect": {
+      "error_class": "chain_broken",
+      "outcome": "error"
+    }
+  },
+  {
+    "id": "err_registry_seq_gap",
+    "description": "Registry entry under key 000001 (bob add) carries seq 7.",
+    "agent_name": "VectorAgent",
+    "expect": {
+      "error_class": "seq_gap",
+      "outcome": "error"
+    }
+  },
+  {
+    "id": "err_rubric_seq_gap",
+    "description": "Rubric entry under key 000000 carries seq 3.",
+    "agent_name": "VectorAgent",
+    "expect": {
+      "error_class": "seq_gap",
+      "outcome": "error"
+    }
+  },
+  {
+    "id": "good_full_scholar",
+    "description": "Fully populated scholar agent: charter with job manual, long and short memory, a correct amendment, rubric, self and human assessments with a verified signature, limits, a verified contract, a verified human certificate, a verified manifest, two registry keys, and two client identity entries.",
+    "agent_name": "VectorAgent",
+    "expect": {
+      "outcome": "ok",
+      "agent_id": "0x9F26A3454F086FF7",
+      "agent_name": "VectorAgent",
+      "sealed": false,
+      "charter": {
+        "present": true,
+        "tools": 8,
+        "has_job_manual": true
+      },
+      "memory_long": 3,
+      "memory_short": {
+        "11111111-1111-4111-8111-111111111111": 2
+      },
+      "amendments": {
+        "forget": 0,
+        "correct": 1,
+        "summarize": 0,
+        "signatures": {
+          "verified": 1,
+          "key_revoked": 0,
+          "key_not_registered": 0
+        }
+      },
+      "rubrics": 1,
+      "assessments": {
+        "self": 1,
+        "human": 1
+      },
+      "assessment_signatures": {
+        "verified": 1,
+        "key_revoked": 0,
+        "key_not_registered": 0,
+        "unsigned_human": 0
+      },
+      "limits": {
+        "present": true,
+        "current_seq": 0,
+        "signature_status": "verified"
+      },
+      "contracts": [
+        {
+          "job_id": "job-001",
+          "signature_status": "verified",
+          "client_pin_current": true,
+          "charter_current": true,
+          "limits_current": true
+        }
+      ],
+      "certificates": [
+        {
+          "job_id": "job-001",
+          "signature_status": "verified"
+        }
+      ],
+      "manifest": {
+        "present": true,
+        "profile_id": "scholar",
+        "signature_status": "verified"
+      },
+      "registry": {
+        "entries": 2
+      },
+      "client_identity": {
+        "present": true,
+        "current_seq": 1
+      },
+      "install_receipts": []
+    }
+  },
+  {
+    "id": "good_install_receipt",
+    "description": "A sealed charter-only scholar agent installed into a fresh root: the installed file, one registry key, one client identity entry, and one install receipt whose installed file still matches its source hash.",
+    "agent_name": "VectorAgent",
+    "expect": {
+      "outcome": "ok",
+      "agent_id": "0x9F26A3454F086FF7",
+      "agent_name": "VectorAgent",
+      "sealed": true,
+      "charter": {
+        "present": true,
+        "tools": 8,
+        "has_job_manual": false
+      },
+      "memory_long": 0,
+      "memory_short": {},
+      "amendments": {
+        "forget": 0,
+        "correct": 0,
+        "summarize": 0,
+        "signatures": {
+          "verified": 0,
+          "key_revoked": 0,
+          "key_not_registered": 0
+        }
+      },
+      "rubrics": 0,
+      "assessments": {
+        "self": 0,
+        "human": 0
+      },
+      "assessment_signatures": {
+        "verified": 0,
+        "key_revoked": 0,
+        "key_not_registered": 0,
+        "unsigned_human": 0
+      },
+      "limits": {
+        "present": false,
+        "current_seq": null,
+        "signature_status": null
+      },
+      "contracts": [],
+      "certificates": [],
+      "manifest": {
+        "present": true,
+        "profile_id": "scholar",
+        "signature_status": "verified"
+      },
+      "registry": {
+        "entries": 1
+      },
+      "client_identity": {
+        "present": true,
+        "current_seq": 0
+      },
+      "install_receipts": [
+        {
+          "signature_status": "verified",
+          "installed_file_matches_source": true
+        }
+      ]
+    }
+  },
+  {
+    "id": "good_minimal",
+    "description": "Scholar agent with a charter only (no job manual, no memory, no registry, no client identity, no manifest).",
+    "agent_name": "VectorAgent",
+    "expect": {
+      "outcome": "ok",
+      "agent_id": "0x9F26A3454F086FF7",
+      "agent_name": "VectorAgent",
+      "sealed": false,
+      "charter": {
+        "present": true,
+        "tools": 8,
+        "has_job_manual": false
+      },
+      "memory_long": 0,
+      "memory_short": {},
+      "amendments": {
+        "forget": 0,
+        "correct": 0,
+        "summarize": 0,
+        "signatures": {
+          "verified": 0,
+          "key_revoked": 0,
+          "key_not_registered": 0
+        }
+      },
+      "rubrics": 0,
+      "assessments": {
+        "self": 0,
+        "human": 0
+      },
+      "assessment_signatures": {
+        "verified": 0,
+        "key_revoked": 0,
+        "key_not_registered": 0,
+        "unsigned_human": 0
+      },
+      "limits": {
+        "present": false,
+        "current_seq": null,
+        "signature_status": null
+      },
+      "contracts": [],
+      "certificates": [],
+      "manifest": {
+        "present": false,
+        "profile_id": null,
+        "signature_status": null
+      },
+      "registry": {
+        "entries": 0
+      },
+      "client_identity": {
+        "present": false,
+        "current_seq": null
+      },
+      "install_receipts": []
+    }
+  },
+  {
+    "id": "good_missing_registry",
+    "description": "A minimal signed scholar agent (amendment, assessment signature, limits, manifest) with the registry file removed: every signature status reads key_not_registered, and the load still succeeds.",
+    "agent_name": "VectorAgent",
+    "expect": {
+      "outcome": "ok",
+      "agent_id": "0x9F26A3454F086FF7",
+      "agent_name": "VectorAgent",
+      "sealed": false,
+      "charter": {
+        "present": true,
+        "tools": 8,
+        "has_job_manual": false
+      },
+      "memory_long": 1,
+      "memory_short": {},
+      "amendments": {
+        "forget": 0,
+        "correct": 1,
+        "summarize": 0,
+        "signatures": {
+          "verified": 0,
+          "key_revoked": 0,
+          "key_not_registered": 1
+        }
+      },
+      "rubrics": 1,
+      "assessments": {
+        "self": 0,
+        "human": 1
+      },
+      "assessment_signatures": {
+        "verified": 0,
+        "key_revoked": 0,
+        "key_not_registered": 1,
+        "unsigned_human": 0
+      },
+      "limits": {
+        "present": true,
+        "current_seq": 0,
+        "signature_status": "key_not_registered"
+      },
+      "contracts": [],
+      "certificates": [],
+      "manifest": {
+        "present": true,
+        "profile_id": "scholar",
+        "signature_status": "key_not_registered"
+      },
+      "registry": {
+        "entries": 0
+      },
+      "client_identity": {
+        "present": false,
+        "current_seq": null
+      },
+      "install_receipts": []
+    }
+  },
+  {
+    "id": "good_no_client_identity",
+    "description": "Scholar agent with charter, one long memory entry, a registry key, and a manifest, but no client identity and no contract.",
+    "agent_name": "VectorAgent",
+    "expect": {
+      "outcome": "ok",
+      "agent_id": "0x9F26A3454F086FF7",
+      "agent_name": "VectorAgent",
+      "sealed": false,
+      "charter": {
+        "present": true,
+        "tools": 8,
+        "has_job_manual": true
+      },
+      "memory_long": 1,
+      "memory_short": {},
+      "amendments": {
+        "forget": 0,
+        "correct": 0,
+        "summarize": 0,
+        "signatures": {
+          "verified": 0,
+          "key_revoked": 0,
+          "key_not_registered": 0
+        }
+      },
+      "rubrics": 0,
+      "assessments": {
+        "self": 0,
+        "human": 0
+      },
+      "assessment_signatures": {
+        "verified": 0,
+        "key_revoked": 0,
+        "key_not_registered": 0,
+        "unsigned_human": 0
+      },
+      "limits": {
+        "present": false,
+        "current_seq": null,
+        "signature_status": null
+      },
+      "contracts": [],
+      "certificates": [],
+      "manifest": {
+        "present": true,
+        "profile_id": "scholar",
+        "signature_status": "verified"
+      },
+      "registry": {
+        "entries": 1
+      },
+      "client_identity": {
+        "present": false,
+        "current_seq": null
+      },
+      "install_receipts": []
+    }
+  },
+  {
+    "id": "good_non_scholar",
+    "description": "Bookkeeping-profile agent (stub profile: zero IRI hashes, zero tool allowlist, no declared capabilities, no client identity, no contract). Charter has no tools and no manual.",
+    "agent_name": "VectorAgent",
+    "expect": {
+      "outcome": "ok",
+      "agent_id": "0x9F26A3454F086FF7",
+      "agent_name": "VectorAgent",
+      "sealed": false,
+      "charter": {
+        "present": true,
+        "tools": 0,
+        "has_job_manual": false
+      },
+      "memory_long": 1,
+      "memory_short": {},
+      "amendments": {
+        "forget": 0,
+        "correct": 0,
+        "summarize": 0,
+        "signatures": {
+          "verified": 0,
+          "key_revoked": 0,
+          "key_not_registered": 0
+        }
+      },
+      "rubrics": 0,
+      "assessments": {
+        "self": 0,
+        "human": 0
+      },
+      "assessment_signatures": {
+        "verified": 0,
+        "key_revoked": 0,
+        "key_not_registered": 0,
+        "unsigned_human": 0
+      },
+      "limits": {
+        "present": false,
+        "current_seq": null,
+        "signature_status": null
+      },
+      "contracts": [],
+      "certificates": [],
+      "manifest": {
+        "present": true,
+        "profile_id": "bookkeeping",
+        "signature_status": "verified"
+      },
+      "registry": {
+        "entries": 2
+      },
+      "client_identity": {
+        "present": false,
+        "current_seq": null
+      },
+      "install_receipts": []
+    }
+  },
+  {
+    "id": "good_revoked_key",
+    "description": "A minimal signed scholar agent (amendment, assessment signature, limits, manifest) with alice's registry key revoked after signing: every signature status reads key_revoked, and the load still succeeds.",
+    "agent_name": "VectorAgent",
+    "expect": {
+      "outcome": "ok",
+      "agent_id": "0x9F26A3454F086FF7",
+      "agent_name": "VectorAgent",
+      "sealed": false,
+      "charter": {
+        "present": true,
+        "tools": 8,
+        "has_job_manual": false
+      },
+      "memory_long": 1,
+      "memory_short": {},
+      "amendments": {
+        "forget": 0,
+        "correct": 1,
+        "summarize": 0,
+        "signatures": {
+          "verified": 0,
+          "key_revoked": 1,
+          "key_not_registered": 0
+        }
+      },
+      "rubrics": 1,
+      "assessments": {
+        "self": 0,
+        "human": 1
+      },
+      "assessment_signatures": {
+        "verified": 0,
+        "key_revoked": 1,
+        "key_not_registered": 0,
+        "unsigned_human": 0
+      },
+      "limits": {
+        "present": true,
+        "current_seq": 0,
+        "signature_status": "key_revoked"
+      },
+      "contracts": [],
+      "certificates": [],
+      "manifest": {
+        "present": true,
+        "profile_id": "scholar",
+        "signature_status": "key_revoked"
+      },
+      "registry": {
+        "entries": 2
+      },
+      "client_identity": {
+        "present": false,
+        "current_seq": null
+      },
+      "install_receipts": []
+    }
+  },
+  {
+    "id": "good_sealed",
+    "description": "The fully populated scholar agent, sealed with seal_archive_v2 (loads fine; writes would fail).",
+    "agent_name": "VectorAgent",
+    "expect": {
+      "outcome": "ok",
+      "agent_id": "0x9F26A3454F086FF7",
+      "agent_name": "VectorAgent",
+      "sealed": true,
+      "charter": {
+        "present": true,
+        "tools": 8,
+        "has_job_manual": true
+      },
+      "memory_long": 3,
+      "memory_short": {
+        "11111111-1111-4111-8111-111111111111": 2
+      },
+      "amendments": {
+        "forget": 0,
+        "correct": 1,
+        "summarize": 0,
+        "signatures": {
+          "verified": 1,
+          "key_revoked": 0,
+          "key_not_registered": 0
+        }
+      },
+      "rubrics": 1,
+      "assessments": {
+        "self": 1,
+        "human": 1
+      },
+      "assessment_signatures": {
+        "verified": 1,
+        "key_revoked": 0,
+        "key_not_registered": 0,
+        "unsigned_human": 0
+      },
+      "limits": {
+        "present": true,
+        "current_seq": 0,
+        "signature_status": "verified"
+      },
+      "contracts": [
+        {
+          "job_id": "job-001",
+          "signature_status": "verified",
+          "client_pin_current": true,
+          "charter_current": true,
+          "limits_current": true
+        }
+      ],
+      "certificates": [
+        {
+          "job_id": "job-001",
+          "signature_status": "verified"
+        }
+      ],
+      "manifest": {
+        "present": true,
+        "profile_id": "scholar",
+        "signature_status": "verified"
+      },
+      "registry": {
+        "entries": 2
+      },
+      "client_identity": {
+        "present": true,
+        "current_seq": 1
+      },
+      "install_receipts": []
+    }
+  },
+  {
+    "id": "good_self_certificate",
+    "description": "Minimal contract root with a self-authored certificate (no signature, status self_reported) instead of a human certificate.",
+    "agent_name": "VectorAgent",
+    "expect": {
+      "outcome": "ok",
+      "agent_id": "0x9F26A3454F086FF7",
+      "agent_name": "VectorAgent",
+      "sealed": false,
+      "charter": {
+        "present": true,
+        "tools": 8,
+        "has_job_manual": false
+      },
+      "memory_long": 0,
+      "memory_short": {},
+      "amendments": {
+        "forget": 0,
+        "correct": 0,
+        "summarize": 0,
+        "signatures": {
+          "verified": 0,
+          "key_revoked": 0,
+          "key_not_registered": 0
+        }
+      },
+      "rubrics": 0,
+      "assessments": {
+        "self": 0,
+        "human": 0
+      },
+      "assessment_signatures": {
+        "verified": 0,
+        "key_revoked": 0,
+        "key_not_registered": 0,
+        "unsigned_human": 0
+      },
+      "limits": {
+        "present": true,
+        "current_seq": 0,
+        "signature_status": "verified"
+      },
+      "contracts": [
+        {
+          "job_id": "job-001",
+          "signature_status": "verified",
+          "client_pin_current": true,
+          "charter_current": true,
+          "limits_current": true
+        }
+      ],
+      "certificates": [
+        {
+          "job_id": "job-001",
+          "signature_status": "self_reported"
+        }
+      ],
+      "manifest": {
+        "present": false,
+        "profile_id": null,
+        "signature_status": null
+      },
+      "registry": {
+        "entries": 1
+      },
+      "client_identity": {
+        "present": true,
+        "current_seq": 0
+      },
+      "install_receipts": []
+    }
+  },
+  {
+    "id": "good_unsigned_contract",
+    "description": "Minimal contract root whose contract record exists with no matching signature record (status unsigned); no certificate.",
+    "agent_name": "VectorAgent",
+    "expect": {
+      "outcome": "ok",
+      "agent_id": "0x9F26A3454F086FF7",
+      "agent_name": "VectorAgent",
+      "sealed": false,
+      "charter": {
+        "present": true,
+        "tools": 8,
+        "has_job_manual": false
+      },
+      "memory_long": 0,
+      "memory_short": {},
+      "amendments": {
+        "forget": 0,
+        "correct": 0,
+        "summarize": 0,
+        "signatures": {
+          "verified": 0,
+          "key_revoked": 0,
+          "key_not_registered": 0
+        }
+      },
+      "rubrics": 0,
+      "assessments": {
+        "self": 0,
+        "human": 0
+      },
+      "assessment_signatures": {
+        "verified": 0,
+        "key_revoked": 0,
+        "key_not_registered": 0,
+        "unsigned_human": 0
+      },
+      "limits": {
+        "present": true,
+        "current_seq": 0,
+        "signature_status": "verified"
+      },
+      "contracts": [
+        {
+          "job_id": "job-001",
+          "signature_status": "unsigned",
+          "client_pin_current": true,
+          "charter_current": true,
+          "limits_current": true
+        }
+      ],
+      "certificates": [],
+      "manifest": {
+        "present": false,
+        "profile_id": null,
+        "signature_status": null
+      },
+      "registry": {
+        "entries": 1
+      },
+      "client_identity": {
+        "present": true,
+        "current_seq": 0
+      },
+      "install_receipts": []
+    }
+  },
+  {
+    "id": "err_seal_corrupt",
+    "description": "Sealed charter-only agent with the last byte of the sealed footer index flipped (the byte before the 64-byte endcap), so seal verification errors with a footer index hash mismatch instead of reporting the file unsealed.",
+    "agent_name": "VectorAgent",
+    "expect": {
+      "outcome": "error",
+      "error_class": "bad_seal"
+    }
+  }
+]
