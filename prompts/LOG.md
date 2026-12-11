@@ -971,9 +971,53 @@ Notes: Reserved placeholder. The NA-08 run must fill in this entry in place (add
 Status: not started; PR: pending
 Notes: Reserved placeholder. The NA-09 run must fill in this entry in place (add the date to the heading and replace these lines). Do not append a new entry and do not move or rewrite other entries.
 
-## NA-10-agent-file-conformance
-Status: not started; PR: pending
-Notes: Reserved placeholder. The NA-10 run must fill in this entry in place (add the date to the heading and replace these lines). Do not append a new entry and do not move or rewrite other entries.
+## NA-10-agent-file-conformance, 2026-12-11 02:04
+
+Status: implemented, local commits only (not pushed). OS: Linux (x86_64 VM).
+Base: `f503374b4` ("Remove unused slab allocator, conformance scripts, and Hilbert locality helper. (#304)"). Branch: `feat/na-10-agent-file-conformance`.
+Commits:
+  - `e574b72` fail-first tests + verifier skeleton + vectors + prompt file (vector `.s3a` files folded in by fixup + autosquash; see Notes)
+  - `414e7a3` implementation (spec doc, verifier logic, charter loader fix, Cargo.lock)
+  - `488e967` clippy and rustfmt clean for the verifier crate and tests
+Files changed: `docs/named-agent-file-v1.md` (new, 1088 lines), `conformance/named-agent-v1/**` (new: manifest, expects, README, generate.sh, 40 case dirs, 118 `.s3a` files), `crates/s3a-agentfile-verify/**` (new crate + binary + vector test), `Cargo.toml` (one `members` line), `Cargo.lock` (only the new crate's entry), `crates/s3a-harness/tests/agent_file_conformance_harness_test.rs` (new), `crates/s3a-harness/src/agent_charter.rs` (charter loader fix only), `prompts/named-agents/NA-10-agent-file-conformance.md`, `prompts/LOG.md`.
+Fail-first result (`e574b72`):
+  - `cargo test -p s3a-agentfile-verify --test named_agent_v1_vectors`: 1 passed, 3 failed. `verifier_is_independent` ok; `spec_covers_harness_constants` and `spec_and_report_grant_nothing` failed (spec doc not yet committed); `named_agent_v1_vectors` failed at `err_amendment_bad_key_shape` (stub returns `bad_schema`, expected `bad_key_shape`).
+  - `cargo test -p s3a-harness --test agent_file_conformance_harness_test`: FAILED at `err_charter_bad_schema` ("expected error bad_schema, harness loaded ok") — the fail-open charter loader, before the fix.
+Pre-existing failures before change (base `f503374b4`, established fresh):
+  - The prompt's listed failures are GONE (fixed by Dave's PR #305): both `gate_approval_verbs_tests` pass, `cargo test -p s3a-spec-vectors` passes 55/55, `cargo fmt --all --check` is clean (Dave's 039 fixes are in).
+  - `cargo test -p s3a-harness --no-fail-fast` (run 2, full output in `/tmp/na10-baseline-harness.txt`): 319 passed, 1 failed — `stack_tests::test_otel_requires_real_response_not_tcp_alone` (left Unhealthy, right Down). Both `proxy_tests` and `stack_tests` pass in isolation, so the full-suite failures are interference/flakes, pre-existing, not fixed.
+Checks after final change:
+  - `cargo test -p s3a-agentfile-verify --test named_agent_v1_vectors`: 4 passed, 0 failed (all 40 cases in both directions, plus independence, spec coverage, grants-nothing).
+  - `cargo test -p s3a-harness --test agent_file_conformance_harness_test`: 1 passed, 0 failed (all 40 cases through the harness loaders, identical outcomes/facts).
+  - `cargo test -p s3a-harness --no-fail-fast`: EXIT 0, 321 passed, 0 failed. The +2 vs the baseline is the new vector test (+1) and the flaky `stack_tests` case passing this run (+1). No regressions.
+  - `cargo test -p s3a-core -p s3a-engine -p s3a-pack-scholar -p s3a-agent-registry`: EXIT 0.
+  - `cargo test -p s3a-spec-vectors`: EXIT 0, 55 passed.
+  - `cargo test -p s3a-harness --test agent_charter_test`: 11 passed, 0 failed (after the charter loader fix).
+  - `cargo clippy --no-deps -p s3a-harness --lib --bins --tests -- -D warnings`: exit 0. `cargo clippy --no-deps -p s3a-agentfile-verify --lib --bins --tests -- -D warnings`: exit 0.
+  - `cargo fmt -p s3a-agentfile-verify -p s3a-harness -- --check`: exit 0. `rustfmt --check` on every touched `.rs` file: clean.
+  - Pre-existing warning, not in files touched: `s3a-engine` lib unused-variable `effective_version` (`crates/s3a-engine/src/lib.rs:1098`).
+Mutation checks (each on its own, both vector tests run, restored after):
+  - M1 (verifier skips `prev_sha256` checks): verifier test FAILED (3 passed, 1 failed; killed by `err_client_chain_broken`, reported ok instead of `chain_broken`). Harness passed (unaffected).
+  - M2 (verifier skips cryptographic signature verification, shape checks kept): verifier test FAILED (3 passed, 1 failed; killed by `err_amendment_bad_signature`, reported ok instead of `bad_signature`). Harness passed. (A broader first attempt that also skipped the shape checks was killed instead by `err_amendment_bad_key_shape`; the precise version is the recorded one.)
+  - M3 (verifier uses a different 64-bit hash for `agent_id`): verifier test FAILED (2 passed, 2 failed; `named_agent_v1_vectors` failed at `err_amendment_bad_key_shape` with `tile18_mismatch`, `spec_and_report_grant_nothing` failed because `good_full_scholar` no longer verifies). Harness passed.
+  - M4 (one byte of a vector file changed): verifier test FAILED (2 passed, 2 failed; SHA-256 mismatch for `good_full_scholar` in both `named_agent_v1_vectors` and `spec_and_report_grant_nothing`); harness test FAILED (0 passed, 1 failed; same SHA-256 mismatch). Byte flipped back; SHA-256 re-verified against the manifest.
+  - M5 (add `s3a-harness` as a verifier dependency): `verifier_is_independent` FAILED (caught the forbidden crate in `[dependencies]`). Restored.
+  - M6 (delete one schema string from the spec doc): `spec_covers_harness_constants` FAILED (missing `s3a.agent.memory.amendment`; found 33 constants). Restored.
+  - M7 (harness memory loader accepts a `seq` gap): harness test FAILED (0 passed, 1 failed; `err_memory_seq_gap` reported `chain_broken` instead of `seq_gap`). Note: neutralizing only the stream-contiguity check did NOT kill it — the gap is caught by the entry-`seq`-vs-key check, so the recorded mutation neutralizes that check. Restored.
+  - Restored after each mutation: verifier test 4 passed, harness test 1 passed. No mutation scripts or output committed.
+Anti-fabrication grep (`crates/s3a-harness/src/`):
+  - Grep for test human ids, seeds, agent names, and texts (`VectorAgent`, `na-10-test-seed`, `11111111-1111-4111-8111-111111111111`, `job-001`, `"alice"`/`"bob"`): zero matches. Only harness source file touched is `agent_charter.rs` (the fix below).
+Test changes:
+  - None to existing tests, fixtures, or frozen vectors. Only the two new vector test files were added. The fail-first commit was amended once (harness test compile fixes) and the vector files were folded into it by fixup + autosquash (see Notes); no existing test was edited.
+Notes:
+  - Harness bug the vectors exposed (flagged): `load_agent_charter_with_manual` verified only the job manual — it did not check schema/version, agent_name/agent_id, or the tools against the Tile 18 masks, so a tampered charter (wrong schema, another agent's id, a denied tool) loaded silently. Confirmed live via the CLI (`agent list` showed a charter with schema `s3a.agent.charter.v2` loading fine). Fixed in `414e7a3` in `crates/s3a-harness/src/agent_charter.rs` only, reusing the write-time messages; the spec (§5, §24) describes the fixed behavior. Charter tests still pass (11/11). No other harness source was changed.
+  - This prompt adds one new crate (`crates/s3a-agentfile-verify`) and one line in the workspace `Cargo.toml` `members` list — flagged in the PR. Nothing else at the root changes. The new crate is justified because a second implementation must not share the first one's code.
+  - Code-vs-prompt differences: the prompt's pre-existing failures are gone (see above); the prompt names the amendment module `agent_memory_amendment.rs`, the real file is `memory_amendment.rs`; `load_agent_memory` / `load_agent_assessments` take a third `session_id: Option<&str>` argument; the verifier's amendment signature counts carry no `unsigned_human` (amendments always carry a signature); the verifier's assessment self count serializes as `self` (serde rename of `self_count`).
+  - Vectors are 93,498,720 bytes (~90MB) for 40 cases: each agent file is ~2.5MB because the engine writes one 128KB tile per document record (init alone is 131,584 bytes; a full agent is 19 tiles). `s3a compact` does not shrink them (output still 2,621,952 bytes; the compactor preserves tile count). Kept as generated; follow-up option for Ashley is deriving the error cases from minimal per-family roots instead of full-agent copies.
+  - The repo's `.gitignore` has a `*.s3a` rule, so the vector `.s3a` files needed `git add -f` (the same as the existing `conformance/vectors-1.0/` files, which are tracked despite the rule). They were folded into the fail-first commit by fixup + autosquash; the fail-first commit now holds 129 files.
+  - The spec doc was written from the code on main before the fail-first commit but held out of it (stashed at `/tmp/na10-spec-stash.md` during the fail-first run) so the spec-coverage check failed honestly; it entered in `414e7a3`.
+  - Verified the spec doc contains the grants-nothing sentence once, all 15 schema strings, all 16 key prefixes, both fixed keys, both pin keys, and all 8 error classes.
+
 
 ## NA-11-sealed-write-doors
 Status: not started; PR: pending
