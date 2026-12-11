@@ -520,17 +520,17 @@ defaults. Layout v1 (fixed 64-byte records, read-only) is documented in
 
 A 3Pass visual page is stored as one or more tile-97 hyper-tiles. Each hyper-tile starts with a 64-byte little-endian chunk header (the academic-paper blob pattern):
 
-| Field | Type | Offset | Length | Description |
-|:---|:---|:---:|:---:|:---|
-| `key_hash` | U64 | 0 | 8 | CRC32C of (`source_pdf_sha256` \| `page_index` LE \| `source_record_id`) |
-| `sha256_hash` | BYTES | 8 | 32 | SHA-256 of the full assembled payload |
-| `total_bytes` | U32 | 40 | 4 | Assembled payload length |
-| `chunk_index` | U16 | 44 | 2 | 0-based chunk index |
-| `total_chunks` | U16 | 46 | 2 | Number of chunks |
-| `chunk_bytes` | U32 | 48 | 4 | Bytes in this chunk |
-| `chunk_crc32` | U32 | 52 | 4 | CRC32C of this chunk's payload |
-| `schema_version` | U32 | 56 | 4 | Layout version (1) |
-| `reserved` | U32 | 60 | 4 | Zero padding to 64 bytes |
+| Field ID | Name | Field Type | Byte Offset | Byte Length | Null Allowed | Description |
+|:---:|:---|:---:|:---:|:---:|:---:|:---|
+| 1 | `key_hash` | U64 (4) | 0 | 8 | false | CRC32C of (`source_pdf_sha256` \| `page_index` LE \| `source_record_id`) |
+| 2 | `sha256_hash` | BYTES (13) | 8 | 32 | false | SHA-256 of the full assembled payload |
+| 3 | `total_bytes` | U32 (3) | 40 | 4 | false | Assembled payload length |
+| 4 | `chunk_index` | U16 (2) | 44 | 2 | false | 0-based chunk index |
+| 5 | `total_chunks` | U16 (2) | 46 | 2 | false | Number of chunks |
+| 6 | `chunk_bytes` | U32 (3) | 48 | 4 | false | Bytes in this chunk |
+| 7 | `chunk_crc32` | U32 (3) | 52 | 4 | false | CRC32C of this chunk's payload |
+| 8 | `schema_version` | U32 (3) | 56 | 4 | false | Layout version (1) |
+| 9 | `reserved` | U32 (3) | 60 | 4 | false | Zero padding to 64 bytes |
 
 The assembled payload is little-endian, magic `S3AVP01\0`, layout version 1, then: `source_pdf_sha256` (32), `page_index` u32 (0-based), `source_record_id` (16), `page_class` u8 (1=born_digital, 2=scanned, 3=blank), `flags` u8 (bit 0=has_vector, bit 1=has_text_layer, bit 2=has_ocr_held), `marker` u8 (0=none, 1=scanned_no_text_layer, 2=blank), pad u8, `render_width_px` u32, `render_height_px` u32, `render_scale_milli` u32 (required, no default), `image_sha256` (32), `image_len` u32, `text_span_count` u32, `held_overlay_count` u32, image bytes, then text spans (`left/top/right/bottom` i32 millionths of the page, `font_size_milli` u32, `text_len` u32, UTF-8 text), then held-overlay refs (same box, `origin` u8, 3 pad bytes, `reason_len` u32, reason UTF-8, `block_id_len` u32, block id UTF-8). Incomplete chunk groups are not returned. `scholar_pack_v1` layouts are not modified.
 
