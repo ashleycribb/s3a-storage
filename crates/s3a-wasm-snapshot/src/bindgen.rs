@@ -608,7 +608,7 @@ impl WasmAgentSnapshot {
         format_claim_results(&results)
     }
 
-    /// Searches indexed claims by vector embedding using SIMD-accelerated cosine similarity.
+    /// Searches indexed claims by vector embedding using cosine similarity.
     #[wasm_bindgen]
     pub fn search_claims_vector(
         &self,

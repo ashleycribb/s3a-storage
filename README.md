@@ -5,7 +5,7 @@
 
 **S3A** is a high-performance, crash-resilient, multi-modal columnar database and storage engine. It replaces traditional row-based databases and flat vector indexes with **bounded, self-indexing geometric manifolds** called **Hyper-Tiles**. 
 
-High-dimensional states, spatiotemporal points, robotics kinematics, and continuous learning records are bounded by simplicial convex hulls and SIMD Bloom filters directly within 512-byte sector-aligned headers—enabling single-cycle SIMD tile rejection and zero-copy memory mapping.
+High-dimensional states, spatiotemporal points, robotics kinematics, and continuous learning records are bounded by simplicial convex hulls and Bloom filters directly within 512-byte sector-aligned headers. Tile rejection is `can_reject_tile_time`, `can_reject_tile_range`, and `can_reject_tile_bloom` (time-range, bounds, and bloom), with zero-copy memory mapping.
 
 **New here?** Start with [QUICKSTART.md](QUICKSTART.md). [docs/NEWCOMERS.md](docs/NEWCOMERS.md) points at the spec, and the [glossary](docs/GLOSSARY.md) defines the terms. Contributors and agents: see [AGENTS.md](AGENTS.md).
 
@@ -41,7 +41,6 @@ High-dimensional states, spatiotemporal points, robotics kinematics, and continu
 | **[`s3a-ledger`](crates/s3a-ledger)** | Usage metering and daily budget caps for agent actions. USD figures are cost estimates only; no payments. |
 | **[`s3a-trace`](crates/s3a-trace)** | S3A Task Tracing & Fine-Tuning Replay Engine |
 | **[`s3a-pack-clean`](crates/s3a-pack-clean)** | Clean Pack for S3A: raw-sealed intake, company rulebook, signed cleaned versions with provenance |
-| **[`s3a-exp-neighbor-delta`](crates/s3a-exp-neighbor-delta)** | EXPERIMENT: lossless neighbour-residual (delta / Laplacian) coding of Hyper-Tile payloads before zstd. Not part of the S3A format. |
 | **[`s3a-flat`](crates/s3a-flat)** | Flattened transport/storage form (.s3af) for sealed/export/backup/sync copies of S3A files: zero runs elided, byte-identical unflatten. Outside S3A core; the .s3a format is unchanged. |
 | **[`s3a-runledger`](crates/s3a-runledger)** | Append-only, hash-chained, Ed25519-signed ledger of research plans, amendments and runs |
 | **[`s3a-timestamp`](crates/s3a-timestamp)** | Anchor a hash with RFC 3161 timestamps from k-of-n independent TSAs (outside S3A core) |
@@ -57,7 +56,7 @@ Traditional databases (SQL Server, Postgres) write data twice: first to a Write-
 
 ### 2. The 6 Advanced Metadata Subsystems
 Every 128 KB Hyper-Tile includes a 512-byte header containing:
-1. **Probabilistic Filter (`TileFilterMetadata`)**: 960-bit SIMD Blocked-Bloom filter for single-cycle discrete ID pruning (`sensor_id`, `actor_id`, `metric_id`).
+1. **Probabilistic Filter (`TileFilterMetadata`)**: 960-bit Bloom filter for discrete ID pruning (`can_reject_tile_bloom`; `sensor_id`, `actor_id`, `metric_id`).
 2. **Cryptographic Provenance (`TileProvenanceMetadata`)**: 256-bit payload Merkle digest for tamper-proof AI audit trails.
 3. **Lifecycle & Freshness (`TileLifecycleMetadata`)**: Exact soft-deletion tombstone counts, stratum tiers, and granular TTL boundaries.
 4. **Multi-Tenant Security (`TileSecurityMetadata`)**: 64-bit Tenant ID and classification clearance bitmask.
@@ -177,7 +176,7 @@ cargo run -p s3a-cli -- mcp-client test.s3a --allow-writes   # also exercises th
 Run any of the built-in reproducible benchmarks:
 
 ```bash
-# Standard telemetry density & SIMD rejection benchmark
+# Standard telemetry density and tile-rejection benchmark
 cargo run -p s3a-cli -- benchmark
 
 # Learning Record Store (LRS) & Bloom filter discrete ID pruning benchmark
@@ -203,9 +202,6 @@ cargo run -p s3a-cli -- benchmark-bvh
 ```
 
 ### Measured Gains:
-- **Storage Density**: 52.04% space reduction over JSON time-series; 42.96% space reduction over xAPI JSON.
-- **Ingestion Speed**: Up to 1.68 million records/sec burst write throughput; >13,000 records/sec sustained live streaming with zero write stalls.
-- **Pruning Latency**: Single-cycle SIMD rejection skips 128 KB Hyper-Tiles in <250 µs.
 - **Embedded / Edge RAM**: 0 bytes heap allocation (`no_std` safe).
 
 ---

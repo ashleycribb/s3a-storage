@@ -37,7 +37,7 @@ pub struct OntologyConceptRecord {
     pub ontology_id: u32,     // Enclosing ontology ID (offset 16..20)
     pub concept_kind: u16,    // 1=Class, 2=Verb, 3=ActivityType, etc. (offset 20..22)
     pub xapi_profile_id: u16, // Associated xAPI profile ID (offset 22..24)
-    pub hilbert_coord: u32,   // Topological interval index for SIMD subtree sifting (offset 24..28)
+    pub hilbert_coord: u32,   // Topological interval index for subtree sifting (offset 24..28)
     pub flags: u32,           // Active, Tombstone, Provisional (offset 28..32)
     pub _reserved: [u64; 4],  // Padding to exact 64 bytes (offset 32..64)
 }

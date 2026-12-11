@@ -108,7 +108,7 @@ const INDEX_HTML: &str = r#"<!DOCTYPE html>
             <!-- Query Sieve -->
             <div class="card">
                 <div class="card-header">
-                    <span>SIMD Query Sieve</span>
+                    <span>Query Sieve</span>
                     <span class="badge">Zero-Copy Mmap</span>
                 </div>
                 <div class="form-group">
@@ -120,7 +120,7 @@ const INDEX_HTML: &str = r#"<!DOCTYPE html>
                     <input type="number" id="q-max-ts" value="100000">
                 </div>
                 <div class="btn-row">
-                    <button id="btn-query" onclick="queryRecords()">Run SIMD Query</button>
+                    <button id="btn-query" onclick="queryRecords()">Run Query</button>
                     <button onclick="inspectArchive()" style="background:#475569; color:#f8fafc;">Inspect Tiles</button>
                 </div>
             </div>
@@ -158,7 +158,7 @@ const INDEX_HTML: &str = r#"<!DOCTYPE html>
             <div class="card">
                 <div class="card-header" id="results-title">Query Results</div>
                 <div id="results-container">
-                    <p style="color: var(--text-muted); font-size: 0.9rem;">No query run yet. Click "Run SIMD Query" or "Inspect Tiles".</p>
+                    <p style="color: var(--text-muted); font-size: 0.9rem;">No query run yet. Click "Run Query" or "Inspect Tiles".</p>
                 </div>
             </div>
 
@@ -1783,7 +1783,6 @@ fn run_storage_analysis() {
     );
     println!("  - Myth: 'Adopting S3A requires 3x the storage for the database.'");
     println!("  - Reality: S3A embedded / single-node footprint is strictly 1.0x (ZERO replication overhead).");
-    println!("  - In fact, S3A binary Morton-packing and SIMD layout uses ~52% LESS space than JSON/SQL!");
     println!();
     println!("  - Where did '3x' come from?");
     println!("    Legacy distributed cloud systems (HDFS, Cassandra, Ceph, Google GFS) replicate raw data 3 times");
@@ -2066,7 +2065,7 @@ fn run_3d_spatial_benchmark() {
         "    - Empty Space Elimination:                           {:.2}% wasted volume eliminated!",
         vol_reduction
     );
-    println!("    - SIMD Sieve Rejection Efficiency:                   Rejects ~{:.1}% more non-matching Hyper-Tiles", vol_reduction);
+    println!("    - Bounds rejection (can_reject_tile_range):          Rejects ~{:.1}% more non-matching Hyper-Tiles", vol_reduction);
     println!();
 
     println!("3. HYPER-TOROIDAL ANGULAR METRIC (RIEMANNIAN FLAT TORUS T^3):");
@@ -2404,7 +2403,7 @@ fn inspect_file(path: &str, json_mode: bool) {
                         header.provenance.merkle_root[3]
                     );
                     println!(
-                        "  ├─ SIMD Bloom Filter: {}/960 bits set (Seed: 0x{:04X})",
+                        "  ├─ Bloom filter: {}/960 bits set (Seed: 0x{:04X})",
                         bloom_occupied, header.filter.hash_seed
                     );
                     println!(
@@ -2524,8 +2523,8 @@ fn run_lrs_benchmark() {
         (num_records as f64 / write_duration.as_secs_f64()) / 1_000_000.0
     );
 
-    // Benchmark SIMD Bloom Filter Pruning Speed on Specific Agent ID
-    println!("\n--- SIMD BLOOM FILTER DISCRETE ID PRUNING ---");
+    // Bloom filter discrete-id pruning (can_reject_tile_bloom)
+    println!("\n--- BLOOM FILTER DISCRETE ID PRUNING (can_reject_tile_bloom) ---");
     let reader = MmapReader::open(temp_lrs_path).unwrap();
     let sieve = QuerySieve::new(&reader);
 
@@ -2541,7 +2540,7 @@ fn run_lrs_benchmark() {
         agent_activities.len(),
         query_duration
     );
-    println!("SIMD Blocked-Bloom Filter pruned non-matching 128KB Hyper-Tiles instantly!");
+    println!("Bloom filter (can_reject_tile_bloom) pruned non-matching 128KB Hyper-Tiles.");
 
     let _ = std::fs::remove_file(temp_lrs_path);
     println!("==================================================================");
@@ -3761,7 +3760,7 @@ fn run_da_benchmark() {
     );
     println!("Commitments per Hyper-Tile:   {} blocks", recs_per_tile);
 
-    // Benchmark SIMD Data Availability Block Range Search
+    // Time-range rejection (can_reject_tile_time)
     println!("\n--- ZERO-COPY STATE SAMPLING & PROOF SIFTING ---");
     let reader = MmapReader::open(temp_da_path).unwrap();
     let sieve = QuerySieve::new(&reader);
@@ -3776,7 +3775,7 @@ fn run_da_benchmark() {
         "Matched State Commitments:    {} blocks",
         queried_blocks.len()
     );
-    println!("Single-cycle SIMD time filter instantly sifted through 100,000 blocks!");
+    println!("Time-range rejection (can_reject_tile_time) sifted 100,000 blocks.");
 
     let _ = std::fs::remove_file(temp_da_path);
     println!("==================================================================");
@@ -3880,8 +3879,8 @@ fn run_gis_benchmark() {
     );
     println!("Points per 128KB Hyper-Tile:  {} points", points_per_tile);
 
-    // Benchmark SIMD 3D Topographic Sifting
-    println!("\n--- SIMD 3D ELEVATION & SUBSURFACE QUERY PERFORMANCE ---");
+    // Bounds rejection (can_reject_tile_range)
+    println!("\n--- 3D ELEVATION & SUBSURFACE QUERY (can_reject_tile_range) ---");
     let reader = MmapReader::open(temp_gis_path).unwrap();
     let sieve = QuerySieve::new(&reader);
 
@@ -3895,7 +3894,7 @@ fn run_gis_benchmark() {
         "Matched Topography Points:    {} points",
         query_results.len()
     );
-    println!("Simplicial Convex Hull SIMD rejection sifted through 100k points instantly!");
+    println!("Bounds rejection (can_reject_tile_range) sifted 100k points.");
 
     let _ = std::fs::remove_file(temp_gis_path);
     println!("==================================================================");
@@ -3954,8 +3953,8 @@ fn run_robotics_benchmark() {
         file_size as f64 / 1_048_576.0
     );
 
-    // Benchmark SIMD 3D Trajectory Bounding Box Search
-    println!("\n--- SIMD 3D SPATIAL TRAJECTORY QUERY PERFORMANCE ---");
+    // Bounds rejection (can_reject_tile_range)
+    println!("\n--- 3D SPATIAL TRAJECTORY QUERY (can_reject_tile_range) ---");
     let reader = MmapReader::open(temp_robotics_path).unwrap();
     let sieve = QuerySieve::new(&reader);
 
@@ -3970,7 +3969,7 @@ fn run_robotics_benchmark() {
         "Matched Trajectory Positions: {} samples",
         trajectory_matches.len()
     );
-    println!("SIMD 3D trajectory sifting bypassed non-intersecting Hyper-Tiles instantly!");
+    println!("Bounds rejection (can_reject_tile_range) bypassed non-intersecting Hyper-Tiles.");
 
     let _ = std::fs::remove_file(temp_robotics_path);
     println!("==================================================================");
@@ -4107,8 +4106,8 @@ fn run_benchmark() {
     println!("Space Savings vs JSON:     {:.2}%", compression_vs_json);
     println!("S3A Write Time (100k recs): {:?}", write_duration);
 
-    // Benchmark SIMD Query Sieve Rejection Speed
-    println!("\n--- SIMD QUERY REJECTION PERFORMANCE ---");
+    // Time-range and bloom rejection
+    println!("\n--- QUERY REJECTION (can_reject_tile_time, can_reject_tile_bloom) ---");
     let reader = MmapReader::open(temp_s3a_path).unwrap();
     let sieve = QuerySieve::new(&reader);
 
@@ -4122,7 +4121,7 @@ fn run_benchmark() {
         results.len(),
         query_duration
     );
-    println!("Single-cycle SIMD tile rejection allowed skipping non-matching 128KB Hyper-Tiles instantly!");
+    println!("Time-range and bloom rejection (can_reject_tile_time, can_reject_tile_bloom) skipped non-matching 128KB Hyper-Tiles.");
 
     // Cleanup
     let _ = std::fs::remove_file(temp_s3a_path);
