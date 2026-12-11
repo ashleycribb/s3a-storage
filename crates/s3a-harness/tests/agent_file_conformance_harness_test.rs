@@ -1,7 +1,8 @@
 //! Conformance vectors for named agent files (spec version 1), run
 //! through the harness load functions.
 //!
-//! The same manifest the independent verifier exercises in
+//! The same manifests (named-agent-v1 and named-agent-v2) the
+//! independent verifier exercises in
 //! `crates/s3a-agentfile-verify/tests/` is exercised here through
 //! `summarize_named_agent` and the raw stream loaders. Both must
 //! agree on every case's outcome and derived facts; a case where the
@@ -27,8 +28,8 @@ fn repo_root() -> PathBuf {
         .join("..")
 }
 
-fn version_dir() -> PathBuf {
-    repo_root().join("conformance").join("named-agent-v1")
+fn version_dir(version: &str) -> PathBuf {
+    repo_root().join("conformance").join(version)
 }
 
 fn sha256_hex(bytes: &[u8]) -> String {
@@ -52,19 +53,20 @@ fn copy_dir_recursive(src: &Path, dst: &Path) {
     }
 }
 
-fn temp_root(case_id: &str) -> PathBuf {
+fn temp_root(version: &str, case_id: &str) -> PathBuf {
     let root = std::env::temp_dir().join(format!(
-        "s3a-harness-agentfile-vectors-{}-{}",
+        "s3a-harness-agentfile-vectors-{}-{}-{}",
         std::process::id(),
+        version,
         case_id
     ));
     let _ = fs::remove_dir_all(&root);
     root
 }
 
-fn manifest_cases() -> Vec<Value> {
-    let manifest = fs::read_to_string(version_dir().join("manifest.json"))
-        .expect("read named-agent-v1 manifest.json");
+fn manifest_cases(version: &str) -> Vec<Value> {
+    let manifest = fs::read_to_string(version_dir(version).join("manifest.json"))
+        .unwrap_or_else(|e| panic!("read {version} manifest.json: {e}"));
     let parsed: Value = serde_json::from_str(&manifest).expect("parse manifest.json");
     parsed["cases"]
         .as_array()
@@ -77,6 +79,11 @@ fn manifest_cases() -> Vec<Value> {
 /// never silently folded into a class.
 fn classify_error(err: &StoreError) -> &'static str {
     let msg = format!("{err}");
+    // Seal first: a seal that cannot be verified is bad_seal, never
+    // a signature or schema failure (NA-15).
+    if msg.contains("sealed verification failed") {
+        return "bad_seal";
+    }
     // Chain first: a prev_sha256 mismatch is a chain break, never a pin.
     if msg.contains("prev_sha256 mismatch") {
         return "chain_broken";
@@ -352,11 +359,11 @@ fn build_report(root: &Path, agent_name: &str) -> Value {
     })
 }
 
-/// Every manifest case through the harness loaders: file hashes first,
-/// then the expected outcome and derived facts.
-#[test]
-fn named_agent_v1_vectors_harness() {
-    let cases = manifest_cases();
+/// Every manifest case in one version directory through the harness
+/// loaders: file hashes first, then the expected outcome and derived
+/// facts.
+fn run_manifest_cases_harness(version: &str) {
+    let cases = manifest_cases(version);
     assert!(!cases.is_empty(), "manifest has no cases");
     for case in &cases {
         let id = case["id"].as_str().expect("case id");
@@ -365,7 +372,7 @@ fn named_agent_v1_vectors_harness() {
         // Vector integrity: SHA-256 and size against the manifest.
         for file in case["files"].as_array().expect("case files") {
             let rel = file["path"].as_str().expect("file path");
-            let bytes = fs::read(version_dir().join(rel))
+            let bytes = fs::read(version_dir(version).join(rel))
                 .unwrap_or_else(|e| panic!("case {id}: read {rel}: {e}"));
             assert_eq!(
                 sha256_hex(&bytes),
@@ -378,8 +385,8 @@ fn named_agent_v1_vectors_harness() {
                 "case {id}: size mismatch for {rel}"
             );
         }
-        let case_dir = version_dir().join("files").join(id);
-        let root = temp_root(id);
+        let case_dir = version_dir(version).join("files").join(id);
+        let root = temp_root(version, id);
         copy_dir_recursive(&case_dir, &root);
         // First failure in the spec's check order: the agent streams
         // (via summarize), then the registry, client identity, and
@@ -420,4 +427,14 @@ fn named_agent_v1_vectors_harness() {
         }
         let _ = fs::remove_dir_all(&root);
     }
+}
+
+#[test]
+fn named_agent_v1_vectors_harness() {
+    run_manifest_cases_harness("named-agent-v1");
+}
+
+#[test]
+fn named_agent_v2_vectors_harness() {
+    run_manifest_cases_harness("named-agent-v2");
 }
