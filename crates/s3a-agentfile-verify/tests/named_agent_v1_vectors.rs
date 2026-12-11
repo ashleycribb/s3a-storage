@@ -261,7 +261,9 @@ fn spec_and_report_grant_nothing() {
         "spec doc lacks the grants-nothing sentence"
     );
     // A report from a good case must have no verdict keys anywhere.
-    let case_dir = version_dir("named-agent-v1").join("files").join("good_full_scholar");
+    let case_dir = version_dir("named-agent-v1")
+        .join("files")
+        .join("good_full_scholar");
     let root = temp_root("named-agent-v1", "good_full_scholar");
     copy_dir_recursive(&case_dir, &root);
     let report = verify_agent_root(&root).expect("good_full_scholar verifies");
