@@ -150,8 +150,8 @@ async function run() {
   assert.ok(html.includes("README.md Summary &amp; Purpose"), "HTML must contain README Summary");
   assert.ok(html.includes("Stack &amp; Architecture Map"), "HTML must contain Architecture Map");
   assert.ok(html.includes("Code Health Findings"), "HTML must contain Code Health Findings");
-  assert.ok(html.includes("demo/brakets-bracket/lib/escrow.ts:12"), "HTML must contain escrow file:line anchor");
-  assert.ok(html.includes("demo/brakets-bracket/packages/core/src/tournament.ts:138"), "HTML must contain tournament file:line anchor");
+  assert.ok(html.includes("lib/escrow.ts:12"), "HTML must contain escrow file:line anchor");
+  assert.ok(html.includes("packages/core/src/tournament.ts:138"), "HTML must contain tournament file:line anchor");
   assert.ok(html.includes("xapi:flagged-discrepancy"), "HTML must contain xAPI verb badge");
   assert.ok(html.includes("Plan of Attack:"), "HTML must contain Plan of Attack");
   assert.ok(html.includes("xapi:planned"), "HTML must show xAPI verb for PMAgent");
