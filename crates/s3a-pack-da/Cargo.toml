@@ -11,4 +11,3 @@ s3a-core = { path = "../s3a-core" }
 s3a-simd = { path = "../s3a-simd" }
 s3a-engine = { path = "../s3a-engine" }
 bytemuck = { workspace = true }
-crc32c = { workspace = true }

@@ -2198,7 +2198,6 @@ dependencies = [
  "crc32c",
  "ed25519-dalek",
  "hex",
- "memmap2",
  "rand_core 0.6.4",
  "s3a-agent-registry",
  "s3a-core",
@@ -2207,7 +2206,6 @@ dependencies = [
  "s3a-pack-scholar",
  "s3a-pack-tdp",
  "s3a-sandbox",
- "s3a-simd",
  "s3a-vault",
  "s3a-vcs",
  "serde",
@@ -2273,7 +2271,6 @@ name = "s3a-pack-da"
 version = "0.2.0"
 dependencies = [
  "bytemuck",
- "crc32c",
  "s3a-core",
  "s3a-engine",
  "s3a-simd",
@@ -2284,7 +2281,6 @@ name = "s3a-pack-gis"
 version = "0.2.0"
 dependencies = [
  "bytemuck",
- "crc32c",
  "s3a-core",
  "s3a-engine",
  "s3a-simd",
@@ -2304,7 +2300,6 @@ name = "s3a-pack-robotics"
 version = "0.2.0"
 dependencies = [
  "bytemuck",
- "crc32c",
  "s3a-core",
  "s3a-engine",
  "s3a-simd",
@@ -2318,7 +2313,6 @@ dependencies = [
  "crc32c",
  "ed25519-dalek",
  "hex",
- "memmap2",
  "s3a-agent-registry",
  "s3a-core",
  "s3a-engine",
@@ -2336,8 +2330,6 @@ dependencies = [
 name = "s3a-pack-tdp"
 version = "0.2.0"
 dependencies = [
- "bytemuck",
- "crc32c",
  "hex",
  "lopdf",
  "s3a-core",
@@ -2364,7 +2356,6 @@ name = "s3a-pack-wearable"
 version = "0.2.0"
 dependencies = [
  "bytemuck",
- "crc32c",
  "s3a-core",
  "s3a-engine",
 ]
@@ -2388,12 +2379,10 @@ dependencies = [
  "bytemuck",
  "crc32c",
  "crc32fast",
- "ed25519-dalek",
  "fs2",
  "hex",
  "lopdf",
  "rand_core 0.6.4",
- "s3a-core",
  "s3a-engine",
  "s3a-pack-tdp",
  "serde",
@@ -2407,7 +2396,6 @@ dependencies = [
 name = "s3a-simd"
 version = "0.2.0"
 dependencies = [
- "bytemuck",
  "s3a-core",
 ]
 
@@ -2428,9 +2416,7 @@ version = "0.2.0"
 dependencies = [
  "bytemuck",
  "crc32c",
- "ed25519-dalek",
  "hex",
- "memmap2",
  "s3a-core",
  "s3a-edge",
  "s3a-engine",
@@ -2446,10 +2432,8 @@ name = "s3a-swarm"
 version = "0.2.0"
 dependencies = [
  "bytemuck",
- "crc32c",
  "ed25519-dalek",
  "hex",
- "rand 0.8.8",
  "rand_core 0.6.4",
  "reqwest",
  "s3a-core",
@@ -2508,10 +2492,8 @@ name = "s3a-vcs"
 version = "0.2.0"
 dependencies = [
  "bytemuck",
- "crc32c",
  "ed25519-dalek",
  "hex",
- "humantime",
  "rand_core 0.6.4",
  "s3a-core",
  "s3a-engine",
