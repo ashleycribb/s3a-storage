@@ -3367,7 +3367,7 @@ pub fn handle_help(args: &[String]) {
             println!();
             println!("Description:");
             println!("  Auto-detects format (CSV or JSON). Columns with timestamp, sensor_id,");
-            println!("  metric_id, value are stored as high-speed SIMD Telemetry tiles; general");
+            println!("  metric_id, value are stored as Telemetry tiles; general");
             println!("  rows and JSON objects are stored as Document Store records.");
             println!();
             println!("Examples:");

@@ -78,7 +78,7 @@ flowchart TD
   - 14-direction spatial hulls envelope the records of each Hyper-Tile.
   - Query ranges evaluate tile hulls using SIMD matrix comparisons, rejecting irrelevant tiles before disk pages are fetched.
 * **SIMD Query Sieve**:
-  - Vectorized AVX2 / SSE / NEON filtering evaluates record timestamps, actor IDs, and custom bitmasks at wire speed.
+  - `can_reject_tile_time` and `can_reject_tile_bloom` reject tiles by time range and bloom membership.
   - Integrated Bloom filters allow instantaneous negative lookups for keywords and claims.
 
 ### 2.3 Sealed Archives, Erasure Coding & Self-Repair

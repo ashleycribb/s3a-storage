@@ -59,7 +59,7 @@ For S3A **14-DOP**:
 
 $$\text{Scalar Projection: } d_i = \mathbf{p} \cdot \hat{\mathbf{n}}_i = x \cdot n_{i,x} + y \cdot n_{i,y} + z \cdot n_{i,z}$$
 
-**Intersection Test (Single-Cycle SIMD):**  
+**Intersection Test:**  
 Two 14-DOPs $\mathcal{A}$ and $\mathcal{B}$ intersect if and only if they overlap along all 7 axes:
 $$\text{Overlap}(\mathcal{A}, \mathcal{B}) = \bigwedge_{i=1}^7 \left( d_{i,\min}^{\mathcal{A}} \le d_{i,\max}^{\mathcal{B}} \land d_{i,\max}^{\mathcal{A}} \ge d_{i,\min}^{\mathcal{B}} \right)$$
 
@@ -160,32 +160,25 @@ $$\mathcal{X}(i_1, i_2, \dots, i_N) = \sum_{r=1}^R \lambda_r \cdot \prod_{n=1}^N
 
 ## 4. Apache Software Foundation & Linux Foundation Database Adapters & Standards
 
-To ensure universal compatibility across enterprise analytical ecosystems (Snowflake, Databricks, DuckDB, Trino, ClickHouse, Apache Spark), S3A bridges into standard formats and protocols governed by the **Apache Software Foundation (ASF)** and the **Linux Foundation (LF)**:
+The citations below are the standards. S3A does not implement DataFusion `TableProvider` / `ExecutionPlan`, Arrow Flight SQL, GeoParquet, Presto SPI, or Delta Kernel, and it does not tier tiles to S3 or RustFS. Cold tiering is `LocalStorageAdapter` (local files). Iceberg and Delta output are JSON strings (`v1.metadata.json` and a Delta log JSON file).
 
 ### 4.1 Apache Software Foundation (ASF) Standards
 
 #### 1. Apache Arrow Flight SQL & ADBC (Arrow Database Connectivity)
 - **Primary Source:** Apache Arrow PMC. *"Arrow Flight SQL: Accelerated Database Protocol"*. [arrow.apache.org/docs/format/FlightSql.html](https://arrow.apache.org/docs/format/FlightSql.html); ADBC: [arrow.apache.org/adbc](https://arrow.apache.org/adbc/).
-- **Role in S3A:**
-  - Modern, high-performance wire protocol built on gRPC and Arrow columnar memory serialization, replacing legacy JDBC/ODBC bottlenecks.
-  - S3A provides an Arrow Flight SQL server interface (`jdbc:arrow-flight-sql://<host>:9333`), allowing Snowflake, Dremio, DuckDB, and Spark to stream 128 KB Hyper-Tiles zero-copy in memory.
+- **Role in S3A:** Not implemented. No Arrow Flight SQL server.
 
 #### 2. Apache Iceberg (Open Table Format)
 - **Primary Source:** Apache Iceberg PMC. *"Apache Iceberg: An open table format for huge analytic datasets"*. [iceberg.apache.org](https://iceberg.apache.org).
-- **Role in S3A:**
-  - Standardizes table metadata, schema evolution, hidden partitioning, and snapshot isolation.
-  - S3A generates companion Iceberg metadata manifests (`v1.metadata.json`, manifest lists) over its cold-tiered Hyper-Tiles in S3/RustFS. Snowflake, AWS Athena, and DuckDB can mount S3A storage directly as external Iceberg tables.
+- **Role in S3A:** `lakehouse` writes an Iceberg `v1.metadata.json` string. Cold tiles go to `LocalStorageAdapter`, not S3 or RustFS.
 
 #### 3. Apache DataFusion (Extensible Rust SQL Execution Engine)
 - **Primary Source:** Apache DataFusion PMC. *"DataFusion: Extensible Columnar Query Engine in Rust"*. [datafusion.apache.org](https://datafusion.apache.org).
-- **Role in S3A:**
-  - Written in pure Rust, DataFusion provides ANSI SQL parsing, logical optimization, and physical vectorized execution over Arrow record batches.
-  - S3A implements DataFusion's `TableProvider` and `ExecutionPlan` interfaces to allow native SQL execution with physical filter pushdown into S3A SIMD Bloom filters and 14-DOP hulls.
+- **Role in S3A:** Not implemented. No `TableProvider` or `ExecutionPlan`.
 
 #### 4. Apache Sedona & GeoParquet (Spatial Lakehouse Interoperability)
 - **Primary Source:** Apache Sedona PMC. [sedona.apache.org](https://sedona.apache.org); Open Geospatial Consortium (OGC) GeoParquet Specification. [geoparquet.org](https://geoparquet.org).
-- **Role in S3A:**
-  - Standardizes spatial geometry columns and Hilbert space partitioning in Parquet. S3A exports 3D GIS survey meshes into GeoParquet for spatial query engines.
+- **Role in S3A:** Not implemented. No GeoParquet export.
 
 ---
 
@@ -193,15 +186,11 @@ To ensure universal compatibility across enterprise analytical ecosystems (Snowf
 
 #### 1. Delta Lake & UniForm (Universal Format)
 - **Primary Source:** Linux Foundation. *"Delta Lake: Open Source Storage Framework for Lakehouses"*. [delta.io](https://delta.io); [linuxfoundation.org/projects/delta-lake](https://www.linuxfoundation.org).
-- **Role in S3A:**
-  - Delta Lake 3.0 introduced **UniForm (Universal Format)**, which automatically translates transaction logs so that tables can be read interchangeably as Delta, Apache Iceberg, or Apache Hudi.
-  - S3A leverages **Delta Kernel** (a lightweight library) to emit Delta ACID transaction logs (`_delta_log/`), enabling seamless reading in Databricks and Microsoft Fabric without Apache Spark dependencies.
+- **Role in S3A:** Not implemented. No Delta Kernel dependency. `lakehouse` writes a Delta log JSON string.
 
 #### 2. Presto & Velox (Presto Foundation under Linux Foundation)
 - **Primary Source:** Presto Foundation. [prestodb.io](https://prestodb.io); Meta / LF. *"Velox: A C++ Vectorized Database Acceleration Library"*. [github.com/facebookincubator/velox](https://github.com/facebookincubator/velox).
-- **Role in S3A:**
-  - Presto SPI (Service Provider Interface) allows distributed query planners to split S3A archives into parallel Hyper-Tile scan splits (`ConnectorSplit`, `ConnectorPageSource`).
-  - Velox-compatible columnar layouts ensure S3A records match vectorized SIMD execution buffers used in next-generation analytical engines.
+- **Role in S3A:** Not implemented. No Presto SPI.
 
 ---
 
@@ -209,11 +198,11 @@ To ensure universal compatibility across enterprise analytical ecosystems (Snowf
 
 | Standard / Protocol | Governing Body | Interface Type | S3A Implementation | Target Integration |
 | :--- | :--- | :--- | :--- | :--- |
-| **Arrow Flight SQL** | Apache Foundation | gRPC Wire Protocol | Flight SQL RPC Server & ADBC Driver | Snowflake, DuckDB, Trino, Dremio |
-| **Apache Iceberg** | Apache Foundation | Table Metadata Format | Metadata Manifest Generator (`metadata.json`)| Snowflake External Tables, Athena |
-| **Apache DataFusion** | Apache Foundation | In-Process Rust SQL Engine | `TableProvider` & Physical Plan Pushdown | Native ANSI SQL CLI & Embedded Queries |
-| **Delta Lake / UniForm**| Linux Foundation | Storage Layer / ACID Log | Delta Kernel Transaction Log Emitter | Databricks, Microsoft Fabric, Spark |
-| **Presto SPI** | Linux Foundation | Distributed Query SPI | Hyper-Tile Partition & Split Generator | Presto, Trino Distributed Clusters |
+| **Arrow Flight SQL** | Apache Foundation | gRPC Wire Protocol | Not implemented | — |
+| **Apache Iceberg** | Apache Foundation | Table Metadata Format | JSON string (`v1.metadata.json`); cold tier is `LocalStorageAdapter` | — |
+| **Apache DataFusion** | Apache Foundation | In-Process Rust SQL Engine | Not implemented | — |
+| **Delta Lake / UniForm**| Linux Foundation | Storage Layer / ACID Log | JSON string (Delta log); not Delta Kernel | — |
+| **Presto SPI** | Linux Foundation | Distributed Query SPI | Not implemented | — |
 | **Snowflake Ext Func** | Snowflake Native | HTTPS REST API | Batched JSON/Binary Gateway (`/api/v1/snowflake`)| Snowflake SQL Functions (`s3a_lookup`) |
 
 ---
@@ -222,7 +211,7 @@ To ensure universal compatibility across enterprise analytical ecosystems (Snowf
 
 1. **`s3a-core::hilbert`**: Implement `point_to_hilbert_3d` and `hilbert_to_point_3d` using Skilling's Gray-code rotation algorithm.
 2. **`s3a-core::dop`**: Implement `Dop14Hull` (56 bytes, 7 min/max pairs) and `Dop26Hull` (104 bytes, 13 min/max pairs).
-3. **`s3a-simd`**: AVX2 vectorized `can_reject_dop14` evaluating 7 axis projections simultaneously in 256-bit SIMD registers.
+3. **`s3a-simd`**: `can_reject_dop14` is not implemented. Tile rejection is the scalar checks `can_reject_tile_time`, `can_reject_tile_range`, and `can_reject_tile_bloom` (time-range, bounds, bloom).
 4. **`s3a-engine::lakehouse`**:
    - Snowflake External Function REST gateway (`POST /api/v1/snowflake`).
    - Apache Arrow / Parquet columnar memory batch generator.

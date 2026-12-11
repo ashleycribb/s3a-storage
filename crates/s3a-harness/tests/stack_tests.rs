@@ -37,7 +37,7 @@ fn ensure_binary(name: &str) -> std::path::PathBuf {
         return p;
     }
     let pkg = match name {
-        "s3a" | "s3a-cli" => "s3a-cli",
+        "s3a" => "s3a-cli",
         "s3a-lrs-server" => "s3a-lrs-server",
         "s3a-sandbox" => "s3a-sandbox",
         "s3a-harness" => "s3a-harness",

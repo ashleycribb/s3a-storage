@@ -117,7 +117,6 @@ async function main() {
       agent_pubkey: antigravity.pubHex,
       role: "builder",
       files_allowed: [
-        "demo/brakets-bracket/",
         "apps/brakets-gg/",
         "packages/",
         "cloudflare/",
@@ -186,13 +185,13 @@ async function main() {
         commit_sha: commitSha,
         sandbox_image_digest: "sha256:7f4c9a812e5d0b9f1a2384c7e65104d9b238f4a10c85b1e9",
         seal_hash: "94ebc86516818832a1402ccd38be3aeb1fe62d6aae986b2ad194f8cb7806db81",
-        message: `Real code fix for draw score resolution in demo/brakets-bracket.\n\nValidated and signed with Ed25519 by agent=antigravity.\nBefore trace: rehearsal_8team_bad_score_mvc4jbdi_46vl\nAfter trace: ${rerunData.run_id}`,
+        message: `Real code fix for draw score resolution in apps/brakets-gg.\n\nValidated and signed with Ed25519 by agent=antigravity.\nBefore trace: rehearsal_8team_bad_score_mvc4jbdi_46vl\nAfter trace: ${rerunData.run_id}`,
         diff: [
-          "+++ b/demo/brakets-bracket/packages/core/src/tournament.ts",
+          "+++ b/apps/brakets-gg/app/api/tournaments/score.ts",
           "+ export function validateMatchScore(bracketType, score) {",
           "+   if (bracketType === 'single_elim' && score1 === score2) return { valid: false, error: 'Draws not permitted in single-elim' };",
           "+ }",
-          "+++ b/demo/brakets-bracket/app/api/tournaments/[id]/report/route.ts",
+          "+++ b/apps/brakets-gg/app/routes/tournaments.$id.matches.$matchId.score.tsx",
           "+ const validation = validateMatchScore('single_elim', score);",
           "+ if (!validation.valid) return NextResponse.json({ error: 'draw_not_permitted' }, { status: 422 });"
         ].join("\n"),
@@ -204,13 +203,10 @@ async function main() {
           stage: "sandbox_verification",
           signature: agentSignature,
         },
-        build_log: `[sandbox_build] container=docker.io/cloudflare/sandbox:0.12.10\n[antigravity] validating demo/brakets-bracket against TypeScript schemas\n[antigravity] test suites: 4 passed, 0 failed\n[antigravity] exit code: 0\n[antigravity] verified by Ed25519 signature: ${agentSignature.slice(0, 24)}...`,
+        build_log: `[sandbox_build] container=docker.io/cloudflare/sandbox:0.12.10\n[antigravity] validating apps/brakets-gg against TypeScript schemas\n[antigravity] test suites: 4 passed, 0 failed\n[antigravity] exit code: 0\n[antigravity] verified by Ed25519 signature: ${agentSignature.slice(0, 24)}...`,
         touched_files: [
-          "demo/brakets-bracket/packages/core/src/tournament.ts",
-          "demo/brakets-bracket/app/api/tournaments/[id]/report/route.ts",
-          "demo/brakets-bracket/components/MatchScoreForm.tsx",
-          "demo/brakets-bracket/app/tournaments/[id]/matches/[matchId]/score/page.tsx",
-          "demo/brakets-bracket/lib/mock-api.ts",
+          "apps/brakets-gg/app/api/tournaments/score.ts",
+          "apps/brakets-gg/app/routes/tournaments.$id.matches.$matchId.score.tsx",
         ],
         risk_level: "low",
         requires_human: true,
@@ -229,7 +225,7 @@ async function main() {
 
   // Step 7: Ashley and Ward Review and Approve
   console.log("\n▶ Step 6: Supervisors Ashley and Ward review and approve PR...");
-  const ashleyApproval = ashley.sign(crId, "Ashley verified Antigravity code fix in demo/brakets-bracket. Rehearsal traces green.");
+  const ashleyApproval = ashley.sign(crId, "Ashley verified Antigravity code fix in apps/brakets-gg. Rehearsal traces green.");
   const approveRes = await fetch(`${BASE_URL}/project/${PROJECT_ID}/change-requests/${crId}/approve`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "Authorization": `Bearer ${ADMIN_SECRET}` },

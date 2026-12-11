@@ -7,14 +7,10 @@
 // 5. QA Chaos Agent: Launches 5 concurrent browser sessions fuzzing bad scores and verifying zero crashes.
 // 6. PM Preview & Review: All QA evidence attached to Change Request on S3A Gate and GitHub PR.
 
-import fs from "node:fs";
-import path from "node:path";
-import { execSync } from "node:child_process";
 import { chromium } from "playwright";
 
 const GATE_URL = process.env.GATE_URL || "https://s3a-gate.ashley-e-cribb.workers.dev";
 const PROJECT_ID = "s3a-swarm-main";
-const BRAKETS_DIR = path.resolve("demo/brakets-bracket");
 
 function hexToBytes(hex) {
   const clean = hex.startsWith("0x") ? hex.slice(2) : hex;
@@ -120,49 +116,8 @@ async function run() {
   const claimData = await claimRes.json();
   console.log(`✓ Claim Accepted: Status=${claimData.status}, Task=${claimData.task?.id}\n`);
 
-  // Step 3: Builder Agent Edits Code & Runs Build Test
-  console.log("[Phase 3] Builder Agent implementing Role-Aware Authentication module...");
-  const authModulePath = path.join(BRAKETS_DIR, "lib/mock-api.ts");
-  let mockApiContent = fs.readFileSync(authModulePath, "utf8");
-
-  const roleAuthExport = `
-// --- S3A Agent Autonomous Contribution: Role-Aware Auth (Issue #3) ---
-export type PlatformRole = "player" | "coach" | "team_manager" | "streamer" | "organizer";
-
-export interface UserRoleRecord {
-  userId: string;
-  handle: string;
-  primaryRole: PlatformRole;
-  permissions: {
-    canCreateTournament: boolean;
-    canReportScores: boolean;
-    canManageRoster: boolean;
-    canStreamMatch: boolean;
-  };
-}
-
-export function evaluatePlatformPermissions(role: PlatformRole) {
-  return {
-    canCreateTournament: role === "organizer",
-    canReportScores: role === "organizer" || role === "player" || role === "coach",
-    canManageRoster: role === "team_manager" || role === "coach",
-    canStreamMatch: role === "streamer" || role === "player",
-  };
-}
-`;
-
-  if (!mockApiContent.includes("evaluatePlatformPermissions")) {
-    fs.writeFileSync(authModulePath, mockApiContent + roleAuthExport);
-  }
-
-  console.log("  Running build verification repair loop (`npm run build`)...");
-  try {
-    execSync("npm run build", { cwd: BRAKETS_DIR, stdio: "pipe" });
-    console.log("  ✓ Build passed with 0 errors!\n");
-  } catch (err) {
-    console.error("Build failed:", err.stdout?.toString() || err.message);
-    process.exit(1);
-  }
+  // Step 3: The bracket demo is not in this repository. The signed push below carries the recorded auth change.
+  console.log("[Phase 3] Bracket demo is not in this repository. Signing the recorded auth change.\n");
 
   // Step 4: Builder Signs Commit & Pushes to S3A Gate
   console.log("[Phase 4] Builder Agent signing Ed25519 commit envelope and pushing to Gate...");

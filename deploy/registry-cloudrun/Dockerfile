@@ -11,7 +11,7 @@ RUN useradd --create-home --shell /bin/bash s3a \
     && mkdir -p /app/scripts /mnt/gcs /data \
     && chown -R s3a:s3a /app /mnt/gcs /data
 
-COPY --from=rust-builder /src/target/release/s3a-cli /usr/local/bin/s3a-cli
+COPY --from=rust-builder /src/target/release/s3a /usr/local/bin/s3a
 COPY scripts/paper_registry.py scripts/s3a_lrs_sync.py scripts/s3a_registry_server.py /app/scripts/
 
 ENV PORT=8080 \

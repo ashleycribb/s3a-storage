@@ -14,7 +14,7 @@
 
 > [!IMPORTANT]
 > **SPECIFICATION AUDIT STATUS: IMPLEMENTED (Phase 1)**  
-> In accordance with the S3A Specification Audit Policy, the core Phase 1 architecture of the S3A Digital Vault has been **fully implemented and verified**. This implementation includes sovereign identity custody (`crates/s3a-vault`), encrypted key storage (`FileKeyStore`), gate network addressing (`GateAddress`), bounded delegation grants with non-delegable judgment protection (`s3a-harness`), access code sessions, transfer ownership lineage, key rotation and revocation, encrypted backup/restore, the Gate Directory and relay mailbox service in `s3a-lrs-server` (`--gate-directory`), the `s3a-vault` CLI binary, and normative conformance vectors `VAULT-VEC-01` through `VAULT-VEC-04` in `crates/s3a-spec-vectors`. All 303 tests across the repository workspace pass (`cargo test --workspace`).
+> In accordance with the S3A Specification Audit Policy, the core Phase 1 architecture of the S3A Digital Vault has been **fully implemented and verified**. This implementation includes sovereign identity custody (`crates/s3a-vault`), encrypted key storage (`FileKeyStore`), gate network addressing (`GateAddress`), bounded delegation grants with non-delegable judgment protection (`s3a-harness`), access code sessions, transfer ownership lineage, key rotation and revocation, encrypted backup/restore, the Gate Directory and relay mailbox service in `s3a-lrs-server` (`--gate-directory`), the `s3a-vault` CLI binary, and normative conformance vectors `VAULT-VEC-01` through `VAULT-VEC-04` in `crates/s3a-spec-vectors`.
 
 ---
 
@@ -700,25 +700,23 @@ The table below demonstrates how the S3A Vault maps to canonical allocations wit
 
 Phase 1 (Core Identity, Encrypted Key Storage, Gate Addressing, Bounded Delegation, Transfer Chains, Rotation & Revocation, Backup/Restore, Gate Directory, Harness Integration, and CLI) is fully implemented in Rust:
 
-| Component | Repository Path | Lines of Code | Spec Section | Primary Responsibilities |
-|:---|:---|:---:|:---:|:---|
-| **Binary Records** | `crates/s3a-vault/src/records.rs` | 560 | §2.1, §3.1, §4.1, §5.1, §6.1, §7.1, §8.1, §10.2, §11.2, §12.2 | Zero-copy Pod records without compiler padding: `VaultIdentityRecord` (96 B), `DelegationGrantRecord` (192 B), `VaultItemRecord` (160 B), `ItemTransferRecord` (240 B), `KeyRotationRecord` (220 B), `RevokedKeyRecord` (64 B), `ThingIdentityRecord` (128 B), `GateDirectoryRecord` (160 B), `ApprovalCheckpointRecord` (192 B), `VaultEventRecord` (80 B). |
-| **Key Custody & Storage** | `crates/s3a-vault/src/keystore.rs` | 276 | §2.2, §2.3 | `KeyStore` trait, `MemoryKeyStore`, and `FileKeyStore` encrypted at rest with Argon2id + ChaCha20Poly1305. Private keys are never committed to `.vault.s3a` archives. Zeroize-on-drop for sensitive key material. |
-| **Gate Addressing** | `crates/s3a-vault/src/address.rs` | 195 | §11.1 | `GateAddress` derivation (full `SHA-256(pubkey)`, v2 `s3a2-<64 hex>-CCCC`; legacy 64-bit `s3a-XXXX-XXXX-XXXX-XXXX-CC` parsed and flagged), `gate://` URI parser/validator with single-character typo rejection. |
-| **Delegation & Governance** | `crates/s3a-vault/src/delegation.rs` | 241 | §3.2, §12.5 | `create_delegation_grant`, `verify_delegation_grant`, `evaluate_agent_action`. Anti-escalation rules: no self-grant, no widening, limit tracking, expiration. Non-delegable Judgment Invariant: judgment actions route to human approval. |
-| **Access Codes** | `crates/s3a-vault/src/access_code.rs` | 236 | §11.3 | Short-lived signed authorization tokens (`s3a-ac.<hex>`), Ed25519 signatures, `AccessCodeSessionManager` (expiry, max uses, revocation). |
-| **Transfers & Ownership** | `crates/s3a-vault/src/transfer.rs` | 233 | §5.1–§5.4 | `compute_transfer_hash`, `create_transfer_record`, `verify_transfer_record`, `resolve_chain_ownership`, double-send detection via lineage verification. |
-| **Key Rotation & Revocation** | `crates/s3a-vault/src/rotation.rs` | 149 | §6.1, §6.2 | `create_key_rotation_record`, `verify_key_rotation_record`, `RevocationRegistry`. Enforces invariant: actions at/after `revoked_at` fail (`KeyRevokedError`), prior actions remain valid. |
-| **Encrypted Backup & Restore** | `crates/s3a-vault/src/backup.rs` | 137 | §8.2 | `create_backup` and `restore_backup` using Argon2id + ChaCha20Poly1305 authenticated envelope encryption. |
-| **Vault Storage Engine** | `crates/s3a-vault/src/vault.rs` | 395 | §1.2, §4, §5, §7 | `Vault::create`, `Vault::open`, `add_item`, `add_grant`, `add_transfer`, `add_key_rotation`, `log_event`, `gate_address`, `gate_uri`. Reads/writes standard S3A archive tiles losslessly. |
-| **Gate Directory & Relay Service** | `crates/s3a-lrs-server/src/gate_directory.rs` | 434 | §11.2, §11.4 | `GateDirectoryService` behind `--gate-directory`: signed name-to-address registration, challenge-response nonce verification, store-and-forward offline relay mailbox. |
-| **Harness Delegation Enforcement** | `crates/s3a-harness/src/tools.rs` | L46–L105 | §3.2, §12.5 | Wire `require_grant: bool` and `grant_record: Option<DelegationGrantRecord>` into tool execution. Automatic blockage of judgment actions and verification of active grants. |
-| **CLI Binary** | `crates/s3a-vault/src/main.rs` | 370 | §1.2, §11 | CLI commands: `new`, `show`, `address`, `grant`, `revoke`, `code`, `send`, `receive`, `rotate`, `backup`, `restore`, `dial`. |
-| **Conformance Vectors** | `crates/s3a-spec-vectors/src/lib.rs` | L1587–1870, L2100–2135 | §9.1 | Conformance test vectors `VAULT-VEC-01` through `VAULT-VEC-04` with companion expected JSON schemas and automated verification. |
+| Component | Repository Path | Spec Section | Primary Responsibilities |
+|:---|:---|:---:|:---|
+| **Binary Records** | `crates/s3a-vault/src/records.rs` | §2.1, §3.1, §4.1, §5.1, §6.1, §7.1, §8.1, §10.2, §11.2, §12.2 | Zero-copy Pod records without compiler padding: `VaultIdentityRecord` (96 B), `DelegationGrantRecord` (192 B), `VaultItemRecord` (160 B), `ItemTransferRecord` (240 B), `KeyRotationRecord` (220 B), `RevokedKeyRecord` (64 B), `ThingIdentityRecord` (128 B), `GateDirectoryRecord` (160 B), `ApprovalCheckpointRecord` (192 B), `VaultEventRecord` (80 B). |
+| **Key Custody & Storage** | `crates/s3a-vault/src/keystore.rs` | §2.2, §2.3 | `KeyStore` trait, `MemoryKeyStore`, and `FileKeyStore` encrypted at rest with Argon2id + ChaCha20Poly1305. Private keys are never committed to `.vault.s3a` archives. Zeroize-on-drop for sensitive key material. |
+| **Gate Addressing** | `crates/s3a-vault/src/address.rs` | §11.1 | `GateAddress` derivation (full `SHA-256(pubkey)`, v2 `s3a2-<64 hex>-CCCC`; legacy 64-bit `s3a-XXXX-XXXX-XXXX-XXXX-CC` parsed and flagged), `gate://` URI parser/validator with single-character typo rejection. |
+| **Delegation & Governance** | `crates/s3a-vault/src/delegation.rs` | §3.2, §12.5 | `create_delegation_grant`, `verify_delegation_grant`, `evaluate_agent_action`. Anti-escalation rules: no self-grant, no widening, limit tracking, expiration. Non-delegable Judgment Invariant: judgment actions route to human approval. |
+| **Access Codes** | `crates/s3a-vault/src/access_code.rs` | §11.3 | Short-lived signed authorization tokens (`s3a-ac.<hex>`), Ed25519 signatures, `AccessCodeSessionManager` (expiry, max uses, revocation). |
+| **Transfers & Ownership** | `crates/s3a-vault/src/transfer.rs` | §5.1–§5.4 | `compute_transfer_hash`, `create_transfer_record`, `verify_transfer_record`, `resolve_chain_ownership`, double-send detection via lineage verification. |
+| **Key Rotation & Revocation** | `crates/s3a-vault/src/rotation.rs` | §6.1, §6.2 | `create_key_rotation_record`, `verify_key_rotation_record`, `RevocationRegistry`. Enforces invariant: actions at/after `revoked_at` fail (`KeyRevokedError`), prior actions remain valid. |
+| **Encrypted Backup & Restore** | `crates/s3a-vault/src/backup.rs` | §8.2 | `create_backup` and `restore_backup` using Argon2id + ChaCha20Poly1305 authenticated envelope encryption. |
+| **Vault Storage Engine** | `crates/s3a-vault/src/vault.rs` | §1.2, §4, §5, §7 | `Vault::create`, `Vault::open`, `add_item`, `add_grant`, `add_transfer`, `add_key_rotation`, `log_event`, `gate_address`, `gate_uri`. Reads/writes standard S3A archive tiles losslessly. |
+| **Gate Directory & Relay Service** | `crates/s3a-lrs-server/src/gate_directory.rs` | §11.2, §11.4 | `GateDirectoryService` behind `--gate-directory`: signed name-to-address registration, challenge-response nonce verification, store-and-forward offline relay mailbox. |
+| **Harness Delegation Enforcement** | `crates/s3a-harness/src/tools.rs` | §3.2, §12.5 | Wire `require_grant: bool` and `grant_record: Option<DelegationGrantRecord>` into tool execution. Automatic blockage of judgment actions and verification of active grants. |
+| **CLI Binary** | `crates/s3a-vault/src/main.rs` | §1.2, §11 | CLI commands: `new`, `show`, `address`, `grant`, `revoke`, `code`, `send`, `receive`, `rotate`, `backup`, `restore`, `dial`. |
+| **Conformance Vectors** | `crates/s3a-spec-vectors/src/lib.rs` | §9.1 | Conformance test vectors `VAULT-VEC-01` through `VAULT-VEC-04` with companion expected JSON schemas and automated verification. |
 
 ### 15.2 Test Matrix & Verification Results
-
-All tests across the entire repository workspace pass with zero failures:
 
 | Test Suite | Test Location | Test Count | Result | Scope / Invariants Tested |
 |:---|:---|:---:|:---:|:---|
@@ -726,8 +724,6 @@ All tests across the entire repository workspace pass with zero failures:
 | `s3a-lrs-server` Gate Directory | `crates/s3a-lrs-server/src/gate_directory.rs` | 17 | **PASS** | Challenge-response authentication, replay attack rejection, duplicate registration conflict handling, endpoint resolution, store-and-forward relay delivery to offline vaults. |
 | `s3a-harness` Delegation Suite | `crates/s3a-harness/src/` | 54 | **PASS** | Tool execution denied when grant required but missing; active grant verified; judgment action blocked with `RequiresHumanApproval`; agent runtime tool provenance logging. |
 | `s3a-spec-vectors` Vault Suite | `crates/s3a-spec-vectors/src/lib.rs` | 4 | **PASS** | `VAULT-VEC-01` (3-link transfer lineage), `VAULT-VEC-02` (delegation grant + agent action + judgment block), `VAULT-VEC-03` (key rotation & revocation enforcement), `VAULT-VEC-04` (W3C VC / Open Badges 3.0 import in Blob tile 68). |
-| Full Workspace Suite | Repository workspace | 219 | **PASS** | Core engine (100), scholar pack (41), edge profile (15), SIMD (13), WASM snapshot (5), wearable (3), CLI, CABI, and integration suites. |
-| **Workspace Total** | `cargo test --workspace` | **303** | **PASS** | **100% green across all crates (0 failures, 0 errors).** |
 
 ### 15.3 Specification Clarifications & Wire Harmonization Notes
 

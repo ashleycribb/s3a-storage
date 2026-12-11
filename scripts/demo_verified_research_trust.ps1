@@ -15,18 +15,18 @@ param(
 $ErrorActionPreference = "Stop"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ProjectRoot = Split-Path -Parent $ScriptDir
-$CliExe = Join-Path $ProjectRoot "target\debug\s3a-cli.exe"
+$CliExe = Join-Path $ProjectRoot "target\debug\s3a.exe"
 
 Write-Host "================================================================================" -ForegroundColor Cyan
 Write-Host "         S3A VERIFIED RESEARCH TRUST END-TO-END DEMO                            " -ForegroundColor Cyan
 Write-Host "================================================================================" -ForegroundColor Cyan
 
-# Step 0: Ensure s3a-cli is compiled
+# Step 0: Ensure s3a is compiled
 if (-not (Test-Path $CliExe)) {
-    Write-Host "[Step 0] Building s3a-cli..." -ForegroundColor Yellow
-    & cargo build --bin s3a-cli --manifest-path (Join-Path $ProjectRoot "Cargo.toml")
+    Write-Host "[Step 0] Building s3a..." -ForegroundColor Yellow
+    & cargo build --bin s3a --manifest-path (Join-Path $ProjectRoot "Cargo.toml")
     if ($LASTEXITCODE -ne 0) {
-        Write-Error "Failed to build s3a-cli"
+        Write-Error "Failed to build s3a"
         exit 1
     }
 }
@@ -86,7 +86,7 @@ try {
     [System.IO.File]::WriteAllBytes($TamperedSnapshot, $bytes)
     Write-Host "Injected 1-byte corruption at offset $tamperedOffset (bit flipped)." -ForegroundColor Yellow
 
-    Write-Host "Running s3a-cli verify on tampered archive (Expected: FAILURE / CORRUPTION DETECTED):"
+    Write-Host "Running s3a verify on tampered archive (Expected: FAILURE / CORRUPTION DETECTED):"
     $tamperOut = & $CliExe verify $TamperedSnapshot 2>&1
     Write-Host ($tamperOut -join "`n")
     if ($tamperOut -match "FAILED|corrupt|CRC mismatch|Error|DEGRADED|repaired") {
