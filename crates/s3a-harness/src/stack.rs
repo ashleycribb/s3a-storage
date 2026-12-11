@@ -5,7 +5,7 @@
 //! Architectural Guarantees:
 //! 1. Real Health Checks: A service is reported as `Up` strictly after an actual network health
 //!    check (TCP port + response verification). Failed checks override any "running" label.
-//! 2. Zero Secrets in Config/Logs: Secrets stay strictly in the OS SecretStore or environment variables.
+//! 2. Zero Secrets in Config/Logs: Secrets stay in environment variables. The only secret store is MemorySecretStore.
 //!    Config parsing and docker-compose generation enforce zero plaintext secrets.
 //! 3. Cross-Platform: Works identically on Linux and Windows.
 //! 4. Core Isolation: Zero stack code in `s3a-core` or `s3a-engine`.
@@ -448,7 +448,7 @@ impl StackConfig {
         format!(
             r#"# S3A One-Command Self-Hosted Stack Configuration
 # Secrets (GEMINI_API_KEY, ANTHROPIC_API_KEY, etc.) must NEVER be placed in this file.
-# They stay strictly in environment variables or SecretStore.
+# They stay in environment variables. The only secret store is MemorySecretStore.
 
 [stack]
 name = "{name}"
@@ -908,9 +908,7 @@ pub fn check_service_health(host: &str, port: u16, kind: ServiceKind) -> Service
     let tcp_timeout = Duration::from_millis(300);
     if let Err(tcp_err) = TcpStream::connect_timeout(&socket_addr, tcp_timeout) {
         let bin_exists = match kind {
-            ServiceKind::Vault => find_binary("s3a")
-                .or_else(|| find_binary("s3a-cli"))
-                .is_some(),
+            ServiceKind::Vault => find_binary("s3a").is_some(),
             ServiceKind::Lrs => find_binary("s3a-lrs-server").is_some(),
             ServiceKind::Mcp | ServiceKind::Harness => find_binary("s3a-harness").is_some(),
             ServiceKind::Sandbox => find_binary("s3a-sandbox").is_some(),
@@ -1403,12 +1401,10 @@ impl StackManager {
 
         // 1. Vault
         if config.services.vault.enabled {
-            let bin = find_binary("s3a")
-                .or_else(|| find_binary("s3a-cli"))
-                .ok_or_else(|| StackError::HealthCheckFailed {
-                    service: "vault".to_string(),
-                    reason: "Binary 's3a' not found (not implemented)".to_string(),
-                })?;
+            let bin = find_binary("s3a").ok_or_else(|| StackError::HealthCheckFailed {
+                service: "vault".to_string(),
+                reason: "Binary 's3a' not found (not implemented)".to_string(),
+            })?;
             let port_str = config.services.vault.port.to_string();
             let vault_str = vault_path.to_str().unwrap();
             let child =

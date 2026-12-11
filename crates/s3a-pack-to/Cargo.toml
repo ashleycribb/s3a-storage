@@ -14,8 +14,4 @@ bytemuck = { workspace = true }
 sha2 = { workspace = true }
 
 [dev-dependencies]
-s3a-core = { path = "../s3a-core" }
-s3a-engine = { path = "../s3a-engine" }
-bytemuck = { workspace = true }
-sha2 = { workspace = true }
 crc32c = { workspace = true }

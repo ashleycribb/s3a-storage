@@ -28,7 +28,7 @@ The agent's Workflow step (`workflow/AgentTask.ts`) calls the REST endpoint ([Cr
 POST /repos/{owner}/{repo}/actions/workflows/agent-build.yml/dispatches
 { "ref": "main",
   "inputs": { "task_id": "TASK-12", "op_id": "op_sched_task-12_1",
-              "patch_ref": "agent/task-12-op1", "package_root": "demo/brakets-bracket" } }
+              "patch_ref": "agent/task-12-op1", "package_root": "." } }
 ```
 
 - `ref` is **always `main`**, never the agent's branch. `workflow_dispatch` runs the workflow file as it exists on `ref`; if `ref` were the agent branch, the model could rewrite the workflow itself. `main` is protected, so the workflow file is trusted and the patch is only data.

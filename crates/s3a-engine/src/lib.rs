@@ -4724,6 +4724,87 @@ pub fn standard_schema_for_type(tile_type: u32) -> SchemaTypeDefinition {
                 },
             ],
         },
+        97 => SchemaTypeDefinition {
+            type_id: 97,
+            type_version: 1,
+            name: "visual_page".to_string(),
+            owning_pack: "Scholar Pack".to_string(),
+            record_size: 0,
+            fields: vec![
+                SchemaFieldDefinition {
+                    field_id: 1,
+                    field_type: 4,
+                    byte_offset: 0,
+                    byte_len: 8,
+                    null_allowed: false,
+                    name: "key_hash".to_string(),
+                },
+                SchemaFieldDefinition {
+                    field_id: 2,
+                    field_type: 13,
+                    byte_offset: 8,
+                    byte_len: 32,
+                    null_allowed: false,
+                    name: "sha256_hash".to_string(),
+                },
+                SchemaFieldDefinition {
+                    field_id: 3,
+                    field_type: 3,
+                    byte_offset: 40,
+                    byte_len: 4,
+                    null_allowed: false,
+                    name: "total_bytes".to_string(),
+                },
+                SchemaFieldDefinition {
+                    field_id: 4,
+                    field_type: 2,
+                    byte_offset: 44,
+                    byte_len: 2,
+                    null_allowed: false,
+                    name: "chunk_index".to_string(),
+                },
+                SchemaFieldDefinition {
+                    field_id: 5,
+                    field_type: 2,
+                    byte_offset: 46,
+                    byte_len: 2,
+                    null_allowed: false,
+                    name: "total_chunks".to_string(),
+                },
+                SchemaFieldDefinition {
+                    field_id: 6,
+                    field_type: 3,
+                    byte_offset: 48,
+                    byte_len: 4,
+                    null_allowed: false,
+                    name: "chunk_bytes".to_string(),
+                },
+                SchemaFieldDefinition {
+                    field_id: 7,
+                    field_type: 3,
+                    byte_offset: 52,
+                    byte_len: 4,
+                    null_allowed: false,
+                    name: "chunk_crc32".to_string(),
+                },
+                SchemaFieldDefinition {
+                    field_id: 8,
+                    field_type: 3,
+                    byte_offset: 56,
+                    byte_len: 4,
+                    null_allowed: false,
+                    name: "schema_version".to_string(),
+                },
+                SchemaFieldDefinition {
+                    field_id: 9,
+                    field_type: 3,
+                    byte_offset: 60,
+                    byte_len: 4,
+                    null_allowed: false,
+                    name: "reserved".to_string(),
+                },
+            ],
+        },
         other => {
             let reg = s3a_core::registry::global_registry();
             if let Some(desc) = reg.get(other) {
@@ -5410,7 +5491,7 @@ pub fn count_live_records(reader: &MmapReader) -> usize {
     n
 }
 
-/// Query Sieve for high-performance single-cycle SIMD tile rejection and fast scanning.
+/// Query sieve: tile rejection (`can_reject_tile_time`, `can_reject_tile_range`, `can_reject_tile_bloom`) and scanning.
 pub struct QuerySieve<'a> {
     reader: &'a MmapReader,
     include_hidden: bool,
@@ -5810,12 +5891,12 @@ impl<'a> QuerySieve<'a> {
                 None => continue,
             };
 
-            // Single-cycle SIMD time filter rejection
+            // Time-range rejection (can_reject_tile_time)
             if can_reject_tile_time(header, min_ts, max_ts) {
                 continue;
             }
 
-            // SIMD Bloom filter discrete ID rejection: prune tile if sensor_id is missing
+            // Bloom rejection (can_reject_tile_bloom): prune tile if sensor_id is missing
             if let Some(s) = sensor_id {
                 if can_reject_tile_bloom(header, s as u64) {
                     continue;
@@ -5995,7 +6076,7 @@ impl<'a> QuerySieve<'a> {
             .collect()
     }
 
-    /// Queries embedding records filtering by SIMD spatial bounding box and/or point hulls.
+    /// Queries embedding records, filtering by time range and hull bounds (`can_reject_tile_time`, `can_reject_tile_point`, `can_reject_tile_range`).
     pub fn query_embeddings_spatial(
         &self,
         min_ts: u64,
@@ -6020,7 +6101,7 @@ impl<'a> QuerySieve<'a> {
                 continue;
             }
 
-            // SIMD Simplex Hull rejection
+            // Point bounds rejection (can_reject_tile_point)
             if let Some(qp) = query_point {
                 if can_reject_tile_point(&header.hull, qp) {
                     continue;
@@ -6049,7 +6130,7 @@ impl<'a> QuerySieve<'a> {
         results
     }
 
-    /// Queries Learning Record Store (LRS) activity records with SIMD Bloom filter pruning by actor_id.
+    /// Queries Learning Record Store (LRS) activity records, pruning by time range and actor_id bloom (`can_reject_tile_time`, `can_reject_tile_bloom`).
     pub fn query_learning_activities(
         &self,
         min_ts: u64,
@@ -6070,12 +6151,12 @@ impl<'a> QuerySieve<'a> {
                 continue;
             }
 
-            // SIMD Time range filter
+            // Time-range rejection (can_reject_tile_time)
             if can_reject_tile_time(header, min_ts, max_ts) {
                 continue;
             }
 
-            // SIMD Bloom filter pruning on actor_id
+            // Bloom pruning on actor_id (can_reject_tile_bloom)
             if let Some(actor) = actor_id {
                 if can_reject_tile_bloom(header, actor) {
                     continue;
@@ -7256,7 +7337,7 @@ impl Compactor {
             output_tile_types.insert(TileType::EMBEDDING);
             let timestamps: Vec<u64> = chunk.iter().map(|r| r.timestamp).collect();
             let mut hull = SimplexHull::empty();
-            hull.dim = 16; // Use first 16 dimensions for SIMD bounding hull indexing
+            hull.dim = 16; // first 16 dimensions of the bounding hull
 
             for rec in chunk {
                 for d in 0..MAX_HULL_DIMENSIONS {

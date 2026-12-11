@@ -537,7 +537,7 @@ fn case9x_windows_spellings_of_an_outside_path_are_refused_and_of_an_inside_path
     ];
     let inside = s(&w.root.join("alpha.s3a"));
     let plain_inside = inside.trim_start_matches("\\\\?\\").to_string();
-    let inside_files = vec![
+    let inside_files = [
         plain_inside.clone(),
         plain_inside.replace('\\', "/"),
         format!("\\\\?\\{plain_inside}"),

@@ -97,7 +97,7 @@ async function main() {
       id: seedTaskId,
       title: `[Rehearsal FP] Fix overtime tiebreaker scoring in elimination rounds`,
       description: `Rehearsal tournament harness encountered unresolved tie in round 2 under sudden-death rules.\nNeeds deterministic advancement logic in tournament core.\nFingerprint: ${seedFingerprint}`,
-      files_allowed: ["demo/brakets-bracket/packages/core/src/tournament.ts"],
+      files_allowed: ["apps/brakets-gg/app/api/tournaments/score.ts"],
       tests: "npm run build",
       risk_level: "low",
       is_bug: true,

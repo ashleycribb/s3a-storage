@@ -50,7 +50,7 @@ Scholar Explorer is powered by the **S3A Multi-Dimensional Database Engine**. To
 │  • Sector Alignment: 512-byte physical sectors with hardware CRC32C         │
 │  • Spatial Math: N-Dimensional Skilling Compact Hilbert Transforms          │
 │  • Pluggable Hyper-Tiles: Vector, Graph, Time-Series, Relational, Blob      │
-│  • Hardware Vector Sieves: AVX-512 / AVX2 / NEON SIMD Bloom filters         │
+│  • Tile rejection: time-range, bounds, and Bloom filters                    │
 │  • Zero-Copy Memory Model: `memmap2` Lock-Free Read/Write & `#![no_std]`     │
 └─────────────────────────────────────────────────────────────────────────────┘
 ```
