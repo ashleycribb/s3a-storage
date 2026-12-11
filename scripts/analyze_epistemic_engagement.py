@@ -31,14 +31,17 @@ FAST_CLICK_THRESHOLD_MS = 3000
 
 
 def _find_s3a_cli() -> Optional[str]:
+    repo = Path(__file__).resolve().parent.parent
     candidates = [
-        Path(__file__).resolve().parent.parent / "target" / "debug" / "s3a-cli.exe",
-        Path(__file__).resolve().parent.parent / "target" / "release" / "s3a-cli.exe",
+        repo / "target" / "debug" / "s3a.exe",
+        repo / "target" / "debug" / "s3a",
+        repo / "target" / "release" / "s3a.exe",
+        repo / "target" / "release" / "s3a",
     ]
     for cand in candidates:
         if cand.exists():
             return str(cand)
-    return "s3a-cli"
+    return "s3a"
 
 
 def load_events_from_path(path: Path) -> List[Dict[str, Any]]:
@@ -56,7 +59,7 @@ def load_events_from_path(path: Path) -> List[Dict[str, Any]]:
             check=False,
         )
         if proc.returncode != 0:
-            raise RuntimeError(f"s3a-cli inspect failed for {path}: {proc.stderr.strip()}")
+            raise RuntimeError(f"s3a inspect failed for {path}: {proc.stderr.strip()}")
         data = json.loads(proc.stdout)
         return list(data.get("events", data.get("human_lrs", [])))
 

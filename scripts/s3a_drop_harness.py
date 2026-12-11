@@ -75,12 +75,14 @@ def _hash64(text: str) -> int:
 
 def _find_s3a_cli() -> str:
     for cand in (
-        S3A_REPO / "target" / "debug" / "s3a-cli.exe",
-        S3A_REPO / "target" / "release" / "s3a-cli.exe",
+        S3A_REPO / "target" / "debug" / "s3a.exe",
+        S3A_REPO / "target" / "debug" / "s3a",
+        S3A_REPO / "target" / "release" / "s3a.exe",
+        S3A_REPO / "target" / "release" / "s3a",
     ):
         if cand.exists():
             return str(cand)
-    return "s3a-cli"
+    return "s3a"
 
 
 def classify_dropped_artifact(filename: str, text_sample: str = "", explicit_track: Optional[str] = None) -> Dict[str, Any]:
@@ -377,7 +379,7 @@ class DropHarnessWorkspace:
                     check=False,
                 )
                 if proc.returncode != 0:
-                    raise RuntimeError(f"s3a-cli scholar ingest failed: {proc.stderr.strip()}")
+                    raise RuntimeError(f"s3a scholar ingest failed: {proc.stderr.strip()}")
                 archive_out = self.technical_archive
 
         gate["status"] = "resolved"

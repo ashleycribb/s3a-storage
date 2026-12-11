@@ -7,10 +7,7 @@ fn get_bin() -> std::path::PathBuf {
     if let Ok(p) = std::env::var("CARGO_BIN_EXE_s3a") {
         return std::path::PathBuf::from(p);
     }
-    if let Ok(p) = std::env::var("CARGO_BIN_EXE_s3a-cli") {
-        return std::path::PathBuf::from(p);
-    }
-    panic!("Neither CARGO_BIN_EXE_s3a nor CARGO_BIN_EXE_s3a-cli is set");
+    panic!("CARGO_BIN_EXE_s3a is not set");
 }
 
 fn temp_dir() -> std::path::PathBuf {
