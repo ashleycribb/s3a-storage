@@ -42,6 +42,7 @@ pub enum ErrorClass {
     PinMismatch,
     Tile18Mismatch,
     BadKeyShape,
+    BadSeal,
 }
 
 impl ErrorClass {
@@ -55,6 +56,7 @@ impl ErrorClass {
             ErrorClass::PinMismatch => "pin_mismatch",
             ErrorClass::Tile18Mismatch => "tile18_mismatch",
             ErrorClass::BadKeyShape => "bad_key_shape",
+            ErrorClass::BadSeal => "bad_seal",
         }
     }
 }
@@ -2321,9 +2323,13 @@ pub fn verify_agent_root(path: &Path) -> Result<Report, ErrorClass> {
     if tile18.record.flags & AGENT_FLAG_ACTIVE == 0 {
         return Err(ErrorClass::Tile18Mismatch);
     }
+    // Fail closed on seals (spec §3.7, NA-15): a seal that cannot be
+    // verified is bad_seal, never sealed=false. "Never sealed" and
+    // "seal corrupt" are different facts; the second is the tamper
+    // signal, and the harness already errors on it.
     let sealed = verify_sealed_archive(&agent_path, None)
         .map(|r| r.is_sealed)
-        .unwrap_or(false);
+        .map_err(|_| ErrorClass::BadSeal)?;
     // Registry and client identity are loaded now for the signature
     // statuses and contract pins, but their own errors are reported
     // at their §22 steps (9 and 10).
