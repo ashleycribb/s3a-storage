@@ -33,7 +33,11 @@ fn main() -> ExitCode {
             if json {
                 println!("{out}");
             } else {
-                println!("agent {} ({})", report.agent_name.as_deref().unwrap_or("?"), report.agent_id.as_deref().unwrap_or("?"));
+                println!(
+                    "agent {} ({})",
+                    report.agent_name.as_deref().unwrap_or("?"),
+                    report.agent_id.as_deref().unwrap_or("?")
+                );
                 println!("{out}");
             }
             ExitCode::SUCCESS

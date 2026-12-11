@@ -104,23 +104,17 @@ fn named_agent_v1_vectors() {
             "ok" => {
                 let report = verify_agent_root(&root)
                     .unwrap_or_else(|e| panic!("case {id}: expected ok, got error {e}"));
-                let report_json =
-                    serde_json::to_value(&report).expect("report serializes");
+                let report_json = serde_json::to_value(&report).expect("report serializes");
                 for (key, want) in expect.as_object().expect("expect object") {
-                    assert_eq!(
-                        &report_json[key], want,
-                        "case {id}: report[{key}] mismatch"
-                    );
+                    assert_eq!(&report_json[key], want, "case {id}: report[{key}] mismatch");
                 }
             }
             "error" => {
-                let want_class = expect["error_class"]
-                    .as_str()
-                    .expect("expect error_class");
+                let want_class = expect["error_class"].as_str().expect("expect error_class");
                 match verify_agent_root(&root) {
-                    Ok(report) => panic!(
-                        "case {id}: expected error {want_class}, got ok report {report:?}"
-                    ),
+                    Ok(report) => {
+                        panic!("case {id}: expected error {want_class}, got ok report {report:?}")
+                    }
                     Err(class) => assert_eq!(
                         class.as_str(),
                         want_class,

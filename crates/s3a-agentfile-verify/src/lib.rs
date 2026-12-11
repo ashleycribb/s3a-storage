@@ -745,6 +745,22 @@ struct RegistryKey {
     status: String,
 }
 
+/// The client identity view: current entry, its seq, and its SHA-256.
+type ClientView = (Option<ClientIdentityEntry>, Option<usize>, Option<String>);
+
+/// The contract pin inputs: charter, limits, and client pins a
+/// contract is checked against (flags, not errors).
+struct ContractPins<'a> {
+    charter_sha256: &'a Option<String>,
+    limits_seq: Option<usize>,
+    limits_sha256: &'a Option<String>,
+    client_seq: Option<usize>,
+    client_sha256: &'a Option<String>,
+}
+
+/// A verified contract map: seq -> (entry, SHA-256 of its raw bytes).
+type ContractMap = BTreeMap<usize, (JobContractEntry, String)>;
+
 // ---------------------------------------------------------------------
 // Document store and Tile 18 reads (via s3a-engine only)
 // ---------------------------------------------------------------------
@@ -835,10 +851,7 @@ fn collect_stream_keys(
 
 /// Checks one entry's `prev_sha256` against the previous record's raw
 /// stored bytes. `None` is required at seq 0.
-fn check_prev(
-    prev: &Option<String>,
-    prev_bytes: &Option<Vec<u8>>,
-) -> Result<(), ErrorClass> {
+fn check_prev(prev: &Option<String>, prev_bytes: &Option<Vec<u8>>) -> Result<(), ErrorClass> {
     match (prev, prev_bytes) {
         (None, None) => Ok(()),
         (Some(hex), Some(bytes)) => {
@@ -920,9 +933,7 @@ fn is_valid_hostname(host: &str) -> bool {
             || label.len() > 63
             || label.starts_with('-')
             || label.ends_with('-')
-            || !label
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == '-')
+            || !label.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
         {
             return false;
         }
@@ -989,9 +1000,7 @@ fn validate_evidence_path(path: &str) -> Result<(), ErrorClass> {
 
 /// Certificate text fields: ≤4000 chars, trimmed, no NUL.
 fn validate_cert_text(value: &str) -> Result<(), ErrorClass> {
-    if value.chars().count() > MAX_CERT_TEXT_CHARS
-        || value.trim() != value
-        || value.contains('\0')
+    if value.chars().count() > MAX_CERT_TEXT_CHARS || value.trim() != value || value.contains('\0')
     {
         return Err(ErrorClass::BadSchema);
     }
@@ -1014,7 +1023,10 @@ fn validate_iri(iri: &str) -> Result<(), ErrorClass> {
         || !scheme
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
-        || !scheme.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
+        || !scheme
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_alphabetic())
     {
         return Err(ErrorClass::BadSchema);
     }
@@ -1059,11 +1071,13 @@ fn verify_registry(
             "add" => {
                 if keys.iter().any(|k: &RegistryKey| {
                     k.public_key_hex == entry.public_key_hex && k.status == "revoked"
-                }) || keys.iter().any(|k: &RegistryKey| {
-                    k.public_key_hex == entry.public_key_hex
-                }) || keys.iter().any(|k: &RegistryKey| {
-                    k.human_id == entry.human_id && k.status == "active"
-                }) {
+                }) || keys
+                    .iter()
+                    .any(|k: &RegistryKey| k.public_key_hex == entry.public_key_hex)
+                    || keys
+                        .iter()
+                        .any(|k: &RegistryKey| k.human_id == entry.human_id && k.status == "active")
+                {
                     return Err(ErrorClass::BadSchema);
                 }
                 keys.push(RegistryKey {
@@ -1091,9 +1105,7 @@ fn verify_registry(
 
 /// Verifies the client identity stream. A missing file is an empty
 /// view (current None).
-fn verify_client_identity(
-    docs: &BTreeMap<String, Vec<u8>>,
-) -> Result<(Option<ClientIdentityEntry>, Option<usize>, Option<String>), ErrorClass> {
+fn verify_client_identity(docs: &BTreeMap<String, Vec<u8>>) -> Result<ClientView, ErrorClass> {
     let pairs = collect_stream_keys(docs, CLIENT_PREFIX)?;
     let mut current: Option<ClientIdentityEntry> = None;
     let mut current_seq: Option<usize> = None;
@@ -1175,8 +1187,7 @@ fn verify_charter(
             None,
         ));
     };
-    let charter: AgentCharter =
-        serde_json::from_slice(bytes).map_err(|_| ErrorClass::BadSchema)?;
+    let charter: AgentCharter = serde_json::from_slice(bytes).map_err(|_| ErrorClass::BadSchema)?;
     check_head(
         &charter.schema,
         CHARTER_SCHEMA,
@@ -1230,7 +1241,15 @@ fn verify_memory(
     name: &str,
     agent_id: &str,
     registry_keys: &[RegistryKey],
-) -> Result<(usize, BTreeMap<String, usize>, AmendmentFacts, MemoryTargets), ErrorClass> {
+) -> Result<
+    (
+        usize,
+        BTreeMap<String, usize>,
+        AmendmentFacts,
+        MemoryTargets,
+    ),
+    ErrorClass,
+> {
     let mut targets: MemoryTargets = BTreeMap::new();
     // Long-term stream.
     let long_pairs = collect_stream_keys(docs, MEMORY_LONG_PREFIX)?;
@@ -1360,11 +1379,7 @@ fn verify_memory(
         }
         let mut seen: BTreeSet<(String, Option<String>, usize)> = BTreeSet::new();
         for target in &entry.targets {
-            let id = (
-                target.scope.clone(),
-                target.session_id.clone(),
-                target.seq,
-            );
+            let id = (target.scope.clone(), target.session_id.clone(), target.seq);
             if !seen.insert(id.clone()) {
                 return Err(ErrorClass::BadSchema);
             }
@@ -1394,16 +1409,18 @@ fn verify_memory(
                     return Err(ErrorClass::BadSchema);
                 }
                 let first = &entry.targets[0];
-                if entry.targets.iter().any(|t| {
-                    t.scope != first.scope || t.session_id != first.session_id
-                }) {
+                if entry
+                    .targets
+                    .iter()
+                    .any(|t| t.scope != first.scope || t.session_id != first.session_id)
+                {
                     return Err(ErrorClass::BadSchema);
                 }
             }
             _ => unreachable!(),
         }
         if let Some(text) = &entry.text {
-            if text.as_bytes().len() > MAX_AMENDMENT_TEXT_BYTES {
+            if text.len() > MAX_AMENDMENT_TEXT_BYTES {
                 return Err(ErrorClass::BadSchema);
             }
         }
@@ -1458,22 +1475,14 @@ fn verify_memory(
             "forget" => {
                 facts.forget += 1;
                 for target in &entry.targets {
-                    closed.insert((
-                        target.scope.clone(),
-                        target.session_id.clone(),
-                        target.seq,
-                    ));
+                    closed.insert((target.scope.clone(), target.session_id.clone(), target.seq));
                 }
             }
             "correct" => facts.correct += 1,
             "summarize" => {
                 facts.summarize += 1;
                 for target in &entry.targets {
-                    closed.insert((
-                        target.scope.clone(),
-                        target.session_id.clone(),
-                        target.seq,
-                    ));
+                    closed.insert((target.scope.clone(), target.session_id.clone(), target.seq));
                 }
             }
             _ => unreachable!(),
@@ -1670,9 +1679,7 @@ fn verify_assessments(
         prev_bytes = Some(bytes.clone());
     }
     for (entry, _) in assessments.values() {
-        if entry.assessor_kind == "human"
-            && !signed.iter().any(|(seq, _)| *seq == entry.seq)
-        {
+        if entry.assessor_kind == "human" && !signed.iter().any(|(seq, _)| *seq == entry.seq) {
             sig_counts.unsigned_human += 1;
         }
     }
@@ -1774,18 +1781,8 @@ fn verify_contracts(
     name: &str,
     agent_id: &str,
     registry_keys: &[RegistryKey],
-    charter_sha256: &Option<String>,
-    limits_seq: Option<usize>,
-    limits_sha256: &Option<String>,
-    client_seq: Option<usize>,
-    client_sha256: &Option<String>,
-) -> Result<
-    (
-        Vec<ContractFacts>,
-        BTreeMap<usize, (JobContractEntry, String)>,
-    ),
-    ErrorClass,
-> {
+    pins: &ContractPins<'_>,
+) -> Result<(Vec<ContractFacts>, ContractMap), ErrorClass> {
     let pairs = collect_stream_keys(docs, CONTRACT_PREFIX)?;
     let mut contracts: BTreeMap<usize, (JobContractEntry, String)> = BTreeMap::new();
     let mut job_ids: BTreeSet<String> = BTreeSet::new();
@@ -1894,20 +1891,18 @@ fn verify_contracts(
             .to_string(),
             None => "unsigned".to_string(),
         };
-        let client_pin_current = match (client_seq, client_sha256) {
+        let client_pin_current = match (pins.client_seq, pins.client_sha256) {
             (Some(seq), Some(sha)) => {
                 entry.client.identity_seq == seq && entry.client.identity_sha256 == *sha
             }
             _ => false,
         };
-        let charter_current = match charter_sha256 {
+        let charter_current = match pins.charter_sha256 {
             Some(sha) => entry.charter_sha256 == *sha,
             None => false,
         };
-        let limits_current = match (limits_seq, limits_sha256) {
-            (Some(seq), Some(sha)) => {
-                entry.limits_seq == seq && entry.limits_sha256 == *sha
-            }
+        let limits_current = match (pins.limits_seq, pins.limits_sha256) {
+            (Some(seq), Some(sha)) => entry.limits_seq == seq && entry.limits_sha256 == *sha,
             _ => false,
         };
         facts.push(ContractFacts {
@@ -2021,8 +2016,7 @@ fn verify_certificates(
             return Err(ErrorClass::SeqGap);
         }
         check_prev(&entry.prev_sha256, &prev_bytes)?;
-        let Some((certificate, certificate_sha)) = certificates.get(&entry.certificate_seq)
-        else {
+        let Some((certificate, certificate_sha)) = certificates.get(&entry.certificate_seq) else {
             return Err(ErrorClass::PinMismatch);
         };
         if entry.certificate_sha256 != *certificate_sha
@@ -2052,7 +2046,7 @@ fn verify_certificates(
         prev_bytes = Some(bytes.clone());
     }
     let mut facts: Vec<CertificateFacts> = Vec::new();
-    for (_, (entry, _)) in &certificates {
+    for (entry, _) in certificates.values() {
         let status = if entry.author_kind == "self" {
             "self_reported".to_string()
         } else {
@@ -2301,7 +2295,10 @@ pub fn verify_agent_root(path: &Path) -> Result<Report, ErrorClass> {
         }
     }
     agent_files.sort();
-    let agent_path = agent_files.into_iter().next().ok_or(ErrorClass::BadSchema)?;
+    let agent_path = agent_files
+        .into_iter()
+        .next()
+        .ok_or(ErrorClass::BadSchema)?;
     let agent_name = agent_path
         .file_stem()
         .and_then(|s| s.to_str())
@@ -2364,11 +2361,13 @@ pub fn verify_agent_root(path: &Path) -> Result<Report, ErrorClass> {
         &agent_name,
         &agent_id,
         &registry_keys,
-        &charter_sha256,
-        limits_seq,
-        &limits_sha256,
-        client_seq,
-        &client_sha256,
+        &ContractPins {
+            charter_sha256: &charter_sha256,
+            limits_seq,
+            limits_sha256: &limits_sha256,
+            client_seq,
+            client_sha256: &client_sha256,
+        },
     )?;
     // (7) Certificates and certificate signatures.
     let certificates = verify_certificates(
@@ -2389,9 +2388,9 @@ pub fn verify_agent_root(path: &Path) -> Result<Report, ErrorClass> {
         &charter_sha256,
     )?;
     // (9) Registry (its own error, deferred from the early load).
-    registry_result.map_err(|e| e)?;
+    registry_result?;
     // (10) Client identity (its own error, deferred from the early load).
-    client_result.map_err(|e| e)?;
+    client_result?;
     let client_identity = ClientFacts {
         present: client_current.is_some(),
         current_seq: client_seq,

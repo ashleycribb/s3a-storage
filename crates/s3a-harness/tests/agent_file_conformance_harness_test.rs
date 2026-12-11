@@ -22,7 +22,9 @@ use std::path::{Path, PathBuf};
 
 fn repo_root() -> PathBuf {
     // tests/ lives at crates/s3a-harness/tests/.
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("..")
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("..")
 }
 
 fn version_dir() -> PathBuf {
@@ -170,10 +172,7 @@ fn amendment_signature_statuses(root: &Path, agent_name: &str) -> (usize, usize,
     let mut key_not_registered = 0usize;
     let docs = list_all_documents(&agent_path).expect("list agent documents");
     for meta in &docs {
-        if !meta
-            .key
-            .starts_with("s3a-harness/agent/memory-amendment/")
-        {
+        if !meta.key.starts_with("s3a-harness/agent/memory-amendment/") {
             continue;
         }
         let bytes = read_document_record(&agent_path, &meta.key)
