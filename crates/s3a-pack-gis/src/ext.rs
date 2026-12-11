@@ -118,7 +118,7 @@ impl GisQueryExt for MmapReader {
                 continue;
             }
 
-            // SIMD 3D Geographic Bounding Box Rejection across Simplex Hulls
+            // Bounds rejection (can_reject_tile_range) across simplex hulls
             if can_reject_tile_range(&header.hull, &query_min, &query_max) {
                 continue;
             }

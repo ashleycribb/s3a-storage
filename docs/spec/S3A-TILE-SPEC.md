@@ -8,6 +8,7 @@
 
 ### Specification Changelog
 
+- **§12 layout bounds**: Tile 12 (`academic_papers`) and tile 13 (`research_graph`) have `current_layout_version = 2` and `min_supported_layout_version = 1`. After the version-0 alias, a `record_layout_version` strictly greater than that tile type's `current_layout_version` is rejected with `UnsupportedLayoutVersion`. Every other registered tile type stays at `current_layout_version = 1`. No on-disk bytes change.
 - **v1.5-draft (October 2026)**:
   - **Crypto-agility (§14.5.4, registry.md §6, item 9)**: algorithm ID registry with statuses (recommended, allowed, deprecated, reserved) and a deprecation policy. Optional `seal_hash_alg` / `sig_alg` keys in the about entry; readers reject unknown and reserved IDs. ML-DSA (FIPS 204) IDs are reserved. Additive: absent keys mean SHA-256 as before, no seal-hash change. New suite `vectors-1.5`.
   - **Compaction conservation (§6.1)**: same-key records are no longer collapsed (that was data loss), there is a hard from-disk live-record gate, and manifests are dropped on rewrite. Sealer-generated tiles now get unique tile IDs, so sealed files with a manifest compact instead of being quarantined. New suite `vectors-1.4`.
@@ -772,7 +773,7 @@ The `s3a-cli tour <file>` command provides a high-level, interactive, read-only 
 
 #### 11.4.4 Verification Citations
 - **Implementation**: `crates/s3a-cli/src/tour.rs`
-- **CLI Dispatch**: `crates/s3a-cli/src/main.rs:355`
+- **CLI Dispatch**: `crates/s3a-cli/src/main.rs`
 - **Automated Tests**: `crates/s3a-cli/tests/tour_tests.rs`:
   - `test_tour_lobby_v1_and_v2`
   - `test_tour_floor_detail`
@@ -790,7 +791,7 @@ The `s3a-cli tour <file>` command provides a high-level, interactive, read-only 
    - Each tile declares its layout version in `HyperTileHeader.record_layout_version`.
    - **Version 0 Compatibility Alias**: Readers MUST treat `record_layout_version == 0` as a legacy compatibility alias for version `1`.
    - Writers MUST write `record_layout_version >= 1`.
-2. **Fail-Closed Boundary Rules** (in this specification version every tile type has `current_layout_version = 1` and `min_supported_layout_version = 1`, so after the version-0 alias any `record_layout_version > 1` MUST be rejected with `UnsupportedLayoutVersion`):
+2. **Fail-Closed Boundary Rules** (in this specification version every registered tile type has `min_supported_layout_version = 1`. `current_layout_version` is `1` except tile 12 (`academic_papers`) and tile 13 (`research_graph`), which have `current_layout_version = 2`. After the version-0 alias, a `record_layout_version` strictly greater than that tile type's `current_layout_version` MUST be rejected with `UnsupportedLayoutVersion`):
    - If a tile's layout version is strictly less than the reader's `min_supported_layout_version`, the reader MUST reject the tile.
    - If a tile's layout version is strictly greater than the reader's `current_layout_version`, the reader MUST reject the tile.
 3. **Non-Breaking Evolution**:
@@ -910,7 +911,7 @@ The table below maps the historical wire assignments into the Catalog ID scheme 
 ### 14.3 Core Tile Specifications
 
 #### 14.3.1 Record Tile (`record`) — Type ID: `64` (`0x0040`) (Core)
-- **Status**: **IMPLEMENTED** (Writer: `TileWriter::write_hyper_tile` in `crates/s3a-engine/src/lib.rs:621`; Reader: `MmapReader::get_tile` in `crates/s3a-engine/src/lib.rs:798`; Test: `test_tile_writer_and_mmap_reader_roundtrip` in `crates/s3a-engine/src/lib.rs:3348`).
+- **Status**: **IMPLEMENTED** (Writer: `TileWriter::write_hyper_tile` in `crates/s3a-engine/src/lib.rs`; Reader: `MmapReader::get_tile` in `crates/s3a-engine/src/lib.rs`; Test: `test_tile_writer_and_mmap_reader_roundtrip` in `crates/s3a-engine/src/lib.rs`).
 - **Purpose**: High-throughput storage of fixed-size, plain-old-data (Pod) tabular structs aligned to 8-byte boundaries, enabling zero-copy memory mapping and constant-time $O(1)$ random access by record index.
 - **Header Extension Fields**:
   - `record_size`: `u32` — Exact byte size of each record struct (MUST be a multiple of 8).
@@ -931,7 +932,7 @@ The table below maps the historical wire assignments into the Catalog ID scheme 
 ---
 
 #### 14.3.2 Columnar Tile (`columnar`) — Type ID: `65` (`0x0041`) (Core)
-- **Status**: **IMPLEMENTED** (Writer: `encode_columnar_telemetry` in `crates/s3a-engine/src/lib.rs:56`, `ColumnarTileBuilder::build` in `crates/s3a-core/src/columnar.rs:172`, `Compactor::compact_with_columnar_opt_in` in `crates/s3a-engine/src/lib.rs:2630`; Reader: `decode_columnar_telemetry` in `crates/s3a-engine/src/lib.rs:108`, `ColumnarTileView::parse` in `crates/s3a-core/src/columnar.rs:207`, `QuerySieve::query_telemetry_with_coords` in `crates/s3a-engine/src/lib.rs:1700`; Test: `test_roundtrip_equality_vs_record_tile` in `crates/s3a-engine/tests/columnar_tile.rs:39`, `test_compaction_opt_in_columnar_roundtrip` in `crates/s3a-engine/tests/columnar_tile.rs:198`).
+- **Status**: **IMPLEMENTED** (Writer: `encode_columnar_telemetry` in `crates/s3a-engine/src/lib.rs`, `ColumnarTileBuilder::build` in `crates/s3a-core/src/columnar.rs`, `Compactor::compact_with_columnar_opt_in` in `crates/s3a-engine/src/lib.rs`; Reader: `decode_columnar_telemetry` in `crates/s3a-engine/src/lib.rs`, `ColumnarTileView::parse` in `crates/s3a-core/src/columnar.rs`, `QuerySieve::query_telemetry_with_coords` in `crates/s3a-engine/src/lib.rs`; Test: `test_roundtrip_equality_vs_record_tile` in `crates/s3a-engine/tests/columnar_tile.rs`, `test_compaction_opt_in_columnar_roundtrip` in `crates/s3a-engine/tests/columnar_tile.rs`).
 - **Purpose**: Vertically partitioned column-oriented storage designed for vectorized analytical scans (SIMD), high-ratio dictionary/Run-Length compression, and selective attribute projections.
 - **Header Extension Fields**:
   - `column_count`: `u16` — Number of attribute columns stored in this tile.
@@ -955,7 +956,7 @@ The table below maps the historical wire assignments into the Catalog ID scheme 
 ---
 
 #### 14.3.3 N-Dimensional Array Tile (`array`) — Type ID: `66` (`0x0042`) (Core)
-- **Status**: **IMPLEMENTED** (Writer: `S3ACrudEngine::write_array_chunk` in `crates/s3a-engine/src/lib.rs:2448`, `ArrayTileBuilder::build` in `crates/s3a-core/src/array.rs:192`; Reader: `S3ACrudEngine::read_array_slice` in `crates/s3a-engine/src/lib.rs:2476`, `ArrayTileView::parse` in `crates/s3a-core/src/array.rs:206`; Test: `test_array_roundtrip_2d_3d_4d` in `crates/s3a-engine/tests/array_tile.rs:43`, `test_array_slice_across_chunk_boundaries` in `crates/s3a-engine/tests/array_tile.rs:98`).
+- **Status**: **IMPLEMENTED** (Writer: `S3ACrudEngine::write_array_chunk` in `crates/s3a-engine/src/lib.rs`, `ArrayTileBuilder::build` in `crates/s3a-core/src/array.rs`; Reader: `S3ACrudEngine::read_array_slice` in `crates/s3a-engine/src/lib.rs`, `ArrayTileView::parse` in `crates/s3a-core/src/array.rs`; Test: `test_array_roundtrip_2d_3d_4d` in `crates/s3a-engine/tests/array_tile.rs`, `test_array_slice_across_chunk_boundaries` in `crates/s3a-engine/tests/array_tile.rs`).
 - **Purpose**: Native storage of dense multi-dimensional tensors, volumetric imaging cubes, and numerical simulation grids with explicit spatial dimensionality, units, and chunk coordinates.
 - **Header Extension Fields**:
   - `ndim`: `u16` — Dimensionality of the array ($1 \le \text{ndim} \le 8$).
@@ -979,8 +980,8 @@ The table below maps the historical wire assignments into the Catalog ID scheme 
 ---
 
 #### 14.3.4 Vector Embedding Tile (`vector`) — Type ID: `67` (`0x0043`) (Core)
-- **Status**: **IMPLEMENTED** (Writer: `TileWriter::write_hyper_tile` in `crates/s3a-engine/src/lib.rs:621`; Reader: `QuerySieve::query_embeddings_spatial` in `crates/s3a-engine/src/lib.rs:1877`; Test: `test_composable_s3a_ql_algebraic_scoring` in `crates/s3a-engine/src/lib.rs:3954`; SIMD distance kernels: `cosine_similarity` in `crates/s3a-simd/src/lib.rs:136`).
-- **Purpose**: High-density dense embedding storage supporting approximate nearest neighbor (ANN) search, semantic similarity retrieval, and SIMD-accelerated distance metrics (Cosine, Dot Product, Euclidean L2).
+- **Status**: **IMPLEMENTED** (Writer: `TileWriter::write_hyper_tile` in `crates/s3a-engine/src/lib.rs`; Reader: `QuerySieve::query_embeddings_spatial` in `crates/s3a-engine/src/lib.rs`; Test: `test_composable_s3a_ql_algebraic_scoring` in `crates/s3a-engine/src/lib.rs`; Distance function: `cosine_similarity` in `crates/s3a-simd/src/lib.rs`).
+- **Purpose**: High-density dense embedding storage supporting approximate nearest neighbor (ANN) search, semantic similarity retrieval, and scalar distance metrics (Cosine, Dot Product, Euclidean L2).
 - **Header Extension Fields**:
   - `dimensions`: `u32` — Dimensionality of the embedded vector space (e.g. 128, 256, 384, 768, 1536).
   - `metric_kind`: `u16` — Mathematical distance metric ($0 = \text{Cosine}$, $1 = \text{DotProduct}$, $2 = \text{EuclideanL2}$, $3 = \text{Manhattan}$).
@@ -999,12 +1000,12 @@ The table below maps the historical wire assignments into the Catalog ID scheme 
   - When `metric_kind == 0` (Cosine), vectors stored in `Float32` SHOULD be normalized ($|v| = 1.0 \pm 10^{-4}$).
   - Tile `SimplexHull` (§3.2.1) MUST enclose all vector endpoints to support bounding-sphere branch pruning during search.
 - **Academic Research Example**: 768-dimensional SPECTER2 document embeddings representing semantic concept vectors for 12,000 biomedical review papers in an Alzheimer's disease meta-analysis.
-- **Why It Matters**: Dedicated vector tiles embed neural representations alongside model provenance, ensuring semantic embeddings remain reproducible across evolving foundation model checkpoints. Native AVX-512 and NEON SIMD kernels can directly scan embeddings to power sub-millisecond semantic search without separate vector databases.
+- **Why It Matters**: Dedicated vector tiles embed neural representations alongside model provenance, ensuring semantic embeddings remain reproducible across evolving foundation model checkpoints. Distance checks are the scalar functions `cosine_similarity`, `dot_product`, and `euclidean_distance_sq`.
 
 ---
 
 #### 14.3.5 Chunked Blob Tile (`blob`) — Type ID: `68` (`0x0044`) (Core)
-- **Status**: **IMPLEMENTED** (Writer: `LrsStore::store_statement` in `crates/s3a-engine/src/lrs_store.rs:1779`; Reader: `LrsStore::get_attachment` in `crates/s3a-engine/src/lrs_store.rs:2545`; Test: `test_attachments_store_and_retrieve` in `crates/s3a-engine/src/lrs_store.rs:3512`).
+- **Status**: **IMPLEMENTED** (Writer: `LrsStore::store_statement` in `crates/s3a-engine/src/lrs_store.rs`; Reader: `LrsStore::get_attachment` in `crates/s3a-engine/src/lrs_store.rs`; Test: `test_attachments_store_and_retrieve` in `crates/s3a-engine/src/lrs_store.rs`).
 - **Purpose**: Storage of arbitrary unstructured binary objects (PDF manuscripts, high-resolution microscopy TIFFs, audio captures, raw spectrometer dumps) partitioned into deterministic 128 KB chunk streams.
 - **Header Extension Fields**:
   - `blob_id`: `[u8; 16]` — 128-bit UUID uniquely identifying the overall binary object.
@@ -1028,7 +1029,7 @@ The table below maps the historical wire assignments into the Catalog ID scheme 
 ---
 
 #### 14.3.6 Secondary Index Tile (`index`) — Type ID: `69` (`0x0045`) (Core)
-- **Status**: **IMPLEMENTED** (Writer: `TileWriter::write_hyper_tile_ext` in `crates/s3a-engine/src/lib.rs:461` and `bloom_filter_insert` in `crates/s3a-simd/src/lib.rs:271`; Reader: `can_reject_tile_bloom` in `crates/s3a-simd/src/lib.rs:301`; Test: `test_simd_bloom_filter_rejection` in `crates/s3a-simd/src/lib.rs:459`).
+- **Status**: **IMPLEMENTED** (Writer: `TileWriter::write_hyper_tile_ext` in `crates/s3a-engine/src/lib.rs` and `bloom_filter_insert` in `crates/s3a-simd/src/lib.rs`; Reader: `can_reject_tile_bloom` in `crates/s3a-simd/src/lib.rs`; Test: `test_bloom_filter_rejection` in `crates/s3a-simd/src/lib.rs`).
 - **Purpose**: Secondary associative indexing structures providing sub-millisecond point lookups, inverted key sieving, and range scans over primary record tiles without full-archive table scans.
 - **Header Extension Fields**:
   - `target_tile_type`: `u16` — Tile `type_id` indexed by this structure (e.g. `64` / `0x0040` for records).
@@ -1054,7 +1055,7 @@ The table below maps the historical wire assignments into the Catalog ID scheme 
 ### 14.4 Trust & Integrity Tile Specifications
 
 #### 14.4.1 Cryptographic Seal Tile (`seal`) — Type ID: `70` (`0x0046`) (Core Trust)
-- **Status**: **IMPLEMENTED** (Writer: `seal_archive` in `crates/s3a-engine/src/sealed.rs:646` / `seal_archive_v2` in `crates/s3a-engine/src/sealed.rs:613`; Reader: `verify_sealed_archive` in `crates/s3a-engine/src/sealed.rs:669` / `read_sealed_index_v2` in `crates/s3a-engine/src/sealed.rs:163`; Test: `test_seal_and_verify_roundtrip` in `crates/s3a-engine/src/sealed.rs:1347` / `test_index_lookup_reads_only_footer_bytes` in `crates/s3a-engine/tests/sealed_footer_v2.rs:66` / `test_cli_seal_anchor_upgrade_and_verify` in `crates/s3a-cli/tests/cli_ops.rs:114`).
+- **Status**: **IMPLEMENTED** (Writer: `seal_archive` in `crates/s3a-engine/src/sealed.rs` / `seal_archive_v2` in `crates/s3a-engine/src/sealed.rs`; Reader: `verify_sealed_archive` in `crates/s3a-engine/src/sealed.rs` / `read_sealed_index_v2` in `crates/s3a-engine/src/sealed.rs`; Test: `test_seal_and_verify_roundtrip` in `crates/s3a-engine/src/sealed.rs` / `test_index_lookup_reads_only_footer_bytes` in `crates/s3a-engine/tests/sealed_footer_v2.rs` / `test_cli_seal_anchor_upgrade_and_verify` in `crates/s3a-cli/tests/cli_ops.rs`).
 - **Purpose**: Establishes verifiable container immutability, Merkle epoch chain links, and cryptographic anchor proofs anchored to public decentralized timestamping calendars.
 - **Header Extension Fields**:
   - `snapshot_hash`: `[u8; 32]` — Authoritative canonical archive fingerprint (SHA-256 over directory entries §11.1).
@@ -1080,7 +1081,7 @@ The table below maps the historical wire assignments into the Catalog ID scheme 
 ---
 
 #### 14.4.2 Subject Consent & Governance Tile (`consent`) — Type ID: `71` (`0x0047`) (Core Trust)
-- **Status**: **IMPLEMENTED** (Writer: `S3ACrudEngine::grant_consent` in `crates/s3a-engine/src/lib.rs:2106`, `TileWriter::write_hyper_tile` in `crates/s3a-engine/src/lib.rs:621`; Reader: `QuerySieve::query_consent_records` in `crates/s3a-engine/src/lib.rs:1426`; Test: `test_consent_grant_query_visible` in `crates/s3a-engine/tests/consent_and_schema_tiles.rs:85`).
+- **Status**: **IMPLEMENTED** (Writer: `S3ACrudEngine::grant_consent` in `crates/s3a-engine/src/lib.rs`, `TileWriter::write_hyper_tile` in `crates/s3a-engine/src/lib.rs`; Reader: `QuerySieve::query_consent_records` in `crates/s3a-engine/src/lib.rs`; Test: `test_consent_grant_query_visible` in `crates/s3a-engine/tests/consent_and_schema_tiles.rs`).
 - **Purpose**: Enforces declarative research participant consent boundaries, institutional review board (IRB) scope constraints, and GDPR/HIPAA compliance directly within the storage layer.
 - **Header Extension Fields**:
   - `record_count`: `u32` — Number of `ConsentRecord` structures embedded in this tile.
@@ -1115,7 +1116,7 @@ The table below maps the historical wire assignments into the Catalog ID scheme 
 ---
 
 #### 14.4.3 Multi-Agent Provenance Tile (`provenance`) — Type ID: `72` (`0x0048`) (Core Trust)
-- **Status**: **IMPLEMENTED** (Writer: `ScholarCrudExt::create_ai_traces` in `crates/s3a-pack-scholar/src/ext.rs:66`; Reader: `ScholarQueryExt::query_ai_traces` in `crates/s3a-pack-scholar/src/ext.rs:378`; Test: `test_dual_trace_human_and_ai_cross_reference` in `crates/s3a-pack-scholar/src/lib.rs:215`; Agent registry tracking in `crates/s3a-pack-scholar/src/ext.rs:159`).
+- **Status**: **IMPLEMENTED** (Writer: `ScholarCrudExt::create_ai_traces` in `crates/s3a-pack-scholar/src/ext.rs`; Reader: `ScholarQueryExt::query_ai_traces` in `crates/s3a-pack-scholar/src/ext.rs`; Test: `test_dual_trace_human_and_ai_cross_reference` in `crates/s3a-pack-scholar/src/lib.rs`; Agent registry tracking in `crates/s3a-pack-scholar/src/ext.rs`).
 - **Purpose**: Audits the end-to-end lineage of research findings, capturing whether artifacts were produced by a human researcher, an autonomous AI agent, or a foundation model, including model versions, parameters, and input record digests.
 - **Header Extension Fields**:
   - `actor_kind`: `u16` — Nature of the producing entity ($1 = \text{HumanResearcher}$, $2 = \text{AutonomousAiAgent}$, $3 = \text{FoundationModel}$, $4 = \text{LaboratorySensor}$).
@@ -1136,7 +1137,7 @@ The table below maps the historical wire assignments into the Catalog ID scheme 
 ---
 
 #### 14.4.4 Right-to-be-Forgotten Erasure Tile (`erasure`) — Type ID: `73` (`0x0049`) (Core Trust)
-- **Status**: **IMPLEMENTED** (Writer: `S3ACrudEngine::record_erasure` in `crates/s3a-engine/src/lib.rs:2208`, `S3ACrudEngine::create_erasure_record` in `crates/s3a-engine/src/lib.rs:2176`; Reader: `QuerySieve::query_erasure_records` in `crates/s3a-engine/src/lib.rs:1542`, `QuerySieve::verify_erasure_chain` in `crates/s3a-engine/src/lib.rs:1563`; Test: `test_erase_record_gone_after_compaction_and_receipt_remains_and_verifies` in `crates/s3a-engine/tests/erasure_tile.rs:69`, `test_legal_hold_blocks_erasure` in `crates/s3a-engine/tests/erasure_tile.rs:136`).
+- **Status**: **IMPLEMENTED** (Writer: `S3ACrudEngine::record_erasure` in `crates/s3a-engine/src/lib.rs`, `S3ACrudEngine::create_erasure_record` in `crates/s3a-engine/src/lib.rs`; Reader: `QuerySieve::query_erasure_records` in `crates/s3a-engine/src/lib.rs`, `QuerySieve::verify_erasure_chain` in `crates/s3a-engine/src/lib.rs`; Test: `test_erase_record_gone_after_compaction_and_receipt_remains_and_verifies` in `crates/s3a-engine/tests/erasure_tile.rs`, `test_legal_hold_blocks_erasure` in `crates/s3a-engine/tests/erasure_tile.rs`).
 - **Purpose**: Provides verifiable cryptographic audit receipts proving permanent data destruction under GDPR Article 17, HIPAA, or IRB mandates while preserving archive Merkle chain continuity.
 - **Header Extension Fields**:
   - `record_count`: `u32` — Number of `ErasureRecord` audit receipts embedded in this tile.
@@ -1171,7 +1172,7 @@ The table below maps the historical wire assignments into the Catalog ID scheme 
 ### 14.5 Structural & Semantic Tile Specifications
 
 #### 14.5.1 Attributed Graph Tile (`graph`) — Type ID: `74` (`0x004A`) (Core Structure)
-- **Status**: **IMPLEMENTED** (Writer: `ScholarCrudExt::create_research_graph_edges` in `crates/s3a-pack-scholar/src/ext.rs:118`; Reader: `ScholarQueryExt::query_research_graph` in `crates/s3a-pack-scholar/src/ext.rs:478`; Test: `test_srs_snapshot_export_and_intake_roundtrip` in `crates/s3a-pack-scholar/src/lib.rs:270`).
+- **Status**: **IMPLEMENTED** (Writer: `ScholarCrudExt::create_research_graph_edges` in `crates/s3a-pack-scholar/src/ext.rs`; Reader: `ScholarQueryExt::query_research_graph` in `crates/s3a-pack-scholar/src/ext.rs`; Test: `test_srs_snapshot_export_and_intake_roundtrip` in `crates/s3a-pack-scholar/src/lib.rs`).
 - **Purpose**: High-performance storage of attributed networks, citation graphs, taxonomic hierarchies, and knowledge graphs in cache-aligned binary arrays.
 - **Header Extension Fields**:
   - `node_count`: `u32` — Total count of discrete vertices/nodes represented in this graph segment.
@@ -1196,7 +1197,7 @@ The table below maps the historical wire assignments into the Catalog ID scheme 
 ---
 
 #### 14.5.2 Monotonic Time-Series Tile (`time-series`) — Type ID: `75` (`0x004B`) (Core Structure)
-- **Status**: **IMPLEMENTED** (Writer: `TileWriter::write_hyper_tile` in `crates/s3a-engine/src/lib.rs:621`; Reader: `MmapReader::get_tile` in `crates/s3a-engine/src/lib.rs:798`; Test: `test_tile_writer_and_mmap_reader_roundtrip` in `crates/s3a-engine/src/lib.rs:3348`).
+- **Status**: **IMPLEMENTED** (Writer: `TileWriter::write_hyper_tile` in `crates/s3a-engine/src/lib.rs`; Reader: `MmapReader::get_tile` in `crates/s3a-engine/src/lib.rs`; Test: `test_tile_writer_and_mmap_reader_roundtrip` in `crates/s3a-engine/src/lib.rs`).
 - **Purpose**: Compact streaming storage of monotonically ordered temporal metrics supporting SIMD delta-of-delta compression, downsampling, and learned monotonic index lookups.
 - **Header Extension Fields**:
   - `time_unit`: `u16` — Temporal unit of timestamps ($0 = \text{Seconds}$, $1 = \text{Milliseconds}$, $2 = \text{Microseconds}$, $3 = \text{Nanoseconds}$).
@@ -1219,7 +1220,7 @@ The table below maps the historical wire assignments into the Catalog ID scheme 
 ---
 
 #### 14.5.3 Geospatial & Mesh Tile (`spatial`) — Type ID: `76` (`0x004C`) (Core Structure)
-- **Status**: **IMPLEMENTED** (Writer: `GisCrudExt::create_gis_points` in `crates/s3a-pack-gis/src/ext.rs:14`; Reader: `GisMmapExt::query_gis_mesh_3d` in `crates/s3a-pack-gis/src/ext.rs:70`; Test: `test_gis_write_and_query_mesh_3d` in `crates/s3a-pack-gis/src/lib.rs:91`).
+- **Status**: **IMPLEMENTED** (Writer: `GisCrudExt::create_gis_points` in `crates/s3a-pack-gis/src/ext.rs`; Reader: `GisMmapExt::query_gis_mesh_3d` in `crates/s3a-pack-gis/src/ext.rs`; Test: `test_gis_write_and_query_mesh_3d` in `crates/s3a-pack-gis/src/lib.rs`).
 - **Purpose**: Storage of 2D/3D vector geometries, topographic coordinates, and spatial meshes supporting spatial R-Tree filtering and bounding-hull branch pruning.
 - **Header Extension Fields**:
   - `srid`: `u32` — Spatial Reference System Identifier (e.g. `4326` for WGS84, `3857` for Web Mercator).
@@ -1240,7 +1241,7 @@ The table below maps the historical wire assignments into the Catalog ID scheme 
 ---
 
 #### 14.5.4 Embedded Schema Registry Tile (`schema`) — Type ID: `77` (`0x004D`) (Core Structure)
-- **Status**: **IMPLEMENTED** (Writer: `append_schema_tile_if_missing` in `crates/s3a-engine/src/lib.rs:1292`, `Compactor::compact_pass` in `crates/s3a-engine/src/lib.rs:2703`; Reader: `MmapReader::get_schema_definitions` in `crates/s3a-engine/src/lib.rs:908`, `MmapReader::resolve_tile_type_name` in `crates/s3a-engine/src/lib.rs:924`; Test: `test_schema_tile_roundtrip` in `crates/s3a-engine/tests/consent_and_schema_tiles.rs:395`, `test_inspect_shows_schema_names` in `crates/s3a-engine/tests/consent_and_schema_tiles.rs:512`).
+- **Status**: **IMPLEMENTED** (Writer: `append_schema_tile_if_missing` in `crates/s3a-engine/src/lib.rs`, `Compactor::compact_pass` in `crates/s3a-engine/src/lib.rs`; Reader: `MmapReader::get_schema_definitions` in `crates/s3a-engine/src/lib.rs`, `MmapReader::resolve_tile_type_name` in `crates/s3a-engine/src/lib.rs`; Test: `test_schema_tile_roundtrip` in `crates/s3a-engine/tests/consent_and_schema_tiles.rs`, `test_inspect_shows_schema_names` in `crates/s3a-engine/tests/consent_and_schema_tiles.rs`).
 - **Purpose**: Embeds canonical field dictionaries, data types, and layout contracts directly into the archive file, enabling self-describing, zero-dependency data interchange and decades-long archival readability.
 - **Header Extension Fields**:
   - `record_count`: `u32` — Must be 0 for variable-length serialized schema payload.
@@ -1339,22 +1340,22 @@ Per specification audit policy, a tile type is classified as **IMPLEMENTED** onl
 
 | Canonical Type Name | Type ID (Dec) | Type ID (Hex) | Category | Status | Verified Codebase Citations (Writer, Reader, Test) |
 |:---|:---:|:---:|:---:|:---:|:---|
-| `record` | 64 | `0x0040` | Core | **IMPLEMENTED** | **Writer**: `TileWriter::write_hyper_tile` (`crates/s3a-engine/src/lib.rs:621`)<br>**Reader**: `MmapReader::get_tile` (`crates/s3a-engine/src/lib.rs:798`)<br>**Test**: `test_tile_writer_and_mmap_reader_roundtrip` (`crates/s3a-engine/src/lib.rs:3348`) |
-| `columnar` | 65 | `0x0041` | Core | **IMPLEMENTED** | **Writer**: `encode_columnar_telemetry` (`crates/s3a-engine/src/lib.rs:56`) / `Compactor::compact_with_columnar_opt_in` (`crates/s3a-engine/src/lib.rs:2630`)<br>**Reader**: `decode_columnar_telemetry` (`crates/s3a-engine/src/lib.rs:108`) / `QuerySieve::query_telemetry_with_coords` (`crates/s3a-engine/src/lib.rs:1700`)<br>**Test**: `test_roundtrip_equality_vs_record_tile` (`crates/s3a-engine/tests/columnar_tile.rs:39`) / `test_compaction_opt_in_columnar_roundtrip` (`crates/s3a-engine/tests/columnar_tile.rs:198`) |
-| `array` | 66 | `0x0042` | Core | **IMPLEMENTED** | **Writer**: `S3ACrudEngine::write_array_chunk` (`crates/s3a-engine/src/lib.rs:2448`) / `ArrayTileBuilder::build` (`crates/s3a-core/src/array.rs:192`)<br>**Reader**: `S3ACrudEngine::read_array_slice` (`crates/s3a-engine/src/lib.rs:2476`) / `ArrayTileView::parse` (`crates/s3a-core/src/array.rs:206`)<br>**Test**: `test_array_roundtrip_2d_3d_4d` (`crates/s3a-engine/tests/array_tile.rs:43`) / `test_array_slice_across_chunk_boundaries` (`crates/s3a-engine/tests/array_tile.rs:98`) |
-| `vector` | 67 | `0x0043` | Core | **IMPLEMENTED** | **Writer**: `TileWriter::write_hyper_tile` (`crates/s3a-engine/src/lib.rs:621`)<br>**Reader**: `QuerySieve::query_embeddings_spatial` (`crates/s3a-engine/src/lib.rs:1877`)<br>**Test**: `test_composable_s3a_ql_algebraic_scoring` (`crates/s3a-engine/src/lib.rs:3954`) |
-| `blob` | 68 | `0x0044` | Core | **IMPLEMENTED** | **Writer**: `LrsStore::store_statement` attachments (`crates/s3a-engine/src/lrs_store.rs:1779`)<br>**Reader**: `LrsStore::get_attachment` (`crates/s3a-engine/src/lrs_store.rs:2545`)<br>**Test**: `test_attachments_store_and_retrieve` (`crates/s3a-engine/src/lrs_store.rs:3512`) |
-| `index` | 69 | `0x0045` | Core | **IMPLEMENTED** | **Writer**: `TileWriter::write_hyper_tile_ext` (`crates/s3a-engine/src/lib.rs:461`) / `bloom_filter_insert` (`crates/s3a-simd/src/lib.rs:271`)<br>**Reader**: `can_reject_tile_bloom` (`crates/s3a-simd/src/lib.rs:301`)<br>**Test**: `test_simd_bloom_filter_rejection` (`crates/s3a-simd/src/lib.rs:459`) |
-| `seal` | 70 | `0x0046` | Trust | **IMPLEMENTED** | **Writer**: `seal_archive` (`crates/s3a-engine/src/sealed.rs:646`) / `seal_archive_v2` (`crates/s3a-engine/src/sealed.rs:613`)<br>**Reader**: `verify_sealed_archive` (`crates/s3a-engine/src/sealed.rs:669`) / `read_sealed_index_v2` (`crates/s3a-engine/src/sealed.rs:163`)<br>**Test**: `test_seal_and_verify_roundtrip` (`crates/s3a-engine/src/sealed.rs:1347`) / `test_index_lookup_reads_only_footer_bytes` (`crates/s3a-engine/tests/sealed_footer_v2.rs:66`) |
-| `consent` | 71 | `0x0047` | Trust | **IMPLEMENTED** | **Writer**: `S3ACrudEngine::grant_consent` (`crates/s3a-engine/src/lib.rs:2106`) / `TileWriter::write_hyper_tile` (`crates/s3a-engine/src/lib.rs:621`)<br>**Reader**: `QuerySieve::query_consent_records` (`crates/s3a-engine/src/lib.rs:1426`)<br>**Test**: `test_consent_grant_query_visible` (`crates/s3a-engine/tests/consent_and_schema_tiles.rs:85`) |
-| `provenance` | 72 | `0x0048` | Trust | **IMPLEMENTED** | **Writer**: `ScholarCrudExt::create_ai_traces` (`crates/s3a-pack-scholar/src/ext.rs:66`)<br>**Reader**: `ScholarQueryExt::query_ai_traces` (`crates/s3a-pack-scholar/src/ext.rs:378`)<br>**Test**: `test_dual_trace_human_and_ai_cross_reference` (`crates/s3a-pack-scholar/src/lib.rs:215`) |
-| `erasure` | 73 | `0x0049` | Trust | **IMPLEMENTED** | **Writer**: `S3ACrudEngine::record_erasure` (`crates/s3a-engine/src/lib.rs:2208`) / `S3ACrudEngine::create_erasure_record` (`crates/s3a-engine/src/lib.rs:2176`)<br>**Reader**: `QuerySieve::query_erasure_records` (`crates/s3a-engine/src/lib.rs:1542`) / `QuerySieve::verify_erasure_chain` (`crates/s3a-engine/src/lib.rs:1563`)<br>**Test**: `test_erase_record_gone_after_compaction_and_receipt_remains_and_verifies` (`crates/s3a-engine/tests/erasure_tile.rs:69`) / `test_legal_hold_blocks_erasure` (`crates/s3a-engine/tests/erasure_tile.rs:136`) |
-| `graph` | 74 | `0x004A` | Structure | **IMPLEMENTED** | **Writer**: `ScholarCrudExt::create_research_graph_edges` (`crates/s3a-pack-scholar/src/ext.rs:118`)<br>**Reader**: `ScholarQueryExt::query_research_graph` (`crates/s3a-pack-scholar/src/ext.rs:478`)<br>**Test**: `test_srs_snapshot_export_and_intake_roundtrip` (`crates/s3a-pack-scholar/src/lib.rs:270`) |
-| `time-series` | 75 | `0x004B` | Structure | **IMPLEMENTED** | **Writer**: `TileWriter::write_hyper_tile` (`crates/s3a-engine/src/lib.rs:621`)<br>**Reader**: `MmapReader::get_tile` (`crates/s3a-engine/src/lib.rs:798`)<br>**Test**: `test_tile_writer_and_mmap_reader_roundtrip` (`crates/s3a-engine/src/lib.rs:3348`) |
-| `spatial` | 76 | `0x004C` | Structure | **IMPLEMENTED** | **Writer**: `GisCrudExt::create_gis_points` (`crates/s3a-pack-gis/src/ext.rs:14`)<br>**Reader**: `GisMmapExt::query_gis_mesh_3d` (`crates/s3a-pack-gis/src/ext.rs:70`)<br>**Test**: `test_gis_write_and_query_mesh_3d` (`crates/s3a-pack-gis/src/lib.rs:91`) |
-| `schema` | 77 | `0x004D` | Structure | **IMPLEMENTED** | **Writer**: `append_schema_tile_if_missing` (`crates/s3a-engine/src/lib.rs:1292`) / `Compactor::compact_pass` (`crates/s3a-engine/src/lib.rs:2703`)<br>**Reader**: `MmapReader::get_schema_definitions` (`crates/s3a-engine/src/lib.rs:908`) / `MmapReader::resolve_tile_type_name` (`crates/s3a-engine/src/lib.rs:924`)<br>**Test**: `test_schema_tile_roundtrip` (`crates/s3a-engine/tests/consent_and_schema_tiles.rs:395`) / `test_inspect_shows_schema_names` (`crates/s3a-engine/tests/consent_and_schema_tiles.rs:512`) |
-| `manifest` | 78 | `0x004E` | Structure | **IMPLEMENTED** | **Writer**: `seal_buffer_v2` / `generate_plain_text_manifest` (`crates/s3a-engine/src/sealed.rs:154`)<br>**Reader**: `MmapReader::get_manifest` (`crates/s3a-engine/src/lib.rs:945`) / `s3a-cli tour` (`crates/s3a-cli/src/tour.rs:315`)<br>**Test**: `test_manifest_present_and_plain_text_readable_after_seal` (`crates/s3a-engine/tests/manifest_tile.rs:59`) / `test_tour_displays_manifest_in_lobby_and_floor` (`crates/s3a-cli/tests/tour_tests.rs:449`) |
-| `specification` | 79 | `0x004F` | Structure | **IMPLEMENTED** | **Writer**: `seal_buffer_v2` (`crates/s3a-engine/src/sealed.rs:743`)<br>**Reader**: `MmapReader::get_embedded_spec` (`crates/s3a-engine/src/lib.rs:962`)<br>**Test**: `test_embedded_spec_tile_roundtrip` (`crates/s3a-engine/tests/manifest_tile.rs:245`) |
+| `record` | 64 | `0x0040` | Core | **IMPLEMENTED** | **Writer**: `TileWriter::write_hyper_tile` (`crates/s3a-engine/src/lib.rs`)<br>**Reader**: `MmapReader::get_tile` (`crates/s3a-engine/src/lib.rs`)<br>**Test**: `test_tile_writer_and_mmap_reader_roundtrip` (`crates/s3a-engine/src/lib.rs`) |
+| `columnar` | 65 | `0x0041` | Core | **IMPLEMENTED** | **Writer**: `encode_columnar_telemetry` (`crates/s3a-engine/src/lib.rs`) / `Compactor::compact_with_columnar_opt_in` (`crates/s3a-engine/src/lib.rs`)<br>**Reader**: `decode_columnar_telemetry` (`crates/s3a-engine/src/lib.rs`) / `QuerySieve::query_telemetry_with_coords` (`crates/s3a-engine/src/lib.rs`)<br>**Test**: `test_roundtrip_equality_vs_record_tile` (`crates/s3a-engine/tests/columnar_tile.rs`) / `test_compaction_opt_in_columnar_roundtrip` (`crates/s3a-engine/tests/columnar_tile.rs`) |
+| `array` | 66 | `0x0042` | Core | **IMPLEMENTED** | **Writer**: `S3ACrudEngine::write_array_chunk` (`crates/s3a-engine/src/lib.rs`) / `ArrayTileBuilder::build` (`crates/s3a-core/src/array.rs`)<br>**Reader**: `S3ACrudEngine::read_array_slice` (`crates/s3a-engine/src/lib.rs`) / `ArrayTileView::parse` (`crates/s3a-core/src/array.rs`)<br>**Test**: `test_array_roundtrip_2d_3d_4d` (`crates/s3a-engine/tests/array_tile.rs`) / `test_array_slice_across_chunk_boundaries` (`crates/s3a-engine/tests/array_tile.rs`) |
+| `vector` | 67 | `0x0043` | Core | **IMPLEMENTED** | **Writer**: `TileWriter::write_hyper_tile` (`crates/s3a-engine/src/lib.rs`)<br>**Reader**: `QuerySieve::query_embeddings_spatial` (`crates/s3a-engine/src/lib.rs`)<br>**Test**: `test_composable_s3a_ql_algebraic_scoring` (`crates/s3a-engine/src/lib.rs`) |
+| `blob` | 68 | `0x0044` | Core | **IMPLEMENTED** | **Writer**: `LrsStore::store_statement` attachments (`crates/s3a-engine/src/lrs_store.rs`)<br>**Reader**: `LrsStore::get_attachment` (`crates/s3a-engine/src/lrs_store.rs`)<br>**Test**: `test_attachments_store_and_retrieve` (`crates/s3a-engine/src/lrs_store.rs`) |
+| `index` | 69 | `0x0045` | Core | **IMPLEMENTED** | **Writer**: `TileWriter::write_hyper_tile_ext` (`crates/s3a-engine/src/lib.rs`) / `bloom_filter_insert` (`crates/s3a-simd/src/lib.rs`)<br>**Reader**: `can_reject_tile_bloom` (`crates/s3a-simd/src/lib.rs`)<br>**Test**: `test_bloom_filter_rejection` (`crates/s3a-simd/src/lib.rs`) |
+| `seal` | 70 | `0x0046` | Trust | **IMPLEMENTED** | **Writer**: `seal_archive` (`crates/s3a-engine/src/sealed.rs`) / `seal_archive_v2` (`crates/s3a-engine/src/sealed.rs`)<br>**Reader**: `verify_sealed_archive` (`crates/s3a-engine/src/sealed.rs`) / `read_sealed_index_v2` (`crates/s3a-engine/src/sealed.rs`)<br>**Test**: `test_seal_and_verify_roundtrip` (`crates/s3a-engine/src/sealed.rs`) / `test_index_lookup_reads_only_footer_bytes` (`crates/s3a-engine/tests/sealed_footer_v2.rs`) |
+| `consent` | 71 | `0x0047` | Trust | **IMPLEMENTED** | **Writer**: `S3ACrudEngine::grant_consent` (`crates/s3a-engine/src/lib.rs`) / `TileWriter::write_hyper_tile` (`crates/s3a-engine/src/lib.rs`)<br>**Reader**: `QuerySieve::query_consent_records` (`crates/s3a-engine/src/lib.rs`)<br>**Test**: `test_consent_grant_query_visible` (`crates/s3a-engine/tests/consent_and_schema_tiles.rs`) |
+| `provenance` | 72 | `0x0048` | Trust | **IMPLEMENTED** | **Writer**: `ScholarCrudExt::create_ai_traces` (`crates/s3a-pack-scholar/src/ext.rs`)<br>**Reader**: `ScholarQueryExt::query_ai_traces` (`crates/s3a-pack-scholar/src/ext.rs`)<br>**Test**: `test_dual_trace_human_and_ai_cross_reference` (`crates/s3a-pack-scholar/src/lib.rs`) |
+| `erasure` | 73 | `0x0049` | Trust | **IMPLEMENTED** | **Writer**: `S3ACrudEngine::record_erasure` (`crates/s3a-engine/src/lib.rs`) / `S3ACrudEngine::create_erasure_record` (`crates/s3a-engine/src/lib.rs`)<br>**Reader**: `QuerySieve::query_erasure_records` (`crates/s3a-engine/src/lib.rs`) / `QuerySieve::verify_erasure_chain` (`crates/s3a-engine/src/lib.rs`)<br>**Test**: `test_erase_record_gone_after_compaction_and_receipt_remains_and_verifies` (`crates/s3a-engine/tests/erasure_tile.rs`) / `test_legal_hold_blocks_erasure` (`crates/s3a-engine/tests/erasure_tile.rs`) |
+| `graph` | 74 | `0x004A` | Structure | **IMPLEMENTED** | **Writer**: `ScholarCrudExt::create_research_graph_edges` (`crates/s3a-pack-scholar/src/ext.rs`)<br>**Reader**: `ScholarQueryExt::query_research_graph` (`crates/s3a-pack-scholar/src/ext.rs`)<br>**Test**: `test_srs_snapshot_export_and_intake_roundtrip` (`crates/s3a-pack-scholar/src/lib.rs`) |
+| `time-series` | 75 | `0x004B` | Structure | **IMPLEMENTED** | **Writer**: `TileWriter::write_hyper_tile` (`crates/s3a-engine/src/lib.rs`)<br>**Reader**: `MmapReader::get_tile` (`crates/s3a-engine/src/lib.rs`)<br>**Test**: `test_tile_writer_and_mmap_reader_roundtrip` (`crates/s3a-engine/src/lib.rs`) |
+| `spatial` | 76 | `0x004C` | Structure | **IMPLEMENTED** | **Writer**: `GisCrudExt::create_gis_points` (`crates/s3a-pack-gis/src/ext.rs`)<br>**Reader**: `GisMmapExt::query_gis_mesh_3d` (`crates/s3a-pack-gis/src/ext.rs`)<br>**Test**: `test_gis_write_and_query_mesh_3d` (`crates/s3a-pack-gis/src/lib.rs`) |
+| `schema` | 77 | `0x004D` | Structure | **IMPLEMENTED** | **Writer**: `append_schema_tile_if_missing` (`crates/s3a-engine/src/lib.rs`) / `Compactor::compact_pass` (`crates/s3a-engine/src/lib.rs`)<br>**Reader**: `MmapReader::get_schema_definitions` (`crates/s3a-engine/src/lib.rs`) / `MmapReader::resolve_tile_type_name` (`crates/s3a-engine/src/lib.rs`)<br>**Test**: `test_schema_tile_roundtrip` (`crates/s3a-engine/tests/consent_and_schema_tiles.rs`) / `test_inspect_shows_schema_names` (`crates/s3a-engine/tests/consent_and_schema_tiles.rs`) |
+| `manifest` | 78 | `0x004E` | Structure | **IMPLEMENTED** | **Writer**: `seal_buffer_v2` / `generate_plain_text_manifest` (`crates/s3a-engine/src/sealed.rs`)<br>**Reader**: `MmapReader::get_manifest` (`crates/s3a-engine/src/lib.rs`) / `s3a-cli tour` (`crates/s3a-cli/src/tour.rs`)<br>**Test**: `test_manifest_present_and_plain_text_readable_after_seal` (`crates/s3a-engine/tests/manifest_tile.rs`) / `test_tour_displays_manifest_in_lobby_and_floor` (`crates/s3a-cli/tests/tour_tests.rs`) |
+| `specification` | 79 | `0x004F` | Structure | **IMPLEMENTED** | **Writer**: `seal_buffer_v2` (`crates/s3a-engine/src/sealed.rs`)<br>**Reader**: `MmapReader::get_embedded_spec` (`crates/s3a-engine/src/lib.rs`)<br>**Test**: `test_embedded_spec_tile_roundtrip` (`crates/s3a-engine/tests/manifest_tile.rs`) |
 
 
 

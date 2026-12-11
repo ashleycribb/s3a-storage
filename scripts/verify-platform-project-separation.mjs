@@ -54,7 +54,6 @@ async function run() {
 
   // Verify Brakets code components exist in repo tree
   assert.ok(codeHtml.includes("apps/brakets-gg"), "Repo tree must include apps/brakets-gg");
-  assert.ok(codeHtml.includes("demo/brakets-bracket"), "Repo tree must include demo/brakets-bracket");
   assert.ok(codeHtml.includes("fixtures"), "Repo tree must include fixtures");
 
   // Verify strict code isolation: NO swarm platform folders

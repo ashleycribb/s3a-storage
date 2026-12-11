@@ -116,7 +116,7 @@ Maintains the complete, tamper-proof dual-actor interaction audit trail:
 
 When an S3A engine intakes a `.snapshot.s3a` file:
 1. **Magic & Boundary Check**: Validates that byte length is an exact multiple of 512 bytes and begins with `b"S3ASTOR1"`.
-2. **Hardware CRC32C Validation**: Verifies payload checksum via hardware AVX-512 / SSE4.2 instructions in microseconds.
+2. **CRC32C Validation**: Verifies the payload checksum.
 3. **Compatibility Negotiation**: Validates `schema_version <= CURRENT_SRS_VERSION`. If older, runs zero-copy sector migration.
 4. **Instant Ingestion**: Directly memory-maps the snapshot via `memmap2` with zero deserialization overhead.
 

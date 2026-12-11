@@ -1114,7 +1114,7 @@ impl WasmAgentSnapshot {
         results
     }
 
-    /// Dense vector search over indexed claims using SIMD-accelerated cosine similarity.
+    /// Dense vector search over indexed claims using cosine similarity.
     pub fn search_claims_vector(
         &self,
         query_embedding: &[f32],
@@ -1154,7 +1154,7 @@ impl WasmAgentSnapshot {
         results
     }
 
-    /// Hybrid search combining lexical Bloom token matching with SIMD vector cosine similarity.
+    /// Hybrid search combining lexical Bloom token matching with cosine similarity.
     pub fn search_claims_hybrid(
         &self,
         query: &str,

@@ -162,7 +162,7 @@ impl RoboticsQueryExt for MmapReader {
                 continue;
             }
 
-            // SIMD 3D Trajectory Bounding Box Rejection
+            // Bounds rejection (can_reject_tile_range)
             if can_reject_tile_range(&header.hull, &min_xyz, &max_xyz) {
                 continue;
             }

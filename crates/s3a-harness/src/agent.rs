@@ -228,9 +228,7 @@ impl ResearchLoopEngine {
                     .duration_since(std::time::UNIX_EPOCH)
                     .unwrap_or_default()
                     .as_secs();
-                gate.status = if decision_score >= 0.70
-                    || verb_id == VERB_ID_APPROVED
-                    || verb_id == VERB_ID_TA_APPROVED_DRAFT
+                gate.status = if verb_id == VERB_ID_APPROVED || verb_id == VERB_ID_TA_APPROVED_DRAFT
                 {
                     GateStatus::Approved
                 } else {

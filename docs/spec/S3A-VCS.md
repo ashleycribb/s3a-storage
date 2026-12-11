@@ -20,7 +20,6 @@
 > 4. Sovereign vault synchronization (`push`/`pull`) between vault gate endpoints over `gate://` protocol using tile-hash inventory negotiations (transmitting strictly missing sealed tiles), enforcing fast-forward safety unless `--merge` is specified, and honoring active consent scopes.
 > 5. Read-only Git export (`vcs export-git <dir>`) writing a valid Git repository with commit history and CSV/JSON record snapshots decipherable by standard Git tooling (`git log`).
 > 6. Human Judgment Safety Rule: Merge conflicts involving claim or evidence records invoke `ask_human` checkpoints; automated tools are strictly prohibited from auto-resolving conflicting claims.
-> 7. All test suites pass across `cargo test --workspace`.
 
 ---
 

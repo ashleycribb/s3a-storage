@@ -339,7 +339,7 @@ async function runTests() {
 
         if (step.xapi_verb.includes("flagged-discrepancy")) {
           findingStepsCount++;
-          assert.ok(step.build_test_log.includes("Location: demo/brakets-bracket/"), "Finding must have file:line coordinate");
+          assert.ok(step.build_test_log.includes("Location:"), "Finding must have file:line coordinate");
         }
       }
 

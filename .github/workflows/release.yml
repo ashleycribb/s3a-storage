@@ -64,7 +64,6 @@ jobs:
           STAGE_DIR="s3a-${{ matrix.target }}"
           mkdir -p "$STAGE_DIR"
           cp "target/${{ matrix.target }}/release/s3a" "$STAGE_DIR/s3a"
-          cp "target/${{ matrix.target }}/release/s3a" "$STAGE_DIR/s3a-cli"
           cp README.md LICENSE-* QUICKSTART.md "$STAGE_DIR/" 2>/dev/null || true
           tar -czvf "${{ matrix.archive_name }}" -C "$STAGE_DIR" .
           shasum -a 256 "${{ matrix.archive_name }}" > "${{ matrix.archive_name }}.sha256"
@@ -76,7 +75,6 @@ jobs:
           $stage = "s3a-${{ matrix.target }}"
           New-Item -ItemType Directory -Path $stage
           Copy-Item "target\${{ matrix.target }}\release\s3a.exe" $stage\
-          Copy-Item "target\${{ matrix.target }}\release\s3a.exe" (Join-Path $stage "s3a-cli.exe")
           if (Test-Path README.md) { Copy-Item README.md $stage\ }
           if (Test-Path QUICKSTART.md) { Copy-Item QUICKSTART.md $stage\ }
           Compress-Archive -Path "$stage\*" -DestinationPath "${{ matrix.archive_name }}"

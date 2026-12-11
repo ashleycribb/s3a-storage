@@ -99,10 +99,11 @@ async function main() {
     console.log(`Exported from reloaded snapshot: ${reloadedBytes.length} bytes (${(reloadedBytes.length / 1024).toFixed(1)} KB)`);
     assert.strictEqual(reloadedBytes.length, snapshotBytes.length, "Export bytes size before and after from_bytes must be stable");
 
-    // 8. Run s3a-cli snapshot intake on the exported bytes
+    // 8. Run s3a snapshot intake on the exported bytes
     const repoRoot = path.resolve(__dirname, '../../..');
-    const cliExe = path.join(repoRoot, 'target/debug/s3a-cli.exe');
-    assert(fs.existsSync(cliExe), `s3a-cli executable must exist at ${cliExe}`);
+    const cliName = process.platform === 'win32' ? 's3a.exe' : 's3a';
+    const cliExe = path.join(repoRoot, 'target', 'debug', cliName);
+    assert(fs.existsSync(cliExe), `s3a executable must exist at ${cliExe}`);
 
     const tempSnapshotFile = path.join(os.tmpdir(), `s3a_wasm_smoke_${Date.now()}.snapshot.s3a`);
     fs.writeFileSync(tempSnapshotFile, Buffer.from(snapshotBytes));
@@ -113,7 +114,7 @@ async function main() {
             encoding: 'utf8',
             stdio: ['ignore', 'pipe', 'pipe']
         });
-        console.log("\n--- s3a-cli snapshot intake Output ---");
+        console.log("\n--- s3a snapshot intake Output ---");
         console.log(intakeOutput.trim());
         console.log("--------------------------------------\n");
 
@@ -121,7 +122,7 @@ async function main() {
             intakeOutput.includes("Zero-Copy Intake Successful") || intakeOutput.includes("Intake Successful"),
             "intake output must confirm successful intake"
         );
-        console.log("SUCCESS: s3a-cli snapshot intake verified successfully!");
+        console.log("SUCCESS: s3a snapshot intake verified successfully!");
     } finally {
         if (fs.existsSync(tempSnapshotFile)) {
             fs.unlinkSync(tempSnapshotFile);

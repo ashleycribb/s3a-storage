@@ -37,11 +37,9 @@ Local benchmark numbers are saved to [`demo/results.json`](results.json).
 
 ---
 
-## Remote Benchmark against Cloudflare Workers & Artifacts (Live Deployment)
+## Remote Benchmark against Cloudflare Workers & Artifacts
 
-**Live Gateway & Dashboard URL:** [`https://s3a-gate.ashley-e-cribb.workers.dev`](https://s3a-gate.ashley-e-cribb.workers.dev)
-
-Executed against the live Cloudflare Workers deployment using `s3a-swarm run --remote https://s3a-gate.ashley-e-cribb.workers.dev --agents 200 --commits 5`:
+Recorded with `s3a-swarm run --remote https://s3a-gate.ashley-e-cribb.workers.dev --agents 200 --commits 5`:
 
 | Metric | Result |
 | :--- | :--- |
@@ -59,11 +57,6 @@ Executed against the live Cloudflare Workers deployment using `s3a-swarm run --r
 | **Final Root Seal Hash** | `8cac49d55a247bfc36e53cbb65b38afe1b7d2bbd59d87c8ea064ae408f2d5b8f` |
 
 Remote benchmark metrics are saved to [`demo/results-cloudflare.json`](results-cloudflare.json).
-
-To rerun the remote benchmark:
-```bash
-cargo run --release --bin s3a-swarm -- run --remote https://s3a-gate.ashley-e-cribb.workers.dev --agents 200 --commits 5 --results demo/results-cloudflare.json
-```
 
 ---
 
@@ -131,29 +124,6 @@ The Worker provides:
 - **`GET /project/:id/human-queue`**: Returns pending claim conflicts.
 - **`POST /project/:id/resolve/:conflict`**: Records signed human supervisor resolution into provenance.
 - **`GET /project/:id/agent/:addr`**: Returns agent Artifacts repository and commit log.
-
----
-
-## Workspace Test Totals
-
-The entire S3A storage and version control workspace is **100% green**:
-
-| Crate / Test Target | Tests Passed | Status |
-| :--- | :---: | :---: |
-| **`s3a-swarm`** (concurrency, merge, grants, eval, bad sig) | **6** | Pass |
-| **`s3a-vcs`** (commit DAG, branches, union merge, git export) | **13** | Pass |
-| **`s3a-vault`** (identities, gate addresses, delegation, rotation) | **9** | Pass |
-| **`s3a-harness`** (decision layer, ask_human pause/resume, eval) | **58** | Pass |
-| **`s3a-engine`** (hyper-tile read/write, RS parity, compactor, sealed) | **140** | Pass |
-| **`s3a-ledger`** (usage metering, budget caps, deferral) | **4** | Pass |
-| **`s3a-trace`** (trajectory capture, replay harness, fine-tuning export) | **1** | Pass |
-| **`s3a-lrs-server`** (IEEE P2997 ELR projection, rules engine, batch sync) | **25** | Pass |
-| **`s3a-spec-vectors`** (conformance test vectors) | **32** | Pass |
-| **`s3a-simd`** (SIMD filtering, metric distance, DOP14) | **13** | Pass |
-| **`s3a-wasm-snapshot`** (WASM delta export, xAPI verb registry, roundtrip) | **11** | Pass |
-| **`s3a-pack-scholar`, `da`, `gis`, `robotics`, `wearable`, `ontology`** | **55** | Pass |
-| **`s3a-core`, `s3a-edge`, `s3a-cabi`, `s3a-cli`** | **50** | Pass |
-| **Total Workspace Tests** | **417** | **ALL PASSED (0 Failed, 2 Ignored)** |
 
 ---
 

@@ -91,7 +91,7 @@ pub fn can_reject_tile_range(hull: &SimplexHull, query_min: &[f32], query_max: &
     false
 }
 
-/// Computes a hash for Bloom filtering using hardware-friendly bit dispersion.
+/// Computes a hash for the 960-bit Bloom filter.
 #[inline(always)]
 fn bloom_hash(key: u64, seed: u16, salt: u32) -> usize {
     let mut h = key.wrapping_mul(0x517cc1b727220a95) ^ ((seed as u64) << 32) ^ (salt as u64);
@@ -188,7 +188,7 @@ mod tests {
     }
 
     #[test]
-    fn test_simd_bloom_filter_rejection() {
+    fn test_bloom_filter_rejection() {
         let mut header = HyperTileHeader::new(1, 0);
         header.filter.filter_type = 1;
         header.filter.hash_seed = 0x533A;

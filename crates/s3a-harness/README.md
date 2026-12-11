@@ -226,19 +226,62 @@ Manifests record the agent's profile ID, declared capabilities, `records_financi
 
 ---
 
-### Agent Install (placeholder)
+### Agent Install (Signed Receipt, Grants Nothing)
 
-Status: not started; PR: pending
+```bash
+s3a-harness agent install <path/to/Name.s3a> --human <HumanId> --key <path.key> [--root <dir>]
+s3a-harness agent installs [--json] [--root <dir>]
+```
 
-Reserved placeholder for the NA-08 `s3a-harness agent install` / `agent installs` CLI section. The NA-08 run must fill in this heading and block in place. Do not append a new section and do not move the other placeholders.
+Install copies a sealed `agents/<Name>.s3a` into the harness root (never
+overwriting) after proving the file is sealed, its Tile 18 record matches
+the name, and its manifest verifies under NA-07's rules — then records a
+signed receipt in `<root>/installs/receipts.s3a`
+(`s3a-harness/install/receipt/<seq>.v1.json`) with the source hash, the
+manifest seq and hash, the publisher key and its status in this root's
+registry (`verified`, `key_revoked`, `key_not_registered`), and the client
+identity seq and hash. Installing grants no permission: the agent has no
+limits, no contract, and no policy in this harness until a human adds
+them. A receipt proves which bytes were installed and who installed them,
+not that the publisher is trustworthy.
 
 ---
 
-### Agent List Summary (placeholder)
+### Agent List Summary
 
-Status: not started; PR: pending
+Status: implemented; PR: pending (NA-09)
 
-Reserved placeholder for the NA-09 `agent list` summary line format. The NA-09 run must fill in this heading and block in place. Do not append a new section and do not move the other placeholders.
+`agent list` prints each agent's first line, then an indented summary line
+computed from the agent file alone. `--no-summary` prints exactly today's
+first lines. `--json` keeps every `NamedAgentSummary` key and adds
+`summary` (good file) or `integrity_error` (unverifiable file). A file
+that cannot be verified still prints its first line (or
+`<name>\tTile 18 unreadable` when Tile 18 itself will not load) and an
+`integrity=unverifiable (<reason>)` line; the list exits 1 after all
+agents are printed. Listing is read-only: it writes nothing and changes
+no file's bytes or mtime. Counts only — no scores, no combined numbers,
+no verdict.
+
+```text
+  sealed=yes|no charter=yes(<tools> tools)|no manual=yes|no memory=long:<L> short:<S>/<E> amend:<F>/<C>/<Z> rubrics=<R> assess=self:<S> human:<H>(<sub-counts>) limits=v<N>|none contracts=<C>(<sub-counts>) certs=<C>(<sub-counts>) manifest=<profile>|none
+```
+
+Field meanings: `sealed` is the sealed-archive check. `charter` is
+present with its tool count; `manual` is whether a job manual is
+attached. `memory` counts effective entries — forgotten entries are
+removed, never counted — as long-term entries, short-term
+sessions/entries, and amendments by action (forget/correct/summarize).
+`rubrics` counts rubric versions. `assess` counts self and human
+assessments; the human parenthetical lists only nonzero sub-counts
+(`signed-verified`, `key-revoked`, `key-not-registered`, `unsigned`).
+`limits` is the current limits seq or `none`. `contracts` counts pinned
+contracts with principal signature status (`verified`,
+`not-verified`, `unsigned`). `certs` counts recorded certificates
+(`self-reported`, `human-verified`, `human-not-verified`). `manifest`
+is the current manifest profile id or `none`. A parenthetical is
+omitted entirely when its parent count is zero. `AgentFileSummary`
+carries a `name` field (the agent file stem) so the CLI can pair each
+summary with its first line; it is not part of the on-disk format.
 
 ---
 
