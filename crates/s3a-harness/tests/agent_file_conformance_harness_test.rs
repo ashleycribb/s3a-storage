@@ -144,6 +144,7 @@ fn classify_error(err: &StoreError) -> &'static str {
     if msg.contains("schema/version")
         || msg.contains("Invalid human key action")
         || msg.contains("Invalid criterion")
+        || msg.contains("Unknown tool")
         || msg.contains("Duplicate")
         || msg.contains("JSON")
         || msg.contains("missing field")

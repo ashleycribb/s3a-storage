@@ -191,7 +191,7 @@ fn spec_covers_harness_constants() {
     let modules = [
         "agent_charter.rs",
         "agent_memory.rs",
-        "agent_memory_amendment.rs",
+        "memory_amendment.rs",
         "agent_assessment.rs",
         "agent_limits.rs",
         "agent_manifest.rs",

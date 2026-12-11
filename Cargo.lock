@@ -2066,6 +2066,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "s3a-agentfile-verify"
+version = "0.2.0"
+dependencies = [
+ "bytemuck",
+ "ed25519-dalek",
+ "hex",
+ "s3a-agent-registry",
+ "s3a-core",
+ "s3a-engine",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "uuid",
+]
+
+[[package]]
 name = "s3a-cabi"
 version = "0.2.0"
 dependencies = [
