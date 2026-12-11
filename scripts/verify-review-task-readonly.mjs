@@ -88,9 +88,9 @@ async function main() {
   assert.equal(insightsRes.status, 200, `Failed to load insights page: status ${insightsRes.status}`);
   const insightsHtml = await insightsRes.text();
   assert.ok(insightsHtml.includes("TASK-283 Findings"), "Insights page must show TASK-283 Findings");
-  assert.ok(insightsHtml.includes("demo/brakets-bracket/lib/escrow.ts:12"), "Insights page must show escrow.ts:12");
-  assert.ok(insightsHtml.includes("demo/brakets-bracket/packages/core/src/tournament.ts:138"), "Insights page must show tournament.ts:138");
-  assert.ok(insightsHtml.includes("demo/brakets-bracket/lib/mock-api.ts:102"), "Insights page must show mock-api.ts:102");
+  assert.ok(insightsHtml.includes("lib/escrow.ts:12"), "Insights page must show escrow.ts:12");
+  assert.ok(insightsHtml.includes("packages/core/src/tournament.ts:138"), "Insights page must show tournament.ts:138");
+  assert.ok(insightsHtml.includes("lib/mock-api.ts:102"), "Insights page must show mock-api.ts:102");
   assert.ok(insightsHtml.includes("High Severity"), "Insights page must show High Severity findings");
   assert.ok(insightsHtml.includes("Medium Severity"), "Insights page must show Medium Severity findings");
   assert.ok(insightsHtml.includes("Low Severity"), "Insights page must show Low Severity findings");

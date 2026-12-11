@@ -1,4 +1,10 @@
-# S3A Hyper-Tile conformance suite (`vectors-1.0` … `vectors-1.5`)
+# S3A Hyper-Tile conformance suite (`vectors-1.0` … `vectors-1.6`)
+
+**`vectors-1.6`** (80 cases) is a superset of `vectors-1.5`. It adds two reader-level cases for Scholar layout v2 (tiles 12 and 13, `record_layout_version = 2`):
+- `scholar_v2_paper_and_edge`: unsealed archive with one Scholar v2 paper (tile 12, layout 2) and one v2 graph edge (tile 13, layout 2).
+- `scholar_v2_paper_sealed_about`: Scholar v2 paper record sealed with a self-describing embedded schema (tile 77 about entry).
+
+The reference reader is checked against `vectors-1.6` in CI (job `spec-vectors`: `cargo test -p s3a-spec-vectors`, then `conformance/run.py --level writer conformance/vectors-1.6`).
 
 **`vectors-1.5`** (78 cases) is a superset of `vectors-1.4`. It adds 8 reader-level `alg_*` cases for the algorithm ID registry (TILE-SPEC §14.5.4, `docs/spec/registry.md` §6). Readers report `algorithms` (`seal_hash`, `signature`) and `algorithm_status`. They reject IDs that are not registered (`UnknownAlgorithm`) or are reserved, such as ML-DSA (`UnsupportedAlgorithm`).
 
