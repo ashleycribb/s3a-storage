@@ -7,6 +7,7 @@ pub mod agent_install;
 pub mod agent_limits;
 pub mod agent_manifest;
 pub mod agent_memory;
+pub mod agent_summary;
 pub mod clearing;
 pub mod client_identity;
 pub mod config;
@@ -122,6 +123,11 @@ pub use agent_memory::{
     append_agent_memory, list_memory_sessions, load_agent_memory, long_memory_key,
     short_memory_key, AgentMemoryEntry, AgentMemoryInput, AgentMemoryView, MemoryScope,
     AGENT_MEMORY_KEY_PREFIX, AGENT_MEMORY_LONG_PREFIX, AGENT_MEMORY_SHORT_PREFIX,
+};
+pub use agent_summary::{
+    format_agent_summary_line, list_named_agent_summaries, summarize_named_agent, AgentFileSummary,
+    AgentSummaryRow, AmendmentCounts, AssessmentSummary, CertificateSummary, CharterSummary,
+    ContractSummary, LimitsSummary, ManifestSummary, MemorySummary,
 };
 pub use clearing::{
     clear_job, ClearingAuditLogInput, ClearingCertificateInput, ClearingMatchedCounts,
@@ -242,6 +248,7 @@ pub(crate) fn build_contract_record_view(
     }
 }
 pub use mcp::S3AMcpDispatcher;
+pub(crate) use memory_amendment::load_effective_agent_memory as load_effective_memory;
 pub use memory_amendment::{
     amend_agent_memory, load_effective_agent_memory, memory_amendment_key,
     memory_amendment_message, targets_canonical_sha256, AmendmentAction, AmendmentTargetInput,
