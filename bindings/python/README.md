@@ -35,13 +35,13 @@ The `s3a` command speaks the conformance runner protocol:
 
 ```
 s3a read file.s3a
-python3 conformance/run.py --impl s3a conformance/vectors-1.5
+python3 conformance/run.py --impl s3a conformance/vectors-1.6
 ```
 
 ## Status
 
-- Read-only. It exposes `Archive` (tile count, generation, telemetry query), `read_report` and `merkle_valid`.
-- Writing, sealing and compaction are only in `s3a-cli` for now.
+- `Archive` is read-only (tile count, generation, telemetry query), as are `read_report` and `merkle_valid`.
+- `enable_addon` and `write_visual_page` write tile 97 visual pages. Sealing and compaction are only in `s3a-cli`.
 - The sdist (`maturin sdist`) is not self-contained yet. The engine embeds `docs/spec/S3A-TILE-SPEC.md` from outside the crate, so build from a checkout or a wheel.
 - This crate is not a workspace member, so `cargo test --workspace` does not need Python.
 

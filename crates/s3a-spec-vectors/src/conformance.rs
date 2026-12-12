@@ -1,4 +1,4 @@
-//! Language-neutral conformance suite (`conformance/vectors-1.0/`).
+//! Language-neutral conformance suite (`conformance/vectors-1.6/`, `SUITE_VERSION`).
 //!
 //! Every case is a file plus an `expect` object in `manifest.json`. A conforming
 //! implementation reads the file and emits a *reader report* (JSON object); the
