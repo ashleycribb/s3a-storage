@@ -82,7 +82,7 @@ In the Scholar Explorer ecosystem, two distinct version fields exist for differe
 
 | Layer | Field | Location | Scope |
 |:---|:---|:---|:---|
-| **Container Manifest** | `SrsManifestHeader.manifest_version` | Tile 15 | Identifies the container packaging and snapshot layout format (`SCHOLAR_LAYOUT_VERSION_V1 = 1`). Governs snapshot intake/export. |
+| **Container Manifest** | `SrsManifestHeader.schema_version` | Tile 15 | Identifies the container packaging and snapshot layout format (`SCHOLAR_LAYOUT_VERSION_V1 = 1`). Governs snapshot intake/export. |
 | **Physical Tile Layout** | `HyperTileHeader.record_layout_version` | Every Hyper-Tile (Tiles 0..=15) | Identifies the binary layout of the records stored within that specific 128 KB tile. Evaluated per-tile by `MmapReader`. |
 
 Both layers fail closed independently, providing layered defense against corrupted or incompatible archives.
