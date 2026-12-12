@@ -99,9 +99,6 @@ const sealedWithSchema = fs.readFileSync(path.join(fixturesDir, 'sealed_with_sch
 const regInfo = m.read_embedded_registry(sealedWithSchema);
 ok(regInfo && typeof regInfo.spec_version === 'string' && Array.isArray(regInfo.types) && regInfo.types.some(t => t.type_id === 12) && regInfo.types.some(t => t.type_id === 13), 'read_embedded_registry on sealed archive returns spec_version and the scholar tile types');
 
-// acceptance_009 WASM parity block. Paste verbatim into crates/s3a-wasm-snapshot/tests/smoke.mjs
-// immediately before the final `console.log(`SMOKE PASS ...`)` line. Do not edit.
-// Uses `m`, `ok`, `throws`, `fs`, `path` already defined at the top of smoke.mjs.
 {
   const fx = path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), 'fixtures', 'acceptance_009');
   const rd = f => new Uint8Array(fs.readFileSync(path.join(fx, f)));
@@ -121,8 +118,6 @@ ok(regInfo && typeof regInfo.spec_version === 'string' && Array.isArray(regInfo.
   ok(noReg && noReg.includes('not embedded'), 'acceptance_009: WASM read_embedded_registry on unsealed bytes says not embedded: ' + noReg);
 }
 
-// gap 2 (RSA RFC 3161 tokens on wasm32). Pasted verbatim into smoke.mjs before the final
-// SMOKE PASS line. Written before the fix. Do not edit.
 {
   const fx = path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..', '..', 's3a-engine', 'tests', 'fixtures', 'test_tsa');
   const rd = f => new Uint8Array(fs.readFileSync(path.join(fx, f)));
