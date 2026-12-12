@@ -1,11 +1,18 @@
 use std::collections::HashMap;
-use std::io::{self, Read, Write};
-use std::net::TcpListener;
+use std::io::{self, Read};
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
-use std::thread;
 use std::time::Duration;
+
+#[cfg(test)]
+use std::io::Write;
+#[cfg(test)]
+use std::net::TcpListener;
+#[cfg(test)]
+use std::sync::atomic::{AtomicBool, Ordering};
+#[cfg(test)]
+use std::sync::Arc;
+#[cfg(test)]
+use std::thread;
 
 use bytemuck::{bytes_of, cast_slice};
 use serde::{Deserialize, Serialize};
@@ -561,12 +568,14 @@ fn extract_unsealed_length(bytes: &[u8]) -> io::Result<usize> {
 }
 
 /// Lightweight mock HTTP server providing local paper content & Crossref API endpoints for offline tests.
+#[cfg(test)]
 pub struct MockScholarServer {
     pub addr: String,
     shutdown: Arc<AtomicBool>,
     handle: Option<thread::JoinHandle<()>>,
 }
 
+#[cfg(test)]
 impl MockScholarServer {
     pub fn start() -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").expect("Must bind to ephemeral port");
@@ -664,6 +673,7 @@ impl MockScholarServer {
     }
 }
 
+#[cfg(test)]
 impl Drop for MockScholarServer {
     fn drop(&mut self) {
         self.shutdown.store(true, Ordering::Relaxed);
