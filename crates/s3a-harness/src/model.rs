@@ -128,16 +128,6 @@ impl OpenAiHttpAdapter {
             timeout: Duration::from_secs(60),
         }
     }
-
-    pub fn with_api_key(mut self, key: impl Into<String>) -> Self {
-        self.api_key = Some(key.into());
-        self
-    }
-
-    pub fn with_timeout(mut self, timeout: Duration) -> Self {
-        self.timeout = timeout;
-        self
-    }
 }
 
 impl Model for OpenAiHttpAdapter {
@@ -264,10 +254,6 @@ impl MockModel {
 
     pub fn get_call_count(&self) -> usize {
         self.call_log.lock().unwrap().len()
-    }
-
-    pub fn get_last_request(&self) -> Option<CompletionRequest> {
-        self.call_log.lock().unwrap().last().cloned()
     }
 }
 

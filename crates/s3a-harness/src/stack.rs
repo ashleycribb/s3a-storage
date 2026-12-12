@@ -1252,10 +1252,6 @@ impl StackManager {
         self.root_dir.join("docker-compose.yml")
     }
 
-    pub fn default_state_path(&self) -> PathBuf {
-        self.root_dir.join(".stack").join("state.json")
-    }
-
     /// Initialize stack files (`stack.toml` and `docker-compose.yml`).
     pub fn init(
         &self,
