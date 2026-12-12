@@ -65,9 +65,7 @@ pub use visual_page::{
 };
 
 #[cfg(not(target_arch = "wasm32"))]
-pub use recheck::{
-    recheck_archive, MockScholarServer, RecheckItem, RecheckOptions, RecheckReport, RecheckStatus,
-};
+pub use recheck::{recheck_archive, RecheckItem, RecheckOptions, RecheckReport, RecheckStatus};
 pub use records::{
     compute_keyword_bloom, matches_keyword_bloom, seed_default_agents, AcademicPaperRecord,
     AgentDenied, AgentRegistryRecord, AiTraceRecord, CitationFingerprintRecord, HumanLrsRecord,

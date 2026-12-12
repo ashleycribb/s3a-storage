@@ -228,37 +228,6 @@ impl WorkQueue {
         Ok(None)
     }
 
-    /// Updates status to Running and extends lease if needed.
-    pub fn heartbeat(
-        &self,
-        job_id: &[u8; 16],
-        worker_id: &[u8; 16],
-        lease_duration_secs: u64,
-    ) -> io::Result<()> {
-        let now = Self::now_secs();
-        let _lock = self.acquire_lock()?;
-        let mut writer = self.open_writer()?;
-        let jobs = self.read_jobs_map()?;
-        let prev_retry = jobs.get(job_id).map(|j| j.retry_count).unwrap_or(0);
-
-        let mut status = StatusRecord {
-            job_id: *job_id,
-            state: JobState::Running,
-            worker_id: *worker_id,
-            claimed_at: now,
-            lease_expires_at: now + lease_duration_secs,
-            retry_count: prev_retry,
-            error: None,
-            signature: [0u8; 64],
-        };
-        status.signature =
-            compute_record_signature(crate::records::RECORD_TYPE_STATUS, job_id, &[], worker_id);
-
-        let encoded = status.encode();
-        writer.write_hyper_tile::<u8>(TILE_SANDBOX_WORK_QUEUE, &encoded, None, None)?;
-        Ok(())
-    }
-
     /// Records job completion with output result and marks status Completed.
     pub fn complete(
         &self,
