@@ -244,5 +244,3 @@ flowchart TD
   * `cloudflare/tests/repo_coordinator.test.ts`: Verifies priority queue ordering (Safety > P0 > FIFO) and single-alert deduplication.
   * `cloudflare/tests/sandbox_anti_tampering.test.ts`: Asserts that patches deleting existing assertions are rejected while patches adding new test cases succeed.
   * `cloudflare/tests/vocab_drift.test.ts`: Verifies that 100% of emitted verbs ground in the OWL 2 DL ontology and that AI approval attempts are rejected with HTTP 403.
-* **End-to-End Simulation:**
-  * `node scripts/register-antigravity-and-prove.mjs`: Proves human intake -> builder sandbox execution -> junior reviewer audit -> Ed25519 supervisor approval -> baseline merge.
