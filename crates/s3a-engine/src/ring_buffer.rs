@@ -1,5 +1,4 @@
 use std::sync::{Condvar, Mutex};
-use std::time::{Duration, Instant};
 
 /// Backpressure policy when the L0 ring buffer reaches capacity.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -106,53 +105,6 @@ impl<T: Copy + Default + Send + 'static> L0RingBuffer<T> {
                 }
                 BackpressurePolicy::Block => {
                     state = self.not_full.wait(state).unwrap();
-                }
-            }
-        }
-    }
-
-    /// Pushes a record with a maximum wait timeout if `policy == Block`.
-    pub fn push_timeout(&self, record: T, timeout: Duration) -> Result<(), IngestError> {
-        let mut state = self.state.lock().unwrap();
-        let deadline = Instant::now() + timeout;
-
-        loop {
-            if state.closed {
-                return Err(IngestError::Closed);
-            }
-
-            if state.count < state.capacity {
-                let tail = state.tail;
-                state.data[tail] = record;
-                state.tail = (tail + 1) % state.capacity;
-                state.count += 1;
-                self.not_empty.notify_one();
-                return Ok(());
-            }
-
-            match self.policy {
-                BackpressurePolicy::Error => return Err(IngestError::BufferFull),
-                BackpressurePolicy::DropOldest => {
-                    let head = state.head;
-                    let tail = state.tail;
-                    state.data[tail] = record;
-                    state.tail = (tail + 1) % state.capacity;
-                    state.head = (head + 1) % state.capacity;
-                    state.dropped_count += 1;
-                    self.not_empty.notify_one();
-                    return Ok(());
-                }
-                BackpressurePolicy::Block => {
-                    let now = Instant::now();
-                    if now >= deadline {
-                        return Err(IngestError::Timeout);
-                    }
-                    let remaining = deadline - now;
-                    let (s, wait_res) = self.not_full.wait_timeout(state, remaining).unwrap();
-                    state = s;
-                    if wait_res.timed_out() && state.count >= state.capacity {
-                        return Err(IngestError::Timeout);
-                    }
                 }
             }
         }

@@ -22,22 +22,6 @@ pub fn dequantize_i32(q: i32, base_offset: f32, scale_step: f32) -> f32 {
     base_offset + (q as f32) * scale_step
 }
 
-/// Computes delta milliseconds from `min_timestamp_ms`:
-/// `delta_ts = (timestamp_ms - min_timestamp_ms) as u16`.
-/// Clamped to u16::MAX (65,535 ms = ~65.5s) if exceeding range.
-pub fn compute_delta_ts_ms(timestamp_ms: u64, min_timestamp_ms: u64) -> u16 {
-    if timestamp_ms < min_timestamp_ms {
-        0
-    } else {
-        let delta = timestamp_ms - min_timestamp_ms;
-        if delta > u16::MAX as u64 {
-            u16::MAX
-        } else {
-            delta as u16
-        }
-    }
-}
-
 /// Bit-packs an array of unsigned integers (up to 16 bits each) into a destination byte slice
 /// using exactly `bit_width` bits per integer (1 <= bit_width <= 16).
 /// Returns the number of bytes written to `out`.

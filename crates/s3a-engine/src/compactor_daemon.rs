@@ -7,8 +7,8 @@ use std::time::{Duration, Instant};
 
 use crate::ring_buffer::L0RingBuffer;
 use crate::{
-    fsutil, Compactor, MmapReader, QuerySieve, S3ACrudEngine, TelemetryRecord, TileType,
-    TileWriter, HYPER_TILE_PAYLOAD_SIZE,
+    fsutil, Compactor, MmapReader, QuerySieve, TelemetryRecord, TileType, TileWriter,
+    HYPER_TILE_PAYLOAD_SIZE,
 };
 
 /// Runtime operational statistics for the Background Compactor Daemon.
@@ -201,18 +201,6 @@ impl BackgroundCompactor {
         s.last_flush_time = Some(Instant::now());
 
         Ok(total_flushed)
-    }
-
-    /// Executes an on-demand background compaction run, purging tombstones and re-stratifying tiles.
-    pub fn trigger_compaction(&self) -> io::Result<u32> {
-        let engine = S3ACrudEngine::open_or_create(&self.archive_path)?;
-        let new_tile_count = engine.purge_and_compact()?;
-
-        let mut s = self.stats.lock().unwrap();
-        s.compaction_runs += 1;
-        s.last_compaction_time = Some(Instant::now());
-
-        Ok(new_tile_count)
     }
 
     /// Returns a copy of current daemon operational statistics.
