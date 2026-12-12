@@ -1,9 +1,10 @@
+use s3a_spec_vectors::conformance::SUITE_VERSION;
 use s3a_spec_vectors::{generate_all_vectors, verify_conformance_vectors};
 use std::path::PathBuf;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("============================================================");
-    println!("S3A Spec Conformance Vector Generator (v1.1-draft)");
+    println!("S3A Spec Conformance Vector Generator ({SUITE_VERSION})");
     println!("============================================================");
 
     // Default output path is ./spec-vectors
@@ -20,7 +21,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let verified =
         verify_conformance_vectors(&out_dir).map_err(|e| format!("Verification failed: {}", e))?;
     println!(
-        "Verified {}/{} test cases against S3A v1.1 specification gates: ALL PASSED",
+        "Verified {}/{} test cases against S3A {SUITE_VERSION} specification gates: ALL PASSED",
         verified,
         cases.len()
     );
