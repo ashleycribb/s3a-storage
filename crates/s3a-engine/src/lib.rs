@@ -8,10 +8,7 @@ use memmap2::Mmap;
 use std::path::{Path, PathBuf};
 
 pub use s3a_core::*;
-use s3a_simd::{
-    bloom_filter_insert, can_reject_tile_bloom, can_reject_tile_point, can_reject_tile_range,
-    can_reject_tile_time,
-};
+use s3a_simd::{bloom_filter_insert, can_reject_tile_bloom, can_reject_tile_time};
 use sha2::Digest;
 
 pub mod anchor;
@@ -2046,22 +2043,6 @@ pub fn recover_archive<P: AsRef<Path>>(path: P) -> io::Result<FileHeader> {
     let _ = fsutil::clean_orphan_temps(path_ref);
 
     Ok(active_header)
-}
-
-/// Recovers all valid tiles from an input archive, deduplicating multiple copies of each
-/// tile by monotonic sequence number (picking newest valid copy), and writes them to output_path.
-pub fn recover_archive_to_valid_copies<P: AsRef<Path>, Q: AsRef<Path>>(
-    input_path: P,
-    output_path: Q,
-) -> io::Result<u32> {
-    let reader = MmapReader::open(input_path.as_ref())?;
-    let valid_tiles = reader.recover_tiles();
-    let mut writer = TileWriter::create_with_uuid(output_path.as_ref(), reader.file_uuid())?;
-    writer.enable_addon(reader.addon_mask())?;
-    for (hdr, payload) in valid_tiles {
-        writer.write_raw_hyper_tile(hdr, payload)?;
-    }
-    Ok(writer.tile_count())
 }
 
 /// MULTI-TILE HYPER-MESH FUSION ENGINE: Combines multiple distinct or sparse Hyper-Tiles into a single unified 128 KB Hyper-Tile.
@@ -5491,7 +5472,7 @@ pub fn count_live_records(reader: &MmapReader) -> usize {
     n
 }
 
-/// Query sieve: tile rejection (`can_reject_tile_time`, `can_reject_tile_range`, `can_reject_tile_bloom`) and scanning.
+/// Query sieve: tile rejection (`can_reject_tile_time`, `can_reject_tile_bloom`) and scanning.
 pub struct QuerySieve<'a> {
     reader: &'a MmapReader,
     include_hidden: bool,
@@ -5506,17 +5487,6 @@ impl<'a> QuerySieve<'a> {
             include_hidden: false,
             purpose: None,
             now: 0,
-        }
-    }
-
-    /// Initializes a QuerySieve configured for export operations (default purpose = Research).
-    pub fn for_export(reader: &'a MmapReader) -> Self {
-        let now_sec = current_time_secs();
-        Self {
-            reader,
-            include_hidden: false,
-            purpose: Some(ConsentPurpose::Research),
-            now: now_sec,
         }
     }
 
@@ -6076,60 +6046,6 @@ impl<'a> QuerySieve<'a> {
             .collect()
     }
 
-    /// Queries embedding records, filtering by time range and hull bounds (`can_reject_tile_time`, `can_reject_tile_point`, `can_reject_tile_range`).
-    pub fn query_embeddings_spatial(
-        &self,
-        min_ts: u64,
-        max_ts: u64,
-        query_point: Option<&[f32]>,
-        query_range: Option<(&[f32], &[f32])>,
-    ) -> Vec<EmbeddingRecord128> {
-        let mut results = Vec::new();
-        let tile_count = self.reader.tile_count() as usize;
-
-        for i in 0..tile_count {
-            let (header, payload) = match self.reader.get_tile(i) {
-                Some(t) => t,
-                None => continue,
-            };
-
-            if can_reject_tile_time(header, min_ts, max_ts) {
-                continue;
-            }
-
-            if header.tile_type != TileType::EMBEDDING && header.tile_type != TileType::HYBRID {
-                continue;
-            }
-
-            // Point bounds rejection (can_reject_tile_point)
-            if let Some(qp) = query_point {
-                if can_reject_tile_point(&header.hull, qp) {
-                    continue;
-                }
-            }
-
-            if let Some((qmin, qmax)) = query_range {
-                if can_reject_tile_range(&header.hull, qmin, qmax) {
-                    continue;
-                }
-            }
-
-            let records: &[EmbeddingRecord128] = bytemuck::cast_slice(payload);
-            for (rec_idx, rec) in records.iter().enumerate() {
-                if !self.include_hidden
-                    && self.is_record_hidden(header.tile_type, header.tile_id, rec_idx as u32)
-                {
-                    continue;
-                }
-                if rec.timestamp >= min_ts && rec.timestamp <= max_ts {
-                    results.push(*rec);
-                }
-            }
-        }
-
-        results
-    }
-
     /// Queries Learning Record Store (LRS) activity records, pruning by time range and actor_id bloom (`can_reject_tile_time`, `can_reject_tile_bloom`).
     pub fn query_learning_activities(
         &self,
@@ -6268,33 +6184,6 @@ impl S3ACrudEngine {
         let mut writer = TileWriter::open_append(&self.file_path)?;
         let timestamps: Vec<u64> = marks.iter().map(|m| m.timestamp).collect();
         writer.write_hyper_tile(TileType::MARKS, marks, Some(&timestamps), None)
-    }
-
-    /// Appends a single changeable metadata mark targeting a record or whole tile.
-    pub fn mark_record(
-        &self,
-        target_tile_type: u32,
-        target_tile_id: u64,
-        record_index: u32,
-        mark_kind: u32,
-        set: bool,
-        timestamp: u64,
-        actor_hash: u64,
-    ) -> io::Result<u64> {
-        let gen = MmapReader::open(&self.file_path)
-            .map(|r| r.generation())
-            .unwrap_or(1);
-        let mark = MarkRecord::new(
-            target_tile_type,
-            target_tile_id,
-            record_index,
-            gen,
-            mark_kind,
-            if set { MARK_SET } else { MARK_CLEAR },
-            timestamp,
-            actor_hash,
-        );
-        self.create_marks(&[mark])
     }
 
     /// CREATE: Insert a new consent record (must be authored by authorized human/admin actor).
