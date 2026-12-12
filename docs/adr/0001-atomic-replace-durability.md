@@ -1,6 +1,6 @@
 # ADR 0001: Durability of `atomic_replace`
 
-- Status: Proposed (roadmap item A5)
+- Status: Accepted
 - Date: 2026-10-21
 - Scope: `crates/s3a-engine/src/fsutil.rs::atomic_replace`
 
@@ -29,9 +29,7 @@ unflushed data.
    **any error is returned**. At that point the rename has already happened, so
    the destination contains the complete new file; the error tells the caller
    the swap may not survive power loss.
-4. Windows: behavior unchanged (`MoveFileExW` with `MOVEFILE_REPLACE_EXISTING`
-   via `fs::rename`, with backup-swap fallback). TODO: add
-   `MOVEFILE_WRITE_THROUGH`; Windows has no portable directory fsync.
+4. Windows: `MoveFileExW` with `MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH`.
 
 ## Consequences
 

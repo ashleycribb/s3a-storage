@@ -20,21 +20,13 @@ Every S3A archive begins with a fixed 512-byte `DualFileHeader` structure aligne
 ```
 
 ### Slot Structure (`FileHeader`, 64 bytes)
-- `magic`: `[u8; 4]` (`S3A\0` or `0x00413353`)
-- `version`: `u16` (current = 1)
-- `flags`: `u16` (status and encryption bits)
-- `generation`: `u64` (monotonically increasing commit counter)
-- `tile_count`: `u32` (number of fully committed 128 KB hyper-tiles)
-- `created_timestamp`: `u64` (seconds since Unix epoch)
-- `commit_timestamp`: `u64` (seconds since Unix epoch of this commit)
-- `header_crc32`: `u32` (hardware CRC32C of the 64-byte slot excluding `header_crc32`)
-- `addon_mask`: `u32` (capability bitfield e.g. `0x0001` for `ADDON_EDU`)
-- Reserved: 20 bytes
+
+See [S3A-TILE-SPEC.md §2.2](spec/S3A-TILE-SPEC.md).
 
 ### Active Slot Resolution Algorithm (`resolve_active_header`)
 On archive open or recovery:
-1. Verify Slot A: check magic == `S3A\0`, version == 1, and `header_crc32 == compute_header_crc32(slot_a)`.
-2. Verify Slot B: check magic == `S3A\0`, version == 1, and `header_crc32 == compute_header_crc32(slot_b)`.
+1. Verify Slot A: magic per [S3A-TILE-SPEC.md §2.2](spec/S3A-TILE-SPEC.md), `version == 1`, and `header_crc32 == compute_header_crc32(slot_a)`.
+2. Verify Slot B the same way.
 3. Decision matrix:
    - **Both valid**: Select slot with highest `generation`. If generations match, Slot A wins.
    - **Slot A valid, Slot B invalid**: Select Slot A.
@@ -94,8 +86,7 @@ Compactor::compact(&[input_paths], &temp_path)
 
 [Step 3: Atomic Replace]
 atomic_replace(&temp_path, &live_path)
-- Platform rename (MOVEFILE_REPLACE_EXISTING on Windows)
-- With backup swap fallback (live -> old.tmp -> new -> live) if target locked
+- POSIX `rename`; Windows `MoveFileExW(MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)`
 - Sync parent directory / live file handle
 
 [Step 4: Cleanup on Failure]

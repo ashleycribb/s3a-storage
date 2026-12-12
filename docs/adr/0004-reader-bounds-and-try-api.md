@@ -1,6 +1,6 @@
 # ADR-0004: Reader bounds checks and `try_*` API (roadmap A3)
 
-Status: Proposed (pending Ashley's review)
+Status: Accepted
 
 ## Context
 Fuzzing (`fuzz/regressions/tile_header/`) showed `MmapReader` could panic on malformed files:
@@ -22,11 +22,6 @@ The engine also accepted edge tiles without checking their CRCs.
   `invalid_truncated_tile`, and in line with "never reject older files"). The mismatch is
   reported by the new `validate_file_size()` and makes `verify_checksums()` fail
   (`S3AError::OutOfBounds`); tiles past EOF return `None` / `SlotPastEof`.
-
-## Not in scope
-Unaligned `bytemuck::from_bytes` casts (file header slots, tile headers) are A4. The
-`unaligned_from_bytes` regression, and walking tiles of `add_overflow_lib865` (whose claimed edge
-stride is not 8-aligned), are `#[ignore = "A4"]`.
 
 ## Consequences
 No on-disk format change. Edge files with a CRC chain flag and wrong CRCs are now rejected by
