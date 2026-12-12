@@ -1396,7 +1396,7 @@ impl ToolRegistry {
             {
                 let grant_bytes = bytemuck::bytes_of(grant);
                 let grant_hash = compute_sha256(grant_bytes);
-                let span = crate::otel::Span::new(
+                let span = s3a_sandbox::otel::Span::new(
                     format!("grant_check:{}", tool_name),
                     format!("{:?}", ctx.agent_id),
                     hex::encode(grant.grant_id),
@@ -1404,7 +1404,7 @@ impl ToolRegistry {
                 )
                 .with_attribute("tool.name", tool_name)
                 .with_attribute("grant.allowed", eval_res.is_ok().to_string());
-                crate::otel::emit_span(span);
+                s3a_sandbox::otel::emit_span(span);
             }
 
             eval_res.map_err(|e| ToolError::ExecutionFailed {
@@ -1471,7 +1471,7 @@ impl ToolRegistry {
 
         #[cfg(feature = "otel")]
         {
-            let span = crate::otel::Span::new(
+            let span = s3a_sandbox::otel::Span::new(
                 format!("tool_call:{}", tool_name),
                 format!("{:?}", ctx.agent_id),
                 session_str,
@@ -1480,7 +1480,7 @@ impl ToolRegistry {
             .with_attribute("tool.name", tool_name)
             .with_attribute("tool.inputs_hash", &inputs_hash)
             .with_attribute("tool.execution_time_ms", execution_time_ms.to_string());
-            crate::otel::emit_span(span);
+            s3a_sandbox::otel::emit_span(span);
         }
 
         Ok(ToolCallResult {
