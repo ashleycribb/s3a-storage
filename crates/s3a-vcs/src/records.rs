@@ -304,23 +304,6 @@ pub enum VcsMergeResult {
         conflicting_records: Vec<ConflictRecordDetail>,
         message: String,
     },
-    Conflict {
-        conflicting_record_ids: Vec<String>,
-        message: String,
-    },
-}
-
-impl VcsMergeResult {
-    pub fn is_merged(&self) -> bool {
-        matches!(self, VcsMergeResult::Merged(_))
-    }
-
-    pub fn commit(&self) -> Option<&VcsCommitRecord> {
-        match self {
-            VcsMergeResult::Merged(c) => Some(c),
-            _ => None,
-        }
-    }
 }
 
 impl std::ops::Deref for VcsMergeResult {
@@ -333,9 +316,6 @@ impl std::ops::Deref for VcsMergeResult {
                     "Merge did not produce a commit (requires human judgment): {}",
                     message
                 )
-            }
-            VcsMergeResult::Conflict { message, .. } => {
-                panic!("Merge did not produce a commit (conflict): {}", message)
             }
         }
     }

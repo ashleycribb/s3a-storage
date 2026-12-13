@@ -460,16 +460,6 @@ pub fn handle_vcs_command(args: &[String]) {
                         }
                         std::process::exit(1);
                     }
-                    Ok(s3a_vcs::VcsMergeResult::Conflict {
-                        conflicting_record_ids,
-                        message,
-                    }) => {
-                        eprintln!(
-                            "Merge conflict: {}. Conflicting IDs: {:?}",
-                            message, conflicting_record_ids
-                        );
-                        std::process::exit(1);
-                    }
                     Err(e) => {
                         eprintln!("Merge failed: {}", e);
                         std::process::exit(1);
