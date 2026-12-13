@@ -1,7 +1,4 @@
 //! Shadow branch evaluation layer.
-//!
-//! When `--shadow` is active, commits land on isolated shadow branches (`shadow/{agent}/{seq}`)
-//! and are only promoted to `main` if an automated eval passes.
 
 use crate::merge::RepoRecordEntry;
 use s3a_vcs::records::VcsCommitRecord;
