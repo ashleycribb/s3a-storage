@@ -27,7 +27,7 @@ irm https://raw.githubusercontent.com/ashleycribb/s3a-storage/main/install.ps1 |
 
 Verify your installation:
 ```bash
-s3a --version
+s3a help
 ```
 
 ---

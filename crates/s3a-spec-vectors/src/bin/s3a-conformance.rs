@@ -332,7 +332,7 @@ fn gen(dir: &Path, version: &str) -> Result<(), String> {
             "reader": "Must produce a report matching `expect` for every case with level=reader.",
             "writer": "Reader level, plus files it writes must yield outcome=ok under the reference reader (see README)."
         },
-        "report_keys": ["tile_payload_sha256", "outcome", "tile_count", "generation", "active_slot", "is_sealed", "repaired_tiles", "tile_types", "record_roots", "valid"],
+        "report_keys": ["tile_payload_sha256", "outcome", "tile_count", "generation", "active_slot", "is_sealed", "repaired_tiles", "tile_types", "record_roots", "valid", "algorithms", "algorithm_status", "error_class"],
         "case_count": g.cases.len(),
         "cases": g.cases,
     });
