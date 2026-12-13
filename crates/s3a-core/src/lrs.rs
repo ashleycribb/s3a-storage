@@ -141,10 +141,6 @@ impl StatementIndexRecord {
     pub fn mark_voided(&mut self) {
         self.flags |= STATEMENT_FLAG_VOIDED;
     }
-
-    pub fn mark_voiding(&mut self) {
-        self.flags |= STATEMENT_FLAG_VOIDING;
-    }
 }
 
 /// EXACT 64-BYTE STATEMENT BLOB HEADER (8-byte aligned, Pod/Zeroable).
