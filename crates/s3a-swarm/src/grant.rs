@@ -2,7 +2,6 @@
 
 use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
 use s3a_vault::records::{DelegationGrantRecord, ACTION_READ, ACTION_WRITE};
-use std::sync::Mutex;
 
 /// Rejection reason when a commit violates delegation grants.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -37,19 +36,6 @@ impl std::fmt::Display for GrantRejectionReason {
         }
     }
 }
-
-/// Audit log record for rejected commit attempts.
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-pub struct GrantRejectionEvent {
-    pub agent_id: String,
-    pub gate_address: String,
-    pub reason: GrantRejectionReason,
-    pub timestamp: u64,
-    pub attempted_paths: Vec<String>,
-}
-
-/// Thread-safe in-memory audit log of grant rejections.
-pub static REJECTION_LOG: Mutex<Vec<GrantRejectionEvent>> = Mutex::new(Vec::new());
 
 /// Issues a valid signed delegation grant from root authority to an agent.
 pub fn issue_agent_grant(
@@ -138,25 +124,4 @@ pub fn validate_commit_grant(
     }
 
     Ok(())
-}
-
-/// Logs a grant rejection event to global audit history.
-pub fn record_grant_rejection(
-    agent_id: &str,
-    gate_address: &str,
-    reason: GrantRejectionReason,
-    attempted_paths: Vec<String>,
-) {
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs();
-    let mut log = REJECTION_LOG.lock().unwrap();
-    log.push(GrantRejectionEvent {
-        agent_id: agent_id.to_string(),
-        gate_address: gate_address.to_string(),
-        reason,
-        timestamp: now,
-        attempted_paths,
-    });
 }
