@@ -1,6 +1,6 @@
 # Prompt log
 
-Append one entry per prompt run, except for reserved named-agent placeholders already listed at the bottom (NA-09 onward): fill the matching placeholder in place and do not append a second entry for that prompt. Template:
+Append one entry per prompt run, except for reserved named-agent placeholders already listed at the bottom (NA-11 onward): fill the matching placeholder in place and do not append a second entry for that prompt. Template:
 
 ```
 ## NNN-name, YYYY-MM-DD HH:MM
@@ -947,10 +947,6 @@ Notes:
   - Confirmed limits are not read by `EnforcementGate`, MCP, `ToolRegistry`, or `CredentialProxy`, and Tile 18 is unchanged.
   - Known limits: (1) limits are not enforced at runtime until NA-13; (2) on an unsealed file the last limits entry can be replaced without breaking the chain because the engine keeps only the latest record per key; (3) `HostAllowlist` supports `*` and `*foo.com` (no dot) and matches the bare apex domain for `*.domain`, and set-time validation excludes `*` and `*foo.com` (no dot) while allowing `*.domain`.
 
-## NA-09-agent-list-summary
-Status: not started; PR: pending
-Notes: Reserved placeholder. The NA-09 run must fill in this entry in place (add the date to the heading and replace these lines). Do not append a new entry and do not move or rewrite other entries.
-
 ## NA-10-agent-file-conformance, 2026-12-11 02:04
 
 Status: implemented, pushed, PR #309, squash-merged as `e229886` (2026-12-11; status corrected by NA-15). OS: Linux (x86_64 VM).
@@ -1256,7 +1252,7 @@ Notes:
 
 ## NA-09-agent-list-summary, 2026-12-10 13:59
 
-Status: implemented, branch ready for review (not pushed, not merged). OS: Linux (x86_64 VM).
+Status: implemented, merged as #307. OS: Linux (x86_64 VM).
 Base: `d69f33a` (NA-08 squash-merged as PR #306). Branch: `feat/na-09-agent-list-summary`.
 Commits:
   - `b4916e7` fail-first tests + prompt file
@@ -1305,7 +1301,7 @@ Notes:
 
 ## NA-15-conformance-v2-bad-seal, 2026-12-11 12:52
 
-Status: implemented, local commits only (not pushed; push route is Ashley's call, update this line with push status and PR number once they exist). OS: Linux (x86_64 VM).
+Status: implemented, merged as #310. OS: Linux (x86_64 VM).
 Base: `e229886` ("Feat/na 10 agent file conformance (#309)"). Branch: `feat/na-15-conformance-v2-bad-seal`. Run ahead of the blocked NA-11–13 with Ashley's approval (2026-12-11); touches none of Dave's files.
 Compare: https://github.com/ashleycribb/s3a-storage/compare/main...feat/na-15-conformance-v2-bad-seal
 Commits:
