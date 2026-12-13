@@ -13,7 +13,7 @@ use s3a_vcs::records::{VcsCommitRecord, VcsRefRecord, REF_KIND_BRANCH, VCS_REF_N
 
 use crate::agent::AgentCommitBundle;
 use crate::eval::evaluate_shadow_commit;
-use crate::grant::{record_grant_rejection, validate_commit_grant, GrantRejectionReason};
+use crate::grant::{validate_commit_grant, GrantRejectionReason};
 use crate::human_queue::AskHumanQueue;
 use crate::merge::{RecordMergeOutcome, RepoRecordEntry};
 
@@ -41,7 +41,6 @@ pub enum PushResult {
 pub struct SharedRepoCoordinator {
     pub active_records: HashMap<String, RepoRecordEntry>,
     pub commits: Vec<VcsCommitRecord>,
-    pub raw_tiles: Vec<(u32, Vec<u8>)>,
     pub current_seal: [u8; 32],
     pub human_queue: AskHumanQueue,
     pub latencies_us: Vec<u64>,
@@ -56,7 +55,6 @@ impl SharedRepoCoordinator {
         Self {
             active_records: HashMap::new(),
             commits: Vec::new(),
-            raw_tiles: Vec::new(),
             current_seal: [0u8; 32],
             human_queue: AskHumanQueue::new(),
             latencies_us: Vec::new(),
@@ -89,13 +87,6 @@ impl SharedRepoCoordinator {
         if let Err(reason) =
             validate_commit_grant(&bundle.grant, allowed_prefix, &bundle.paths, now, op_idx)
         {
-            let author_addr = format!("s3a-{:02x}", bundle.commit.author_checksum);
-            record_grant_rejection(
-                allowed_prefix,
-                &author_addr,
-                reason.clone(),
-                bundle.paths.clone(),
-            );
             self.rejected_by_grant += 1;
             let elapsed = start.elapsed().as_micros() as u64;
             self.latencies_us.push(elapsed);
@@ -179,8 +170,6 @@ impl SharedRepoCoordinator {
             let seal_hash = bundle.commit.seal_hash;
             self.current_seal = seal_hash;
             self.commits.push(bundle.commit);
-            self.raw_tiles
-                .push((bundle.raw_tile_type, bundle.raw_tile_payload));
 
             Ok(PushResult::Merged {
                 commit_id,

@@ -191,21 +191,6 @@ pub fn compare_hilbert_vs_morton_curve_continuity(bits: u32, steps: u32) -> (f64
     (h_max, h_sum / count, m_max, m_sum / count)
 }
 
-/// Reference 3D Morton Z-curve interleaving for comparison.
-pub fn s3a_morton_3d(x: u32, y: u32, z: u32) -> u64 {
-    fn part1by2(mut n: u32) -> u64 {
-        n &= 0x001fffff;
-        let mut n64 = n as u64;
-        n64 = (n64 | (n64 << 32)) & 0x001f00000000ffff;
-        n64 = (n64 | (n64 << 16)) & 0x001f0000ff0000ff;
-        n64 = (n64 | (n64 << 8)) & 0x100f00f00f00f00f;
-        n64 = (n64 | (n64 << 4)) & 0x10c30c30c30c30c3;
-        n64 = (n64 | (n64 << 2)) & 0x1249249249249249;
-        n64
-    }
-    part1by2(x) | (part1by2(y) << 1) | (part1by2(z) << 2)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -25,11 +25,11 @@ The reference reader is checked against `vectors-1.6` in CI (job `spec-vectors`:
 
 Run 1.1 with `--level writer` to include the rewrite case.
 
-A set of test vectors that **any** implementation can run, in any language. Each case is a file in `vectors-1.0/files/` (or pure hash data for Merkle cases) plus an `expect` object in `vectors-1.0/manifest.json`. The Rust reference reader is checked against the same suite in CI (`cargo test -p s3a-spec-vectors`, test `conformance_suite`).
+A set of test vectors that **any** implementation can run, in any language. Each case is a file in that version's `files/` directory (or pure hash data for Merkle cases) plus an `expect` object in `manifest.json`. CI checks the reference reader through `vectors-1.6` (80 cases).
 
 The suite is versioned. `vectors-1.0` is frozen: cases may be added only in a new version directory (`vectors-1.1`, …), and an existing case's file or `expect` never changes inside a version.
 
-## What's in it (56 cases)
+## What's in vectors-1.0 (56 cases)
 
 | Group | Cases | Covers |
 |---|---|---|
@@ -56,9 +56,11 @@ For an archive case, your implementation reads the file and prints **one JSON ob
 | `repaired_tiles` | int | tiles repaired (sealed only) |
 | `tile_types` | object | `{"<tile_type decimal>": <number of tiles>}` |
 | `record_roots` | string | `ok`, `mismatch` or `absent` (tile 83) |
-| `error_class` | string | optional; e.g. `UnsupportedLayoutVersion` |
+| `error_class` | string | optional; e.g. `UnsupportedLayoutVersion`, `UnknownAlgorithm`, `UnsupportedAlgorithm` |
 | `about` | object or null | 1.2: self-describing about entry (spec version, URL, spec SHA-256, writer) |
 | `embedded_spec` | string | 1.2: `match`, `mismatch` or `absent` |
+| `algorithms` | object | 1.5: `{"seal_hash", "signature"}` when an about entry is present |
+| `algorithm_status` | string | 1.5: `recommended`, `allowed`, or `deprecated` |
 
 For a `merkle-proof` case (fields `leaf_hex`, `index`, `tree_size`, `proof_hex`, `root_hex`), print `{"valid": true|false}` per RFC 6962 §2.1.1 (leaf hash = SHA-256(0x00‖leaf), node = SHA-256(0x01‖l‖r)).
 
@@ -83,8 +85,8 @@ Independent readers that pass at reader level: `readers/python` (stdlib Python) 
 Then run the stdlib-only runner (Python ≥ 3.8):
 
 ```
-python3 conformance/run.py --impl "<impl>" conformance/vectors-1.0
-# vectors-1.0: 56 passed, 0 failed     (exit 0; exit 1 lists FAIL lines)
+python3 conformance/run.py --impl "<impl>" conformance/vectors-1.6
+# vectors-1.6 reader level: 76 passed, 0 failed     (exit 0; exit 1 lists FAIL lines)
 ```
 
 The runner checks each vector file's `sha256` from the manifest first, so a corrupted checkout shows up as a failure rather than a false pass.
@@ -93,8 +95,8 @@ Reference implementation:
 
 ```
 cargo build -p s3a-spec-vectors --bin s3a-conformance
-python3 conformance/run.py --impl target/debug/s3a-conformance conformance/vectors-1.0
-target/debug/s3a-conformance run conformance/vectors-1.0     # same check, in Rust
+python3 conformance/run.py --impl target/debug/s3a-conformance --level writer conformance/vectors-1.6
+target/debug/s3a-conformance run conformance/vectors-1.6     # same check, in Rust (80 cases)
 ```
 
 ## Regenerating (maintainers only)
