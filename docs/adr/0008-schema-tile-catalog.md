@@ -1,6 +1,6 @@
 # ADR-0008: B1 self-describing catalog uses the existing Schema tile (77)
 
-**Status:** Proposed (2026-10-21)
+**Status:** Accepted (2026-10-21)
 
 ## Context
 Roadmap item B1 asks for an in-file catalog (like SQLite's `sqlite_schema` or Postgres `pg_class`/`pg_attribute`) and suggested taking "the next free core type_id" with a new `SchemaRecord` layout. On inspection, main already has Schema tile type 77 (spec §14.5.4), a compact binary codec in `s3a-core/src/schema.rs`, a writer (`append_schema_tile_if_missing`, compaction), and a reader (`get_schema_definitions`). Gaps found:

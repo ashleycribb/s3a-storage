@@ -222,13 +222,6 @@ impl TileTypeRegistry {
         }
     }
 
-    /// Initializes a registry containing only core domain-agnostic storage primitives (tiles 0, 1, 2, 7, 8, 9).
-    pub fn with_core_types() -> Self {
-        let mut reg = Self::new();
-        register_core_types(&mut reg).expect("Core types must register cleanly");
-        reg
-    }
-
     /// Initializes a registry containing core storage primitives and standard domain pack descriptors (tiles 0..=15).
     pub fn with_standard_types() -> Self {
         let mut reg = Self::new();

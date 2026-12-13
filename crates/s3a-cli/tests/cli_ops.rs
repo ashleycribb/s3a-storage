@@ -253,17 +253,66 @@ fn anchor_confirm_flow(wrong_root: bool) -> std::process::Output {
     out_v_json
 }
 
+#[cfg(feature = "packs")]
+struct ScholarRecheckStub {
+    addr: String,
+}
+
+#[cfg(feature = "packs")]
+impl ScholarRecheckStub {
+    fn start() -> Self {
+        let server = tiny_http::Server::http("127.0.0.1:0").expect("bind scholar recheck stub");
+        let port = server.server_addr().to_ip().unwrap().port();
+        let addr = format!("http://127.0.0.1:{port}");
+        std::thread::spawn(move || {
+            for req in server.incoming_requests() {
+                let url = req.url().to_string();
+                let (code, content_type, body): (u16, &[u8], &[u8]) = if url
+                    .contains("/paper_ok.pdf")
+                {
+                    (
+                        200,
+                        b"application/pdf",
+                        b"%PDF-1.4 Mock valid content for research paper",
+                    )
+                } else if url.contains("/paper_changed.pdf") {
+                    (
+                        200,
+                        b"application/pdf",
+                        b"%PDF-1.4 TAMPERED content differs from original hash",
+                    )
+                } else if url.contains("/works/10.1000/retracted") {
+                    (
+                            200,
+                            b"application/json",
+                            br#"{"message":{"update-to":[{"type":"retraction","label":"Retracted paper"}]}}"#,
+                        )
+                } else if url.contains("/works/") {
+                    (200, b"application/json", br#"{"message":{"version":1}}"#)
+                } else {
+                    (404, b"text/plain", b"Not found")
+                };
+                let response = tiny_http::Response::from_data(body.to_vec())
+                    .with_status_code(code)
+                    .with_header(
+                        tiny_http::Header::from_bytes(&b"Content-Type"[..], content_type).unwrap(),
+                    );
+                let _ = req.respond(response);
+            }
+        });
+        Self { addr }
+    }
+}
+
 #[test]
 #[cfg(feature = "packs")]
 fn test_cli_scholar_recheck_command() {
     use s3a_core::ADDON_EDU;
     use s3a_engine::S3ACrudEngine;
-    use s3a_pack_scholar::{
-        CitationFingerprintRecord, MockScholarServer, ScholarCrudExt, CONTENT_KIND_PDF,
-    };
+    use s3a_pack_scholar::{CitationFingerprintRecord, ScholarCrudExt, CONTENT_KIND_PDF};
 
     let bin = env!("CARGO_BIN_EXE_s3a");
-    let server = MockScholarServer::start();
+    let server = ScholarRecheckStub::start();
     let archive = temp_archive_path("scholar_recheck_cli");
     let _g = TempArchiveGuard(archive.clone());
     let archive_str = archive.to_str().unwrap();

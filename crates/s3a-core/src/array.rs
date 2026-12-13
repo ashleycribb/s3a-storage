@@ -178,16 +178,6 @@ impl ArrayTileBuilder {
         })
     }
 
-    pub fn set_fill_value<T: Pod>(&mut self, fill: T) -> Result<(), &'static str> {
-        let bytes = bytemuck::bytes_of(&fill);
-        if bytes.len() > 8 {
-            return Err("fill value exceeds 8 bytes");
-        }
-        self.header.fill_value = [0u8; 8];
-        self.header.fill_value[..bytes.len()].copy_from_slice(bytes);
-        Ok(())
-    }
-
     pub fn set_axis_names(&mut self, names: &str) {
         self.header.set_axis_names(names);
     }
@@ -207,18 +197,6 @@ impl ArrayTileBuilder {
         hasher.update(raw);
         self.header.chunk_hash = hasher.finalize().into();
 
-        self.data = raw.to_vec();
-        Ok(())
-    }
-
-    pub fn set_raw_data(&mut self, raw: &[u8]) -> Result<(), &'static str> {
-        let expected_bytes = self.header.expected_payload_bytes();
-        if raw.len() != expected_bytes {
-            return Err("byte length mismatch for array shape and dtype");
-        }
-        let mut hasher = Sha256::new();
-        hasher.update(raw);
-        self.header.chunk_hash = hasher.finalize().into();
         self.data = raw.to_vec();
         Ok(())
     }
