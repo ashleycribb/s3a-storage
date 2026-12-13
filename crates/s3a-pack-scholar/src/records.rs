@@ -341,23 +341,6 @@ impl AcademicPaperRecord {
 
     // Provenance Source & Validation Flags (Offset 56..64)
     pub const SOURCE_OPENALEX: u64 = 1 << 3;
-    pub const SOURCE_CROSSREF: u64 = 1 << 4;
-    pub const RESEARCHER_APPROVED: u64 = 1 << 5;
-    pub const HAS_OA_URL_REF: u64 = 1 << 6;
-
-    pub fn with_openalex_source(mut self) -> Self {
-        self.flags |= Self::SOURCE_OPENALEX;
-        self
-    }
-
-    pub fn is_openalex_source(&self) -> bool {
-        (self.flags & Self::SOURCE_OPENALEX) != 0
-    }
-
-    /// When SOURCE_OPENALEX is set, paper_id represents the 64-bit hash of the OpenAlex Work ID.
-    pub fn openalex_work_id_hash(&self) -> u64 {
-        self.paper_id
-    }
 }
 
 /// RESEARCH KNOWLEDGE GRAPH EDGE RECORD (64 bytes, 8-byte aligned).

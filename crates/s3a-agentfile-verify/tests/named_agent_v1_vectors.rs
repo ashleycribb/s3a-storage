@@ -11,7 +11,7 @@
 //! Also covered here: verifier independence (case 3), spec coverage
 //! (case 4), and the grants-nothing rule (case 5).
 
-use s3a_agentfile_verify::{verify_agent_root, ErrorClass};
+use s3a_agentfile_verify::verify_agent_root;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
@@ -289,6 +289,4 @@ fn spec_and_report_grant_nothing() {
     }
     check_no_verdict_keys(&report_json, "report");
     let _ = fs::remove_dir_all(&root);
-    // The ErrorClass enum must not contain a verdict-like class either.
-    let _ = ErrorClass::BadSchema;
 }

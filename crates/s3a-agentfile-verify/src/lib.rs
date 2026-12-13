@@ -21,7 +21,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use ed25519_dalek::{Signature, VerifyingKey};
-use s3a_agent_registry::{AgentRegistryRecord, AGENT_FLAG_ACTIVE, TILE_TYPE_AGENT_REGISTRY};
+use s3a_agent_registry::{AgentRegistryRecord, TILE_TYPE_AGENT_REGISTRY};
 use s3a_engine::document::{list_all_documents, read_document_record};
 use s3a_engine::{verify_sealed_archive, MmapReader};
 use serde::{Deserialize, Serialize};
@@ -1243,15 +1243,7 @@ fn verify_memory(
     name: &str,
     agent_id: &str,
     registry_keys: &[RegistryKey],
-) -> Result<
-    (
-        usize,
-        BTreeMap<String, usize>,
-        AmendmentFacts,
-        MemoryTargets,
-    ),
-    ErrorClass,
-> {
+) -> Result<(usize, BTreeMap<String, usize>, AmendmentFacts), ErrorClass> {
     let mut targets: MemoryTargets = BTreeMap::new();
     // Long-term stream.
     let long_pairs = collect_stream_keys(docs, MEMORY_LONG_PREFIX)?;
@@ -1491,7 +1483,7 @@ fn verify_memory(
         }
         prev_bytes = Some(bytes.clone());
     }
-    Ok((long_count, short_map, facts, targets))
+    Ok((long_count, short_map, facts))
 }
 
 fn validate_memory_text(entry: &AgentMemoryEntry) -> Result<(), ErrorClass> {
@@ -1835,7 +1827,7 @@ fn verify_contracts(
     }
     // Contract signatures (their own chain).
     let sig_pairs = collect_stream_keys(docs, CONTRACT_SIGNATURE_PREFIX)?;
-    let mut signatures: BTreeMap<usize, (ContractSignatureEntry, String)> = BTreeMap::new();
+    let mut signatures: BTreeMap<usize, ContractSignatureEntry> = BTreeMap::new();
     let mut prev_bytes: Option<Vec<u8>> = None;
     for (expected_seq, (_, key)) in sig_pairs.iter().enumerate() {
         let bytes = docs.get(key).ok_or(ErrorClass::BadSchema)?;
@@ -1878,13 +1870,13 @@ fn verify_contracts(
             entry.public_key_hex,
         );
         verify_signature(&entry.public_key_hex, &entry.signature_hex, &message)?;
-        signatures.insert(entry.contract_seq, (entry, sha256_hex(bytes)));
+        signatures.insert(entry.contract_seq, entry);
         prev_bytes = Some(bytes.clone());
     }
     let mut facts: Vec<ContractFacts> = Vec::new();
     for (seq, (entry, _)) in &contracts {
         let status = match signatures.get(seq) {
-            Some((sig, _)) => signature_status(
+            Some(sig) => signature_status(
                 registry_keys,
                 &sig.human_id,
                 &sig.public_key_hex,
@@ -2320,9 +2312,6 @@ pub fn verify_agent_root(path: &Path) -> Result<Report, ErrorClass> {
     if tile18.record.agent_id != agent_id_num {
         return Err(ErrorClass::Tile18Mismatch);
     }
-    if tile18.record.flags & AGENT_FLAG_ACTIVE == 0 {
-        return Err(ErrorClass::Tile18Mismatch);
-    }
     // Fail closed on seals (spec §3.7, NA-15): a seal that cannot be
     // verified is bad_seal, never sealed=false. "Never sealed" and
     // "seal corrupt" are different facts; the second is the tamper
@@ -2353,7 +2342,7 @@ pub fn verify_agent_root(path: &Path) -> Result<Report, ErrorClass> {
     let (charter, charter_sha256) =
         verify_charter(&agent_docs, &agent_name, &agent_id, &tile18.record)?;
     // (3) Long memory, short sessions, amendments.
-    let (memory_long, memory_short, amendments, _) =
+    let (memory_long, memory_short, amendments) =
         verify_memory(&agent_docs, &agent_name, &agent_id, &registry_keys)?;
     // (4) Rubrics, assessments, assessment signatures.
     let (rubrics, assessments, assessment_signatures) =

@@ -26,7 +26,6 @@ pub mod named_agent;
 pub mod permissions;
 pub mod profile;
 pub mod proxy;
-pub mod repair;
 pub mod runtime;
 pub mod sandbox;
 pub mod srs;
@@ -37,13 +36,6 @@ pub mod trajectory;
 pub mod vcs;
 pub mod viewer;
 
-#[cfg(feature = "otel")]
-pub mod otel;
-
-pub use repair::{
-    parse_structured_failures, run_repair_loop, run_repair_loop_with_consent, RepairAttemptResult,
-    RepairLoopReport, RepairOutcome,
-};
 pub use vcs::harness_merge;
 
 pub use agent::{

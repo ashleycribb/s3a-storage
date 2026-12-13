@@ -44,3 +44,4 @@ otel = ["s3a-sandbox/otel"]
 
 [dev-dependencies]
 tempfile = "3"
+s3a-sandbox = { path = "../s3a-sandbox" }

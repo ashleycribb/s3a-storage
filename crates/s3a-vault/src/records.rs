@@ -100,14 +100,6 @@ pub struct VaultIdentityRecord {
 }
 
 impl VaultIdentityRecord {
-    pub fn get_created_at(&self) -> u64 {
-        u64::from_le_bytes(self.created_at)
-    }
-
-    pub fn set_created_at(&mut self, val: u64) {
-        self.created_at = val.to_le_bytes();
-    }
-
     pub fn compute_crc(&self) -> u32 {
         let bytes = bytemuck::bytes_of(self);
         crc32c::crc32c(&bytes[0..92])
@@ -138,10 +130,6 @@ pub struct DelegationGrantRecord {
 impl DelegationGrantRecord {
     pub fn get_issued_at(&self) -> u64 {
         u64::from_le_bytes(self.issued_at)
-    }
-
-    pub fn set_issued_at(&mut self, val: u64) {
-        self.issued_at = val.to_le_bytes();
     }
 
     pub fn get_expires_at(&self) -> u64 {
@@ -216,14 +204,6 @@ impl VaultItemRecord {
 
     pub fn payload_byte_offset(&self) -> u32 {
         0
-    }
-
-    pub fn get_acquired_at(&self) -> u64 {
-        u64::from_le_bytes(self.acquired_at)
-    }
-
-    pub fn set_acquired_at(&mut self, val: u64) {
-        self.acquired_at = val.to_le_bytes();
     }
 
     pub fn compute_crc(&self) -> u32 {
@@ -306,10 +286,6 @@ impl KeyRotationRecord {
         u64::from_le_bytes(self.rotated_at)
     }
 
-    pub fn set_rotated_at(&mut self, val: u64) {
-        self.rotated_at = val.to_le_bytes();
-    }
-
     pub fn compute_crc(&self) -> u32 {
         let bytes = bytemuck::bytes_of(self);
         crc32c::crc32c(&bytes[0..216])
@@ -341,10 +317,6 @@ impl RevokedKeyRecord {
         u64::from_le_bytes(self.revoked_at)
     }
 
-    pub fn set_revoked_at(&mut self, val: u64) {
-        self.revoked_at = val.to_le_bytes();
-    }
-
     pub fn compute_crc(&self) -> u32 {
         let bytes = bytemuck::bytes_of(self);
         crc32c::crc32c(&bytes[0..60])
@@ -371,22 +343,6 @@ pub struct ThingIdentityRecord {
 }
 
 impl ThingIdentityRecord {
-    pub fn get_firmware_version(&self) -> u64 {
-        u64::from_le_bytes(self.firmware_version)
-    }
-
-    pub fn set_firmware_version(&mut self, val: u64) {
-        self.firmware_version = val.to_le_bytes();
-    }
-
-    pub fn get_provisioned_at(&self) -> u64 {
-        u64::from_le_bytes(self.provisioned_at)
-    }
-
-    pub fn set_provisioned_at(&mut self, val: u64) {
-        self.provisioned_at = val.to_le_bytes();
-    }
-
     pub fn compute_crc(&self) -> u32 {
         let bytes = bytemuck::bytes_of(self);
         crc32c::crc32c(&bytes[0..124])
@@ -413,22 +369,6 @@ pub struct GateDirectoryRecord {
 }
 
 impl GateDirectoryRecord {
-    pub fn get_valid_from(&self) -> u64 {
-        u64::from_le_bytes(self.valid_from)
-    }
-
-    pub fn set_valid_from(&mut self, val: u64) {
-        self.valid_from = val.to_le_bytes();
-    }
-
-    pub fn get_valid_until(&self) -> u64 {
-        u64::from_le_bytes(self.valid_until)
-    }
-
-    pub fn set_valid_until(&mut self, val: u64) {
-        self.valid_until = val.to_le_bytes();
-    }
-
     pub fn compute_crc(&self) -> u32 {
         let bytes = bytemuck::bytes_of(self);
         crc32c::crc32c(&bytes[0..156])
@@ -460,14 +400,6 @@ pub struct ApprovalCheckpointRecord {
 }
 
 impl ApprovalCheckpointRecord {
-    pub fn get_evaluated_at(&self) -> u64 {
-        u64::from_le_bytes(self.evaluated_at)
-    }
-
-    pub fn set_evaluated_at(&mut self, val: u64) {
-        self.evaluated_at = val.to_le_bytes();
-    }
-
     pub fn get_expires_at(&self) -> u64 {
         u64::from_le_bytes(self.expires_at)
     }
@@ -506,28 +438,12 @@ pub struct VaultEventRecord {
 }
 
 impl VaultEventRecord {
-    pub fn get_event_sequence(&self) -> u64 {
-        u64::from_le_bytes(self.event_sequence)
-    }
-
-    pub fn set_event_sequence(&mut self, val: u64) {
-        self.event_sequence = val.to_le_bytes();
-    }
-
     pub fn get_timestamp(&self) -> u64 {
         u64::from_le_bytes(self.timestamp)
     }
 
     pub fn set_timestamp(&mut self, val: u64) {
         self.timestamp = val.to_le_bytes();
-    }
-
-    pub fn get_grant_id_suffix(&self) -> u64 {
-        u64::from_le_bytes(self.grant_id_suffix)
-    }
-
-    pub fn set_grant_id_suffix(&mut self, val: u64) {
-        self.grant_id_suffix = val.to_le_bytes();
     }
 
     pub fn compute_crc(&self) -> u32 {
