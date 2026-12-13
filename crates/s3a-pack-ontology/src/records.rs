@@ -2,7 +2,6 @@ use bytemuck::{Pod, Zeroable};
 
 pub const FLAG_ACTIVE: u32 = 0;
 pub const FLAG_TOMBSTONE: u32 = 1 << 0;
-pub const FLAG_PROVISIONAL_PROFILE: u32 = 1 << 15; // 0x8000: Synthesized JIT profile pending consolidation
 
 // Standard Ontology Subsystems
 pub const ONTOLOGY_CITO: u32 = 1;
@@ -61,15 +60,6 @@ impl OntologyConceptRecord {
             flags: FLAG_ACTIVE,
             _reserved: [0u64; 4],
         }
-    }
-
-    pub fn with_provisional(mut self) -> Self {
-        self.flags |= FLAG_PROVISIONAL_PROFILE;
-        self
-    }
-
-    pub fn is_provisional(&self) -> bool {
-        (self.flags & FLAG_PROVISIONAL_PROFILE) != 0
     }
 
     pub fn is_tombstone(&self) -> bool {
