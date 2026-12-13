@@ -101,12 +101,6 @@ impl AskHumanQueue {
         lock.values().filter(|c| !c.resolved).cloned().collect()
     }
 
-    /// Returns all conflicts (pending and resolved).
-    pub fn list_all(&self) -> Vec<AskHumanConflict> {
-        let lock = self.conflicts.lock().unwrap();
-        lock.values().cloned().collect()
-    }
-
     /// Resolves a conflict with human supervisor choice and generates a signed VcsResolutionRecord.
     pub fn resolve(
         &self,
@@ -146,10 +140,5 @@ impl AskHumanQueue {
     pub fn pending_count(&self) -> usize {
         let lock = self.conflicts.lock().unwrap();
         lock.values().filter(|c| !c.resolved).count()
-    }
-
-    /// Total count of all conflicts enqueued.
-    pub fn total_enqueued(&self) -> usize {
-        self.conflicts.lock().unwrap().len()
     }
 }
