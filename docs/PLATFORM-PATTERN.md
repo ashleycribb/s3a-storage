@@ -261,7 +261,89 @@ export class GenericPlatformHarness<TContext, TSpec extends DomainSpec> {
 
 ---
 
-## 4. Example: Greenfield App (New Scaffold & First Journeys)
+## 4. Example 1: Legacy Production App (Brakets Tournament Engine)
+
+### Scenario
+An existing enterprise tournament platform (`apps/brakets-gg/`) running on Cloudflare Workers + Durable Objects + R2 evidence storage.
+
+### 1. Define Domain as Data
+Instead of writing custom code for single elimination, double elimination, and Swiss systems, formats are defined as declarative configs in [`cloudflare/src/rehearsal/FormatRegistry.ts`](../cloudflare/src/rehearsal/FormatRegistry.ts):
+
+```json
+{
+  "id": "swiss",
+  "name": "Swiss System Pairing",
+  "version": "1.0.0",
+  "author": "Brakets Core Team",
+  "content_hash": "sha256_9b8fa21e",
+  "signature": "ed25519_sig_format_swiss_v1",
+  "teams_per_match": 2,
+  "players_per_team": 1,
+  "seeding": "standard_bracket",
+  "win_condition": { "type": "most_wins" },
+  "tie_breakers": ["buchholz", "sonneborn_berger", "game_win_pct"],
+  "advancement": { "structure": "swiss_rounds", "rounds": 3 },
+  "rematch_rules": "forbidden"
+}
+```
+
+A Game Pack overrides default options with esports map vetoes or fighting game FT3 rules:
+
+```json
+{
+  "id": "esports_tactical",
+  "name": "Tactical Esports Pack (Valorant & CS2)",
+  "version": "1.0.0",
+  "default_format_id": "single_elimination",
+  "game_metadata": {
+    "map_pool": ["Haven", "Ascent", "Bind", "Split", "Lotus", "Sunset", "Abyss"]
+  },
+  "event_options": {
+    "match_rules": {
+      "best_of_n": 3,
+      "bans_picks": { "enabled": true, "maps_banned_per_team": 2, "map_pick_order": "ban_ban_pick" }
+    }
+  }
+}
+```
+
+### 2. The Failing Journey (Missing Score Route)
+During rehearsal run `rehearsal_single_elimination_missing_route_8z4q`, scripted players check into Match 1 (CyberViper vs QuantumDrift). The headless client attempts to navigate to `/tournaments/tourn_8z4q/matches/m1/score`.
+The router responds with `404 Not Found`.
+
+### 3. Issue Auto-Filing with Deduplication
+The generic harness traps the 404, computes fingerprint `fp_routenot_581f3b2a`, and files:
+- **Task ID**: `TASK-REHEARSAL-routenot`
+- **Tag**: `["needs-page"]`
+- **Expected**: Interactive score reporting form rendered with player inputs and submit button.
+- **Actual**: `HTTP 404: route /matches/m1/score does not exist in router manifest.`
+- **Evidence**: R2 screenshot `/evidence/rehearsal-m1-score-404.png`.
+
+When a 16-team rehearsal hits the same missing score route 5 minutes later, the harness calculates the same fingerprint `fp_routenot_581f3b2a` and increments `repro_count` (now 2), preventing issue spam.
+
+### 4. Agent Claims, Sandboxes & Proposes PR
+1. Autonomous agent `agent_builder_02` claims `TASK-REHEARSAL-routenot`.
+2. Agent spawns container sandbox: executes `sandbox_build(["npm", "run", "test"])`.
+3. Agent writes `ScoreEntryForm.tsx` and exposes the route in `routes/api.ts`.
+4. Opens PR `CR-PAGE-DESIGN-mvc427gt`:
+   - Title: `fix(routing): Implement interactive match score reporting interface`
+   - Diff attached
+   - Before trace: `trace_8z4q_missing_route`
+   - After trace: `trace_9m1k_score_passed`
+
+### 5. Supervisor Review & Green Replay
+1. Ashley and Ward inspect the PR and execute Ed25519 WebCrypto signatures:
+   ```bash
+   POST /project/s3a-swarm-main/change-requests/CR-PAGE-DESIGN-mvc427gt/approve
+   Header: Authorization: Bearer s3a_admin_sec_9f8b2a14e6c7d35
+   Body: { "reviewer_pubkey": "7988cfd6...ea", "signature": "a519...3b" }
+   ```
+2. The harness re-executes the 8-Team Esports Single-Elimination rehearsal (`rehearsal_single_elimination_mvc42avi_bihe`).
+3. All 7 stages—signup, fixture generation, map veto, score entry, dispute resolution, advancement, and standings—report `✓ PASSED (100%)`.
+
+---
+
+## 5. Example 2: Greenfield App (New Scaffold & First Journeys)
 
 ### Scenario: Greenfield Multi-Carrier Logistics Dispatcher (`DispatchGate`)
 
@@ -354,7 +436,7 @@ Running Journey 0 immediately fails at Stage 2 (`Carrier Rate & SLA Assignment`)
 
 ---
 
-## 5. Implementation Checklist & Invariants
+## 6. Implementation Checklist & Invariants
 
 | Invariant | Rule | Enforcement Mechanism |
 |---|---|---|
@@ -367,7 +449,7 @@ Running Journey 0 immediately fails at Stage 2 (`Carrier Rate & SLA Assignment`)
 
 ---
 
-## 6. Summary Diagram: The Autonomous Delivery Loop
+## 7. Summary Diagram: The Autonomous Delivery Loop
 
 ```
 ┌────────────────────────────────────────────────────────┐
