@@ -856,12 +856,6 @@ impl SandboxBuildTool {
             default_worker_url: None,
         }
     }
-
-    pub fn with_worker_url(url: impl Into<String>) -> Self {
-        Self {
-            default_worker_url: Some(url.into()),
-        }
-    }
 }
 
 impl Tool for SandboxBuildTool {
