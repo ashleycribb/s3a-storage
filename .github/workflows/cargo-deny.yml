@@ -15,7 +15,7 @@ jobs:
       matrix:
         checks: [advisories, "bans licenses sources"]
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: taiki-e/install-action@cargo-deny
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+      - uses: taiki-e/install-action@db49520a00621f54f9a5cb55b79cefd508358e36 # cargo-deny
       - run: cargo deny check ${{ matrix.checks }}
