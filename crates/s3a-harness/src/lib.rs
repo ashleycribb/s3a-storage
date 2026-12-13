@@ -39,9 +39,8 @@ pub mod viewer;
 pub use vcs::harness_merge;
 
 pub use agent::{
-    EpistemicConfidenceTier, GateRejectionLog, GateStatus, HallucinationRisk, HumanGateRequest,
-    ResearchAction, ResearchLoopEngine, TaGuidance, TA_VERB_APPROVED_DRAFT, TA_VERB_ESCALATED,
-    TA_VERB_PROVIDED_ANALOGY, TA_VERB_REDIRECTED,
+    EpistemicConfidenceTier, GateStatus, HallucinationRisk, HumanGateRequest, ResearchLoopEngine,
+    TaGuidance, TA_VERB_PROVIDED_ANALOGY, TA_VERB_REDIRECTED,
 };
 pub use agent_assessment::{
     append_agent_assessment, append_agent_rubric, assessment_key, assessment_signature_key,
@@ -253,10 +252,6 @@ pub use model::{
     OpenAiHttpAdapter,
 };
 pub use named_agent::ensure_agent_file_writable;
-pub use s3a_agent_registry::{
-    ensure_registered as ensure_agent_registry_tile,
-    register_types as register_agent_registry_types,
-};
 
 pub use profile::{
     known_profile_ids, parse_profile_id, profile_for, McpToolPack, Profile, ProfileError,
