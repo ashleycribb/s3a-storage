@@ -4,7 +4,6 @@ use std::io;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use crate::ring_buffer::{BackpressurePolicy, IngestError, L0RingBuffer};
 use crate::TileWriter;
 
 /// Thread-safe concurrent writer for S3A archives.
@@ -160,80 +159,6 @@ impl ConcurrentTileWriter {
             .map_err(|_| io::Error::other("Failed to acquire TileWriter lock"))?;
         writer.write_raw_hyper_tile(header, payload)
     }
-
-    /// Creates an asynchronous batching ingester for high-frequency record streams.
-    ///
-    /// Producers push individual records lock-free into an `L0RingBuffer`, and the
-    /// ingester flushes full 128 KB hyper-tiles to disk when thresholds are reached.
-    pub fn create_ingester<T: Pod + Copy + Default + Send + 'static>(
-        &self,
-        tile_type: u32,
-        buffer_capacity: usize,
-        policy: BackpressurePolicy,
-    ) -> ConcurrentRecordIngester<T> {
-        ConcurrentRecordIngester {
-            writer: self.clone(),
-            tile_type,
-            ring_buffer: Arc::new(L0RingBuffer::new(buffer_capacity, policy)),
-        }
-    }
-}
-
-/// High-throughput, thread-safe record batching ingester.
-///
-/// Enables many producer threads to push records concurrently with configurable backpressure,
-/// batching flushes into 128 KB Hyper-Tiles on the underlying `ConcurrentTileWriter`.
-pub struct ConcurrentRecordIngester<T: Pod + Copy + Default + Send + 'static> {
-    writer: ConcurrentTileWriter,
-    tile_type: u32,
-    ring_buffer: Arc<L0RingBuffer<T>>,
-}
-
-impl<T: Pod + Copy + Default + Send + 'static> Clone for ConcurrentRecordIngester<T> {
-    fn clone(&self) -> Self {
-        Self {
-            writer: self.writer.clone(),
-            tile_type: self.tile_type,
-            ring_buffer: Arc::clone(&self.ring_buffer),
-        }
-    }
-}
-
-impl<T: Pod + Copy + Default + Send + 'static> ConcurrentRecordIngester<T> {
-    /// Pushes a record into the ingestion buffer according to backpressure policy.
-    pub fn push(&self, record: T) -> Result<(), IngestError> {
-        self.ring_buffer.push(record)
-    }
-
-    /// Returns the number of currently buffered unwritten records.
-    pub fn buffered_count(&self) -> usize {
-        self.ring_buffer.len()
-    }
-
-    /// Flushes buffered records if the count reaches or exceeds `threshold`.
-    ///
-    /// Returns `Some(tile_id)` if a tile was written, or `None` if the threshold was not reached.
-    pub fn flush_if_threshold(&self, threshold: usize) -> io::Result<Option<u64>> {
-        if self.ring_buffer.len() >= threshold {
-            self.flush_tile()
-        } else {
-            Ok(None)
-        }
-    }
-
-    /// Drains all buffered records (up to max HyperTile capacity) and writes a Hyper-Tile to disk.
-    pub fn flush_tile(&self) -> io::Result<Option<u64>> {
-        let max_records = (s3a_core::HYPER_TILE_PAYLOAD_SIZE / std::mem::size_of::<T>()).max(1);
-        let drained = self.ring_buffer.drain(max_records);
-        if drained.is_empty() {
-            return Ok(None);
-        }
-
-        let tile_id = self
-            .writer
-            .write_hyper_tile(self.tile_type, &drained, None, None)?;
-        Ok(Some(tile_id))
-    }
 }
 
 #[cfg(test)]
@@ -337,49 +262,6 @@ mod tests {
 
         let writer2 = ConcurrentTileWriter::open_append(&path).expect("open after release");
         assert_eq!(writer2.tile_count().unwrap(), 0);
-
-        let _ = std::fs::remove_file(path);
-    }
-
-    #[test]
-    fn test_concurrent_ingester_batching() {
-        let temp_dir = std::env::temp_dir();
-        let path = temp_dir.join(format!(
-            "s3a_ingester_test_{}.s3a",
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-
-        let writer = ConcurrentTileWriter::create(&path).expect("create concurrent writer");
-        let ingester =
-            writer.create_ingester::<TelemetryRecord>(0, 1024, BackpressurePolicy::Block);
-
-        let thread_count = 4;
-        let records_per_thread = 50;
-
-        let mut handles = Vec::new();
-        for t_idx in 0..thread_count {
-            let ing = ingester.clone();
-            handles.push(thread::spawn(move || {
-                for i in 0..records_per_thread {
-                    let rec = TelemetryRecord::new(i as u64, t_idx as u32, 1, 42.0);
-                    ing.push(rec).expect("push record");
-                }
-            }));
-        }
-
-        for h in handles {
-            h.join().unwrap();
-        }
-
-        assert_eq!(ingester.buffered_count(), thread_count * records_per_thread);
-
-        let written_tile = ingester.flush_tile().expect("flush tile");
-        assert!(written_tile.is_some());
-        assert_eq!(ingester.buffered_count(), 0);
-        assert_eq!(writer.tile_count().unwrap(), 1);
 
         let _ = std::fs::remove_file(path);
     }

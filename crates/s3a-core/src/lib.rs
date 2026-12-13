@@ -41,7 +41,7 @@ pub use erasure::*;
 pub use graph::*;
 pub use hilbert::{
     compare_hilbert_vs_morton_curve_continuity, hilbert_to_point_3d, morton_to_point_3d,
-    point_to_hilbert_3d, s3a_morton_3d,
+    point_to_hilbert_3d,
 };
 pub use lrs::*;
 #[cfg(feature = "std")]

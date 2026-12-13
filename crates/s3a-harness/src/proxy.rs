@@ -376,7 +376,7 @@ pub struct CredentialProxy {
     audit_log: RwLock<Vec<EgressAuditRecord>>,
     signing_key: SigningKey,
     #[cfg(feature = "otel")]
-    exporter: Option<Arc<dyn crate::otel::SpanExporter>>,
+    exporter: Option<Arc<dyn s3a_sandbox::otel::SpanExporter>>,
 }
 
 impl CredentialProxy {
@@ -400,27 +400,9 @@ impl CredentialProxy {
     }
 
     #[cfg(feature = "otel")]
-    pub fn with_exporter(mut self, exporter: Arc<dyn crate::otel::SpanExporter>) -> Self {
+    pub fn with_exporter(mut self, exporter: Arc<dyn s3a_sandbox::otel::SpanExporter>) -> Self {
         self.exporter = Some(exporter);
         self
-    }
-
-    pub fn with_signing_key(
-        agent_id: impl Into<String>,
-        allowlist: HostAllowlist,
-        secret_store: Arc<dyn SecretStore>,
-        signing_key: SigningKey,
-    ) -> Self {
-        Self {
-            agent_id: agent_id.into(),
-            allowlist,
-            connections: RwLock::new(HashMap::new()),
-            secret_store,
-            audit_log: RwLock::new(Vec::new()),
-            signing_key,
-            #[cfg(feature = "otel")]
-            exporter: None,
-        }
     }
 
     pub fn register_connection(&self, conn: NamedConnection) {
@@ -475,7 +457,7 @@ impl CredentialProxy {
         #[cfg(feature = "otel")]
         {
             let record_hash = record.sha256_digest();
-            let span = crate::otel::Span::new(
+            let span = s3a_sandbox::otel::Span::new(
                 format!("proxy_request:{}", connection),
                 &record.agent_id,
                 &record.record_id,
@@ -488,7 +470,7 @@ impl CredentialProxy {
             if let Some(ref exp) = self.exporter {
                 let _ = exp.export(&[span]);
             } else {
-                crate::otel::emit_span(span);
+                s3a_sandbox::otel::emit_span(span);
             }
         }
 

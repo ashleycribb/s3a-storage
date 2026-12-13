@@ -21,17 +21,6 @@ pub enum ColumnDataType {
     Float64 = 8,
 }
 
-impl ColumnDataType {
-    pub fn byte_size(&self) -> usize {
-        match self {
-            ColumnDataType::UInt8 => 1,
-            ColumnDataType::UInt16 => 2,
-            ColumnDataType::UInt32 | ColumnDataType::Int32 | ColumnDataType::Float32 => 4,
-            ColumnDataType::UInt64 | ColumnDataType::Int64 | ColumnDataType::Float64 => 8,
-        }
-    }
-}
-
 /// Header preceding the columnar payload (32 bytes, 8-byte aligned, Pod/Zeroable).
 #[repr(C, align(8))]
 #[derive(Debug, Clone, Copy, Pod, Zeroable, PartialEq, Eq)]
