@@ -109,7 +109,7 @@ try {
     Write-Host "S3A installed successfully!" -ForegroundColor Green
     $ExePath = Join-Path $InstallDir "s3a.exe"
     if (Test-Path $ExePath) {
-        & $ExePath --version
+        & $ExePath help
     }
     Write-Host ""
     Write-Host "Next steps:" -ForegroundColor Cyan
