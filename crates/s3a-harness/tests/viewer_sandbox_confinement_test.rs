@@ -1,14 +1,3 @@
-//! Fail-first tests for prompt 031: confine the `file` argument of the s3a-harness
-//! MCP viewer tools (and the `ui://viewer` resource) to the sandbox root.
-//!
-//! These tests compile on current main (after #262, `cc2c1db`) and must fail
-//! there: today `s3a_viewer_open`, `s3a_viewer_get_tree`, `s3a_viewer_get_properties`,
-//! `s3a_viewer_get_preview`, `s3a_viewer_get_history` and
-//! `s3a_viewer_get_approval_status` turn a caller-passed `file` straight into a
-//! `PathBuf` and open it, wherever it points. They drive the real
-//! `s3a-harness mcp` binary over stdio, so they need no new library API. Do not
-//! edit this file after the fail-first commit.
-//!
 //! Contract checked here (the only thing this prompt changes):
 //! * A refusal of a path outside the root is a tool result with `isError: true`
 //!   whose text starts with `Sandbox violation:` (the text `SandboxError`'s
