@@ -5,8 +5,7 @@
 use s3a_core::S3ACoordinate;
 use s3a_engine::S3ACrudEngine;
 use s3a_pack_scholar::xapi::{
-    VERB_ID_APPROVED, VERB_ID_TA_APPROVED_DRAFT, VERB_ID_TA_ESCALATED, VERB_ID_TA_PROVIDED_ANALOGY,
-    VERB_ID_TA_REDIRECTED,
+    VERB_ID_APPROVED, VERB_ID_TA_APPROVED_DRAFT, VERB_ID_TA_PROVIDED_ANALOGY, VERB_ID_TA_REDIRECTED,
 };
 use s3a_pack_scholar::{
     AcademicPaperRecord, AgentDenied, AgentRegistryRecord, AiTraceRecord, HumanLrsRecord,
@@ -68,8 +67,6 @@ pub enum HallucinationRisk {
     UnverifiedAnalogy { proposed_analogy: String },
     /// Type 3 / Ontological: Entity or property is not grounded in the S3A corpus or ontology
     UnboundEntity { entity_hash: u64 },
-    /// Type 2 / Contextual: Attempted instruction or assertion contradicts the Teacher's curriculum graph
-    CurriculumContradiction { concept_id: u64, reason: String },
 }
 
 /// The Teacher Assistant's (TA) authoritative resolution provided back to the harness.
@@ -89,37 +86,8 @@ pub enum TaGuidance {
 }
 
 // Well-known Teacher Assistant xAPI action verb IDs from authoritative xAPI registry
-pub const TA_VERB_APPROVED_DRAFT: u32 = VERB_ID_TA_APPROVED_DRAFT;
 pub const TA_VERB_PROVIDED_ANALOGY: u32 = VERB_ID_TA_PROVIDED_ANALOGY;
 pub const TA_VERB_REDIRECTED: u32 = VERB_ID_TA_REDIRECTED;
-pub const TA_VERB_ESCALATED: u32 = VERB_ID_TA_ESCALATED;
-
-/// Research Action in the autonomous inquiry loop.
-#[derive(Debug, Clone)]
-pub enum ResearchAction {
-    FormulateHypothesis {
-        question: String,
-    },
-    SearchLiterature {
-        query: String,
-        min_year: u16,
-        max_year: u16,
-    },
-    ExtractClaims {
-        paper_id: u64,
-        claims: Vec<String>,
-    },
-    SynthesizeEvidence {
-        claim_a: u64,
-        claim_b: u64,
-        predicate_id: u32,
-        confidence: f32,
-    },
-    RequestHumanReview {
-        reason: String,
-        proposed_action: String,
-    },
-}
 
 use std::collections::HashMap;
 use std::sync::RwLock;
@@ -144,24 +112,12 @@ pub struct HumanGateRequest {
     pub decision_actor: Option<u64>,
 }
 
-/// Audit log entry for a rejected gated action without matching human decision.
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-pub struct GateRejectionLog {
-    pub timestamp: u64,
-    pub session_uuid: [u64; 2],
-    pub agent_id: u64,
-    pub step_type: u32,
-    pub confidence: f32,
-    pub reason: String,
-}
-
 /// Core autonomous loop engine coordinating inquiry, knowledge graph formation, and human gates.
 pub struct ResearchLoopEngine {
     pub session_uuid: [u64; 2],
     pub agent_id: u64,
     pub step_counter: AtomicU64,
     pub gates: RwLock<HashMap<String, HumanGateRequest>>,
-    pub rejections: RwLock<Vec<GateRejectionLog>>,
 }
 
 impl ResearchLoopEngine {
@@ -171,7 +127,6 @@ impl ResearchLoopEngine {
             agent_id,
             step_counter: AtomicU64::new(1),
             gates: RwLock::new(HashMap::new()),
-            rejections: RwLock::new(Vec::new()),
         }
     }
 
@@ -243,7 +198,7 @@ impl ResearchLoopEngine {
     }
 
     /// Gated AI step recording.
-    /// If confidence < 0.70 or action requires a gate, rejects and logs if no approved human decision exists.
+    /// If confidence < 0.70 or action requires a gate, rejects if no approved human decision exists.
     pub fn record_ai_step_gated(
         &self,
         engine: &S3ACrudEngine,
@@ -266,24 +221,10 @@ impl ResearchLoopEngine {
             };
 
             if !approved {
-                let ts = std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .unwrap_or_default()
-                    .as_secs();
-                let reason = format!(
+                return Err(format!(
                     "Gated action rejected: confidence {:.2} < 0.70 requires human gate approval; gate_id={:?}",
                     confidence, gate_id
-                );
-                let log = GateRejectionLog {
-                    timestamp: ts,
-                    session_uuid: self.session_uuid,
-                    agent_id: self.agent_id,
-                    step_type,
-                    confidence,
-                    reason: reason.clone(),
-                };
-                self.rejections.write().unwrap().push(log);
-                return Err(reason);
+                ));
             }
         }
 

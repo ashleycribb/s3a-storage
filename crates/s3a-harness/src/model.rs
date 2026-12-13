@@ -25,13 +25,6 @@ impl ChatMessage {
             content: content.into(),
         }
     }
-
-    pub fn assistant(content: impl Into<String>) -> Self {
-        Self {
-            role: "assistant".to_string(),
-            content: content.into(),
-        }
-    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -127,16 +120,6 @@ impl OpenAiHttpAdapter {
             model_id: model_id.into(),
             timeout: Duration::from_secs(60),
         }
-    }
-
-    pub fn with_api_key(mut self, key: impl Into<String>) -> Self {
-        self.api_key = Some(key.into());
-        self
-    }
-
-    pub fn with_timeout(mut self, timeout: Duration) -> Self {
-        self.timeout = timeout;
-        self
     }
 }
 
@@ -264,10 +247,6 @@ impl MockModel {
 
     pub fn get_call_count(&self) -> usize {
         self.call_log.lock().unwrap().len()
-    }
-
-    pub fn get_last_request(&self) -> Option<CompletionRequest> {
-        self.call_log.lock().unwrap().last().cloned()
     }
 }
 

@@ -239,12 +239,6 @@ impl S3AMcpDispatcher {
         }
     }
 
-    /// Share an enforcement gate (e.g. the tool registry's) with this dispatcher.
-    pub fn with_enforcement_gate(mut self, gate: Arc<crate::enforcement::EnforcementGate>) -> Self {
-        self.gate = gate;
-        self
-    }
-
     /// The enforcement gate checked on every `tools/call`.
     pub fn enforcement_gate(&self) -> Arc<crate::enforcement::EnforcementGate> {
         self.gate.clone()

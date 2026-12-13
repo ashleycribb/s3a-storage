@@ -1,10 +1,3 @@
-//! Fail-first tests for prompt 028: move AgentRegistryRecord into crate
-//! `s3a-agent-registry` and return `s3a-core` to being database-only.
-//!
-//! This file is written to compile against current `main` (027 merge). It does
-//! not `use s3a_agent_registry`. On that base, cases 1–4 fail; cases 5–7
-//! already pass and must keep passing after the extraction.
-
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
