@@ -1,6 +1,6 @@
 use crate::MmapReader;
 use s3a_core::{SimplexHull, MAX_HULL_DIMENSIONS};
-use s3a_simd::{can_reject_tile_point, can_reject_tile_range};
+use s3a_simd::can_reject_tile_range;
 
 /// Bounding Volume Hierarchy (BVH) node representing a cluster or hierarchy of Hyper-Tiles.
 #[derive(Debug, Clone)]
@@ -172,29 +172,6 @@ impl HullBvh {
         } else {
             for child in &node.children {
                 Self::traverse_spatial_range(child, min_bounds, max_bounds, out);
-            }
-        }
-    }
-
-    /// Prunes the entire tile collection using BVH hierarchy for point containment queries.
-    pub fn sift_point(&self, point: &[f32]) -> Vec<usize> {
-        let mut candidates = Vec::new();
-        if let Some(root) = &self.root {
-            Self::traverse_point(root, point, &mut candidates);
-        }
-        candidates
-    }
-
-    fn traverse_point(node: &BvhNode, point: &[f32], out: &mut Vec<usize>) {
-        if can_reject_tile_point(&node.hull, point) {
-            return;
-        }
-
-        if node.is_leaf() {
-            out.push(node.start_tile);
-        } else {
-            for child in &node.children {
-                Self::traverse_point(child, point, out);
             }
         }
     }
