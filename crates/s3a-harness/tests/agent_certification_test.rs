@@ -79,12 +79,7 @@ fn write_keypair_files(dir: &Path, stem: &str, seed: &[u8; 32]) -> (PathBuf, Pat
     (key_path, pub_path)
 }
 
-fn setup_agent_base(
-    root: &Path,
-    agent_name: &str,
-    tools: Vec<&str>,
-    manual_md: &str,
-) -> PathBuf {
+fn setup_agent_base(root: &Path, agent_name: &str, tools: Vec<&str>, manual_md: &str) -> PathBuf {
     let (key_path, pub_path) = write_keypair_files(root, "ashley", &ASHLEY_SEED);
 
     let (ok, _, err) = run_cli(&[
@@ -317,7 +312,10 @@ fn case1_fitting_manual_certifies_and_allows_in_scope_contract() {
         root.to_str().unwrap(),
         "--json",
     ]);
-    assert!(ok, "fitting manual should certify: stdout={out}\nstderr={err}");
+    assert!(
+        ok,
+        "fitting manual should certify: stdout={out}\nstderr={err}"
+    );
     assert_no_forbidden_wording(&out, "certify stdout");
 
     let rec: Value = serde_json::from_str(&out).expect("certify JSON");
@@ -403,7 +401,10 @@ fn case1_fitting_manual_certifies_and_allows_in_scope_contract() {
         "--root",
         root.to_str().unwrap(),
     ]);
-    assert!(!ok_oos, "out-of-scope task must be refused at contract signing");
+    assert!(
+        !ok_oos,
+        "out-of-scope task must be refused at contract signing"
+    );
     let combined = format!("{out_oos}\n{err_oos}").to_ascii_lowercase();
     assert!(
         combined.contains("certif") || combined.contains("scope"),
@@ -456,7 +457,10 @@ mechanism: code
     let rec: Value = serde_json::from_str(&out).expect("failed record JSON");
     assert_eq!(rec["passed"], json!(false));
     let gaps_str = serde_json::to_string(&rec["gaps"]).unwrap();
-    assert!(gaps_str.contains("parse"), "gap should name missing verb 'parse': {gaps_str}");
+    assert!(
+        gaps_str.contains("parse"),
+        "gap should name missing verb 'parse': {gaps_str}"
+    );
 
     // Contract signing with --task T-01 must also fail because agent is not certified.
     let contract_path = write_json(
@@ -539,7 +543,10 @@ mechanism: code
     let rec: Value = serde_json::from_str(&out).expect("record JSON");
     assert_eq!(rec["passed"], json!(false));
     let gaps_str = serde_json::to_string(&rec["gaps"]).unwrap();
-    assert!(gaps_str.contains("read_file"), "should name read_file gap: {gaps_str}");
+    assert!(
+        gaps_str.contains("read_file"),
+        "should name read_file gap: {gaps_str}"
+    );
 }
 
 #[test]
@@ -648,12 +655,21 @@ forbid: cache_locally
         root.to_str().unwrap(),
         "--json",
     ]);
-    assert!(!ok, "contradictory rules and IO mismatch must fail certification");
+    assert!(
+        !ok,
+        "contradictory rules and IO mismatch must fail certification"
+    );
     let rec: Value = serde_json::from_str(&out).expect("record JSON");
     assert_eq!(rec["passed"], json!(false));
     let gaps_str = serde_json::to_string(&rec["gaps"]).unwrap();
-    assert!(gaps_str.contains("cache_locally"), "should flag contradiction: {gaps_str}");
-    assert!(gaps_str.contains("parsed_text"), "should flag missing output: {gaps_str}");
+    assert!(
+        gaps_str.contains("cache_locally"),
+        "should flag contradiction: {gaps_str}"
+    );
+    assert!(
+        gaps_str.contains("parsed_text"),
+        "should flag missing output: {gaps_str}"
+    );
 }
 
 #[test]
@@ -691,7 +707,9 @@ fn case6_unknown_task_id_and_human_mechanism_rejected() {
     ]);
     assert!(!ok1, "unknown task ID must fail certification");
     let rec1: Value = serde_json::from_str(&out1).expect("rec1 JSON");
-    assert!(serde_json::to_string(&rec1["gaps"]).unwrap().contains("T-404"));
+    assert!(serde_json::to_string(&rec1["gaps"])
+        .unwrap()
+        .contains("T-404"));
 
     // 2. Human-mechanism task inside agent scope
     let human_scope = write_json(
@@ -719,9 +737,14 @@ fn case6_unknown_task_id_and_human_mechanism_rejected() {
         root.to_str().unwrap(),
         "--json",
     ]);
-    assert!(!ok2, "human-mechanism task in agent scope must fail outright");
+    assert!(
+        !ok2,
+        "human-mechanism task in agent scope must fail outright"
+    );
     let rec2: Value = serde_json::from_str(&out2).expect("rec2 JSON");
-    assert!(serde_json::to_string(&rec2["gaps"]).unwrap().contains("human"));
+    assert!(serde_json::to_string(&rec2["gaps"])
+        .unwrap()
+        .contains("human"));
 }
 
 #[test]
@@ -783,8 +806,14 @@ mechanism: generation
     let rec: Value = serde_json::from_str(&out).expect("record JSON");
     assert_eq!(rec["passed"], json!(false));
     let gaps_str = serde_json::to_string(&rec["gaps"]).unwrap();
-    assert!(gaps_str.contains("T-01"), "should flag judgment for code task T-01: {gaps_str}");
-    assert!(gaps_str.contains("T-02"), "should flag generation for judgment task T-02: {gaps_str}");
+    assert!(
+        gaps_str.contains("T-01"),
+        "should flag judgment for code task T-01: {gaps_str}"
+    );
+    assert!(
+        gaps_str.contains("T-02"),
+        "should flag generation for judgment task T-02: {gaps_str}"
+    );
 }
 
 #[test]
