@@ -1346,3 +1346,35 @@ Notes:
   - `err_seal_corrupt` flips the last byte of the sealed footer index (file length - 65, immediately before the 64-byte endcap), so `verify_sealed_archive` errors with a footer index hash mismatch. Verified empirically that flipping an endcap byte instead only rebuilds the directory by scanning and reads unsealed (not an error) — the spec §3.7 now says so explicitly.
   - The v2 `generate.sh` was run end to end twice from scratch (41 cases both times, identical logical size); the second run caught and fixed a stage-directory cleanup bug (`rm -rf "$STAGE"` before recreating it, so a reused scratch dir cannot leak stale stage roots).
   - The repo's `.gitignore` `*.s3a` rule required `git add -f` for the 84 vector files, as in NA-10.
+
+---
+
+### NA-18 — trace-analytics
+
+- Status: pushed to `origin/feat/na-18-trace-analytics` (rebased onto `origin/main` `166dc78`; awaiting PR/merge by Ashley).
+- Branch: `feat/na-18-trace-analytics` from `origin/main` (`166dc78`).
+- Fail-first commit: `0aeb972` (`NA-18: add prompt and fail-first trace-analytics tests`) — 3/3 failed because `agent trace` subcommand did not exist.
+- Compare URL (once pushed): `https://github.com/ashleycribb/s3a-storage/compare/main...feat/na-18-trace-analytics`
+- Scope:
+  - Added `crates/s3a-harness/src/trace_analytics.rs` (`query_trace_analytics` and supporting report/denominator structs).
+  - CLI surface: `s3a-harness agent trace query --vault <path.s3a> [--agent <Name>] [--agent-id <u64>] [--session <uuid>] [--task <task_id>] [--verb <u32>] [--step-type <u32>] [--min-ts <sec>] [--max-ts <sec>] [--root <dir>] [--json]`.
+  - Small edits to `crates/s3a-harness/src/lib.rs`, `crates/s3a-harness/src/main.rs`, and `crates/s3a-harness/README.md`.
+  - Zero Dave files touched (`mcp.rs`, `mcp_scholar.rs`, `tools.rs`, `store.rs`, `agent.rs`, `profile.rs`, `enforcement.rs`, `permissions.rs`, `named_agent.rs`, `viewer.rs`, `sandbox.rs`, `proxy.rs`, `runtime.rs`, `config.rs`, `registry`/`scholar`/`core`/`engine` crates).
+- Dependencies: none added (zero-dependency implementation using existing `s3a-engine`, `s3a-pack-scholar`, `serde`, `serde_json`).
+- Conformance vectors: `git diff -- conformance/named-agent-v1 conformance/named-agent-v2` is empty (zero changes).
+- Checks after final change:
+  - `cargo test -p s3a-harness --test trace_analytics_test`: 3 passed, 0 failed (includes read-only SHA-256 vault byte equality check).
+  - `cargo test -p s3a-agentfile-verify`: 5 passed, 0 failed (including `spec_covers_harness_constants`).
+  - `cargo clippy --no-deps -p s3a-harness --lib --bins --test trace_analytics_test -- -D warnings`: exit 0.
+  - `cargo fmt -p s3a-harness --check`: exit 0.
+- Mutation checks (`cargo test -p s3a-harness --test trace_analytics_test`, each restored after):
+  - M1 (break session-UUID join: `let interventions = 0;`): 2 passed, 1 failed (`case1_populated_trace_queries_and_readonly_hash`). Killed.
+  - M2 (merge estimated tokens into measured tokens): 2 passed, 1 failed (`case1_populated_trace_queries_and_readonly_hash`). Killed.
+  - M3 (break denominator reporting: `tile11_records_scanned: 0`): 2 passed, 1 failed (`case1_populated_trace_queries_and_readonly_hash`). Killed.
+  - Restored after each mutation: 3 passed, 0 failed.
+- Test changes:
+  - Added `crates/s3a-harness/tests/trace_analytics_test.rs` in fail-first commit `0aeb972` (zero fixtures added).
+  - Only edits to `trace_analytics_test.rs` after `0aeb972`: replaced `vec![...]` with array literal `[...]` in `meter_records` to satisfy `clippy::useless_vec` and ran `cargo fmt -p s3a-harness`; zero assertions, cases, or expectations changed.
+  - Zero existing tests or fixtures edited.
+- Deviations flagged:
+  - `clippy` was run with the scoped `--lib --bins --test trace_analytics_test` form (same as NA-07/NA-08/NA-09/NA-16) due to a pre-existing clippy error in `crates/s3a-harness/tests/agent_registry_crate_test.rs`.

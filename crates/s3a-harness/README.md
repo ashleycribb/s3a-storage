@@ -285,6 +285,16 @@ summary with its first line; it is not part of the on-disk format.
 
 ---
 
+### Trace Analytics (Read-Only, In-Process)
+
+```bash
+s3a-harness agent trace query --vault <path.s3a> [--agent <Name>] [--agent-id <u64>] [--session <uuid>] [--task <task_id>] [--verb <u32>] [--step-type <u32>] [--min-ts <sec>] [--max-ts <sec>] [--root <dir>] [--json]
+```
+
+Executes strictly read-only in-process queries over Tile 10 (`HumanLrsRecord`), Tile 11 (`AiTraceRecord`), optional Tile 23 metering records, and recorded rubric assessments. Always reports denominators (records scanned, matched, time window, vault seal status), flags empty/unsealed traces, keeps measured vs estimated and input vs output tokens separate, and reports missing token/cost fields as absent rather than estimating.
+
+---
+
 ### Sealed Archive Writes (placeholder)
 
 Status: not started; PR: pending

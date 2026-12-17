@@ -150,10 +150,42 @@ fn case1_populated_trace_queries_and_readonly_hash() {
         let h3 = HumanLrsRecord::new(s2, 2000, 2, 10, 1.0, S3ACoordinate::new(0, 2, 2), 201);
         engine.create_human_lrs(&[h1, h2, h3]).unwrap();
 
-        let a1 = AiTraceRecord::new(s1, 1001, 42, STEP_REASONING, 0.9, S3ACoordinate::new(0, 1, 0), 1);
-        let a2 = AiTraceRecord::new(s1, 1005, 42, STEP_TOOL_CALL, 0.95, S3ACoordinate::new(0, 1, 0), 2);
-        let a3 = AiTraceRecord::new(s1, 1015, 42, STEP_CLAIM, 0.99, S3ACoordinate::new(0, 1, 1), 3);
-        let a4 = AiTraceRecord::new(s2, 2005, 99, STEP_REASONING, 0.85, S3ACoordinate::new(0, 1, 2), 4);
+        let a1 = AiTraceRecord::new(
+            s1,
+            1001,
+            42,
+            STEP_REASONING,
+            0.9,
+            S3ACoordinate::new(0, 1, 0),
+            1,
+        );
+        let a2 = AiTraceRecord::new(
+            s1,
+            1005,
+            42,
+            STEP_TOOL_CALL,
+            0.95,
+            S3ACoordinate::new(0, 1, 0),
+            2,
+        );
+        let a3 = AiTraceRecord::new(
+            s1,
+            1015,
+            42,
+            STEP_CLAIM,
+            0.99,
+            S3ACoordinate::new(0, 1, 1),
+            3,
+        );
+        let a4 = AiTraceRecord::new(
+            s2,
+            2005,
+            99,
+            STEP_REASONING,
+            0.85,
+            S3ACoordinate::new(0, 1, 2),
+            4,
+        );
         engine.create_ai_traces(&[a1, a2, a3, a4]).unwrap();
     }
 
@@ -162,7 +194,7 @@ fn case1_populated_trace_queries_and_readonly_hash() {
     // measured_output: [10,  20,  30]  -> mean=20.0,  median=20.0,  p90=30.0
     // estimated_input: [150, 250, 350] -> mean=250.0, median=250.0, p90=350.0
     // estimated_output:[15,  25,  35]  -> mean=25.0,  median=25.0,  p90=35.0
-    let meter_records = vec![
+    let meter_records = [
         json!({
             "session_uuid": "11112222333344445555666677778888",
             "agent_id": 42,
@@ -243,7 +275,10 @@ fn case1_populated_trace_queries_and_readonly_hash() {
 
     // Rubric assessments (no verdict computed)
     assert_eq!(report["rubric_assessments"]["present"], json!(true));
-    assert_eq!(report["rubric_assessments"]["assessments_recorded"], json!(2));
+    assert_eq!(
+        report["rubric_assessments"]["assessments_recorded"],
+        json!(2)
+    );
     assert_eq!(report["rubric_assessments"]["self_assessments"], json!(1));
     assert_eq!(report["rubric_assessments"]["human_assessments"], json!(1));
     assert!(!out.to_ascii_lowercase().contains("verdict"));
@@ -276,7 +311,10 @@ fn case1_populated_trace_queries_and_readonly_hash() {
     // Cost summary
     assert_eq!(report["cost_summary"]["present"], json!(true));
     assert_eq!(
-        report["cost_summary"]["by_session"].as_array().unwrap().len(),
+        report["cost_summary"]["by_session"]
+            .as_array()
+            .unwrap()
+            .len(),
         3
     );
 
@@ -299,7 +337,9 @@ fn case1_populated_trace_queries_and_readonly_hash() {
     let replay: Value = serde_json::from_str(&out_r).expect("replay JSON");
     assert_eq!(replay["denominator"]["tile11_records_scanned"], json!(4));
     assert_eq!(replay["denominator"]["tile11_records_matched"], json!(2));
-    let steps = replay["adherence_replay"]["matched_steps"].as_array().unwrap();
+    let steps = replay["adherence_replay"]["matched_steps"]
+        .as_array()
+        .unwrap();
     assert_eq!(steps.len(), 2);
     assert!(steps[0]["record_id"].as_str().unwrap().contains("tile="));
 }
@@ -328,7 +368,10 @@ fn case2_empty_and_unsealed_traces_reported() {
     assert_eq!(hash_before, file_sha256(&empty_vault));
     let rep: Value = serde_json::from_str(&out).expect("empty JSON");
     assert_eq!(rep["denominator"]["vault_sealed"], json!(false));
-    assert_eq!(rep["denominator"]["trace_status"], json!("empty_and_unsealed"));
+    assert_eq!(
+        rep["denominator"]["trace_status"],
+        json!("empty_and_unsealed")
+    );
     let notices = serde_json::to_string(&rep["denominator"]["notices"]).unwrap();
     assert!(notices.contains("empty") && notices.contains("unsealed"));
 
@@ -353,7 +396,15 @@ fn case2_empty_and_unsealed_traces_reported() {
     {
         let engine = S3ACrudEngine::open_or_create(&pop_unsealed).unwrap();
         engine.enable_addon(ADDON_EDU).unwrap();
-        let a1 = AiTraceRecord::new([1, 2], 500, 7, STEP_REASONING, 0.9, S3ACoordinate::default(), 0);
+        let a1 = AiTraceRecord::new(
+            [1, 2],
+            500,
+            7,
+            STEP_REASONING,
+            0.9,
+            S3ACoordinate::default(),
+            0,
+        );
         engine.create_ai_traces(&[a1]).unwrap();
     }
     let (ok3, out3, err3) = run_cli(&[
@@ -380,7 +431,15 @@ fn case3_missing_token_and_cost_fields_report_absence() {
         engine.enable_addon(ADDON_EDU).unwrap();
         let s1 = [0x10, 0x20];
         let h1 = HumanLrsRecord::new(s1, 100, 1, 10, 1.0, S3ACoordinate::new(0, 2, 0), 1);
-        let a1 = AiTraceRecord::new(s1, 105, 11, STEP_TOOL_CALL, 0.9, S3ACoordinate::new(0, 1, 0), 1);
+        let a1 = AiTraceRecord::new(
+            s1,
+            105,
+            11,
+            STEP_TOOL_CALL,
+            0.9,
+            S3ACoordinate::new(0, 1, 0),
+            1,
+        );
         engine.create_human_lrs(&[h1]).unwrap();
         engine.create_ai_traces(&[a1]).unwrap();
     }
@@ -407,5 +466,8 @@ fn case3_missing_token_and_cost_fields_report_absence() {
     assert!(!tpj["absence_reason"].as_str().unwrap().is_empty());
 
     assert_eq!(rep["cost_summary"]["present"], json!(false));
-    assert!(!rep["cost_summary"]["absence_reason"].as_str().unwrap().is_empty());
+    assert!(!rep["cost_summary"]["absence_reason"]
+        .as_str()
+        .unwrap()
+        .is_empty());
 }
