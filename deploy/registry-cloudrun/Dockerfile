@@ -16,8 +16,7 @@ COPY scripts/paper_registry.py scripts/s3a_lrs_sync.py scripts/s3a_registry_serv
 
 ENV PORT=8080 \
     PYTHONUNBUFFERED=1 \
-    S3A_REGISTRY_ARCHIVE_PATH=/mnt/gcs/verified_registry.s3a \
-    S3A_LRS_URL=https://34.74.163.88.sslip.io
+    S3A_REGISTRY_ARCHIVE_PATH=/mnt/gcs/verified_registry.s3a
 
 USER s3a
 WORKDIR /app

@@ -18,7 +18,6 @@ VALID_STRIDES = (0, 4096, 8192)    # §2.1 _reserved1 row
 FLAG_EDGE, FLAG_COMPACT = 0x0001, 0x0008
 EDGE_TILE_HEADER = 64              # EDGE §2.4.1
 TILE_FLAG_CRC_CHAIN = 2
-CURRENT_LAYOUT = 1                 # §12: v0 aliases v1; nothing newer is defined
 RECORD_ROOT = 83                   # Appendix: Record-Root Tile
 SCHEMA, SPECIFICATION = 77, 79     # §14.5.4, §14.5.6
 ABOUT_MAGIC = b"S3AABOUT"          # §14.5.4 about entry
@@ -120,9 +119,15 @@ def tile_problem(t, h):
     return None
 
 
+def current_layout(tile_type):
+    if tile_type in (12, 13):      # §12.2 academic_papers, research_graph
+        return 2
+    return 1
+
+
 def check_semantics(h, expect_uuid):
     lv = h["layout"] or 1          # §12.1 version 0 alias
-    if lv > CURRENT_LAYOUT:
+    if lv > current_layout(h["type"]):
         raise ReadError("UnsupportedLayoutVersion")
     legacy = h["layout"] <= 1 and h["uuid"] == (0, 0)   # §3.6 legacy unaddressed
     if not legacy and h["uuid"] != expect_uuid:
