@@ -271,8 +271,8 @@ pub use stack::*;
 pub use store::{LocalStore, LrsStore, Store, StoreError};
 pub use tools::{
     compute_sha256, CrossrefLookupTool, McpExternalTool, OpenAlexLookupTool,
-    RetractionWatchCheckTool, S3aQueryTool, S3aWriteTool, SandboxBuildTool, StructuredFailure,
-    Tool, ToolCallResult, ToolError, ToolExecutionContext, ToolInfo, ToolRegistry,
+    RetractionWatchCheckTool, S3aQueryTool, S3aWriteTool, SandboxBuildTool, Tool, ToolCallResult,
+    ToolError, ToolExecutionContext, ToolInfo, ToolRegistry,
 };
 pub use trajectory::{
     export_trajectories, is_consent_permitted, run_to_chatml, run_to_sharegpt,

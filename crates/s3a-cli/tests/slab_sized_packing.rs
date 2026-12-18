@@ -1,18 +1,3 @@
-//! Prompt 010 fail-first tests: right-sized slab selection for document packing.
-//!
-//! NOTE — deviation from the prompt, flagged for the report: the prompt expects
-//! these tests to be COPIED from `/workspace/slab-prompts/` (or a copy next to
-//! the prompt file). Those sources did not exist anywhere on this machine (not
-//! in the workspace, not in the repo, and the live wiki is not on this VM), so
-//! this file and the fixtures under `tests/fixtures/` were WRITTEN from the
-//! prompt's specifications instead. The wiki-shape fixtures are reconstructions
-//! from the measured numbers in the prompt (1,871 files, 5,961,273 content
-//! bytes, largest 117,998 bytes, class distribution 1356/283/122/65/29/6/6/1/0/3,
-//! ceiling 12,100,096 bytes) — see `tests/fixtures/wiki_shape_measured.json`.
-//! Fixture content is a SHA-256 stream of each key, not live wiki content.
-//! `legacy_one_doc.s3a` was generated with current main's `s3a put`
-//! (key `legacy-doc`, 17-byte content `hello-slab-legacy`, 131,584 bytes).
-
 use s3a_cli::first_run::{
     list_all_documents, read_document_record, write_document_record,
     write_single_slot_document_record,

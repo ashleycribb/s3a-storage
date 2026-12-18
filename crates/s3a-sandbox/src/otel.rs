@@ -22,7 +22,6 @@ pub enum SpanKind {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SpanStatus {
-    Unset,
     Ok,
     Error { message: String },
 }
@@ -88,14 +87,6 @@ impl Span {
         self
     }
 
-    pub fn finish(&mut self) {
-        let now_nano = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_nanos() as u64;
-        self.end_time_unix_nano = now_nano;
-    }
-
     pub fn agent_id(&self) -> Option<&str> {
         self.attributes.get("agent.id").map(|s| s.as_str())
     }
@@ -128,19 +119,6 @@ impl InMemorySpanExporter {
 
     pub fn spans(&self) -> Vec<Span> {
         self.spans.lock().unwrap().clone()
-    }
-
-    pub fn clear(&self) {
-        self.spans.lock().unwrap().clear();
-    }
-
-    pub fn find_by_record_hash(&self, hash: &str) -> Option<Span> {
-        self.spans
-            .lock()
-            .unwrap()
-            .iter()
-            .find(|s| s.record_hash() == Some(hash))
-            .cloned()
     }
 }
 
@@ -200,7 +178,6 @@ impl OtlpHttpExporter {
                     "status": match &s.status {
                         SpanStatus::Ok => json!({ "code": 1 }),
                         SpanStatus::Error { message } => json!({ "code": 2, "message": message }),
-                        SpanStatus::Unset => json!({ "code": 0 }),
                     }
                 });
 

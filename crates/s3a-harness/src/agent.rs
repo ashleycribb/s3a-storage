@@ -55,25 +55,23 @@ impl EpistemicConfidenceTier {
     }
 }
 
-/// The 4 Types of Pre-Flight Hallucination Risks detected by the Harness.
+/// Pre-flight hallucination risks detected by the harness.
 #[derive(Debug, Clone, PartialEq)]
 pub enum HallucinationRisk {
-    /// Type 4 / Inferential: Statistical confidence falls below epistemic floor (< 0.70)
+    /// Inferential: Statistical confidence falls below epistemic floor (< 0.70)
     LowConfidence {
         score: f32,
         tier: EpistemicConfidenceTier,
     },
-    /// Type 1 / Extrinsic: Analogy or metaphor has no pre-indexed isomorphism in the ontology
+    /// Extrinsic: Analogy or metaphor has no pre-indexed isomorphism in the ontology
     UnverifiedAnalogy { proposed_analogy: String },
-    /// Type 3 / Ontological: Entity or property is not grounded in the S3A corpus or ontology
+    /// Ontological: Entity or property is not grounded in the S3A corpus or ontology
     UnboundEntity { entity_hash: u64 },
 }
 
 /// The Teacher Assistant's (TA) authoritative resolution provided back to the harness.
 #[derive(Debug, Clone, PartialEq)]
 pub enum TaGuidance {
-    /// TA reviews the agent's proposed draft and approves it as pedagogically safe.
-    ApproveDraft,
     /// TA provides an approved alternative analogy or everyday scaffold.
     ProvideAlternativeAnalogy {
         approved_analogy: String,

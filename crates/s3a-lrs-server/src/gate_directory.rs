@@ -172,8 +172,6 @@ pub struct GateDirectoryService {
     rate_limits: HashMap<String, (u64, u32)>,
 }
 
-pub type SharedGateDirectory = Arc<Mutex<GateDirectoryService>>;
-
 fn get_active_data_len(buf: &[u8]) -> Result<usize, GateDirectoryError> {
     if buf.len() < FILE_HEADER_SIZE {
         return Err(GateDirectoryError::Internal(

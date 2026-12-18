@@ -725,15 +725,6 @@ impl CitationFingerprintRecord {
         }
     }
 
-    pub fn parse_content_kind(s: &str) -> u32 {
-        match s.to_ascii_lowercase().as_str() {
-            "pdf" => CONTENT_KIND_PDF,
-            "html" => CONTENT_KIND_HTML,
-            "abstract" => CONTENT_KIND_ABSTRACT,
-            _ => 0,
-        }
-    }
-
     pub fn content_sha256_hex(&self) -> String {
         hex::encode(self.content_sha256)
     }

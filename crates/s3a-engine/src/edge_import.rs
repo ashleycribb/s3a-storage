@@ -89,16 +89,12 @@ pub fn import_edge_archive<P: AsRef<Path>, Q: AsRef<Path>>(
     let mut prev_seal = [0u8; 32];
     for i in 0..edge_reader.tile_count() as usize {
         let (edge_hdr, _) = edge_reader.get_edge_tile(i).unwrap();
-        let tile_gen = if edge_hdr.generation != 0 {
-            edge_hdr.generation as u64
-        } else {
-            (edge_reader
-                .file_header()
-                .generation
-                .saturating_sub(edge_reader.tile_count() as u64))
-                + (i as u64)
-                + 1
-        };
+        let tile_gen = crate::edge_view::edge_tile_generation(
+            edge_hdr.generation,
+            edge_reader.file_header().generation,
+            edge_reader.tile_count(),
+            i,
+        );
         let computed = s3a_edge::compute_seal_hash(
             &prev_seal,
             tile_gen,

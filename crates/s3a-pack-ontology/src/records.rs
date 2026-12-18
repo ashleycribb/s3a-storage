@@ -5,26 +5,14 @@ pub const FLAG_TOMBSTONE: u32 = 1 << 0;
 
 // Standard Ontology Subsystems
 pub const ONTOLOGY_CITO: u32 = 1;
-pub const ONTOLOGY_PROV_O: u32 = 2;
-pub const ONTOLOGY_IEEE_1872: u32 = 3;
 pub const ONTOLOGY_PEDAGOGY: u32 = 4;
-pub const ONTOLOGY_CUSTOM: u32 = 5;
 
 // Concept Kinds
 pub const KIND_CLASS: u16 = 1;
 pub const KIND_VERB: u16 = 2;
-pub const KIND_ACTIVITY_TYPE: u16 = 3;
-pub const KIND_PROPERTY: u16 = 4;
-pub const KIND_ANALOGY_SCAFFOLD: u16 = 5;
 
 // Axiom Predicates
-pub const PREDICATE_SUBCLASS_OF: u32 = 1;
 pub const PREDICATE_HAS_APPROVED_ANALOGY: u32 = 2;
-pub const PREDICATE_REQUIRES_COMPETENCY: u32 = 3;
-pub const PREDICATE_DOMAIN: u32 = 4;
-pub const PREDICATE_RANGE: u32 = 5;
-pub const PREDICATE_DISJOINT_WITH: u32 = 6;
-pub const PREDICATE_EXPLAINS: u32 = 7;
 
 /// ONTOLOGY CONCEPT RECORD (64 bytes, 8-byte aligned).
 /// Represents a normalized concept, class, verb, activity type, or pedagogical scaffold.
@@ -37,7 +25,7 @@ pub struct OntologyConceptRecord {
     pub concept_kind: u16,    // 1=Class, 2=Verb, 3=ActivityType, etc. (offset 20..22)
     pub xapi_profile_id: u16, // Associated xAPI profile ID (offset 22..24)
     pub hilbert_coord: u32,   // Topological interval index for subtree sifting (offset 24..28)
-    pub flags: u32,           // Active, Tombstone, Provisional (offset 28..32)
+    pub flags: u32,           // Active, Tombstone (offset 28..32)
     pub _reserved: [u64; 4],  // Padding to exact 64 bytes (offset 32..64)
 }
 
@@ -83,7 +71,7 @@ pub struct OntologyAxiomRecord {
     pub weight_fp16: u16, // Relevance / confidence weight (offset 22..24)
     pub target_tile_type: u16, // Target S3A tile type e.g. 10 (LRS), 12 (Paper) (offset 24..26)
     pub required_addon_mask: u16, // Required addon bitmask (offset 26..28)
-    pub flags: u32,      // Active, Tombstone, Provisional (offset 28..32)
+    pub flags: u32,      // Active, Tombstone (offset 28..32)
     pub _reserved: [u64; 4], // Padding to exact 64 bytes (offset 32..64)
 }
 

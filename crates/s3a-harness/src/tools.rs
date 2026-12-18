@@ -85,17 +85,6 @@ pub struct ToolCallResult {
     pub execution_time_ms: u64,
 }
 
-/// Structured failure diagnostic captured from build or test execution.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct StructuredFailure {
-    pub file: String,
-    pub line: usize,
-    #[serde(default)]
-    pub col: usize,
-    pub message: String,
-    pub stage: String,
-}
-
 /// Abstract contract for JSON-schema'd tools executable by autonomous agents.
 pub trait Tool: Send + Sync {
     fn name(&self) -> &str;
