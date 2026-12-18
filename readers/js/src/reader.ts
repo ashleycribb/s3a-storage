@@ -17,7 +17,6 @@ const FLAG_EDGE = 0x0001;
 const FLAG_COMPACT = 0x0008;
 const EDGE_TILE_HEADER = 64; // EDGE §2.4.1
 const TILE_FLAG_CRC_CHAIN = 2;
-const CURRENT_LAYOUT = 1; // §12
 const RECORD_ROOT = 83; // Appendix: Record-Root Tile
 const SCHEMA = 77; // §14.5.4
 const SPECIFICATION = 79; // §14.5.6
@@ -156,8 +155,12 @@ function tileProblem(t: Uint8Array, h: TileHeader): string | null {
   return null;
 }
 
+function currentLayout(tileType: number): number {
+  return tileType === 12 || tileType === 13 ? 2 : 1; // §12.2 academic_papers, research_graph
+}
+
 function checkSemantics(h: TileHeader, expectUuid: string): void {
-  if ((h.layout || 1) > CURRENT_LAYOUT) throw new ReadError("UnsupportedLayoutVersion"); // §12.1 v0 alias
+  if ((h.layout || 1) > currentLayout(h.type)) throw new ReadError("UnsupportedLayoutVersion"); // §12.1 v0 alias
   const legacy = h.layout <= 1 && h.uuid === "0:0"; // §3.6 legacy unaddressed
   if (!legacy && h.uuid !== expectUuid) throw new ReadError("FileUuidMismatch");
 }

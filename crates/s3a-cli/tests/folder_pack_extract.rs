@@ -1,35 +1,3 @@
-//! Prompt 012 fail-first tests: folder pack / extract — one whole directory
-//! tree packed into a vault and extracted back with fidelity (permissions,
-//! empty folders, symlinks).
-//!
-//! NOTE — deviations from the prompt, flagged for the report:
-//! 1. The prompt expects these tests to be COPIED from `/workspace/slab-prompts/`
-//!    (or a copy next to the prompt file). Those sources did not exist anywhere
-//!    on this machine (not in the workspace, not in the repo, and the live wiki
-//!    is not on this VM), so this file was WRITTEN from the prompt's
-//!    specifications instead. The fixture tree is built at runtime in a temp
-//!    dir, as the prompt requires — no binary fixtures are needed.
-//! 2. The wiki "read first" pages do not exist on this VM (`/home/box/wiki`
-//!    absent). Proceeded from the prompt plus repo docs.
-//! 3. This file is `#![cfg(unix)]`: modes (`0600`, `0755`) and symlinks are
-//!    unix concepts, and the prompt's test list is written in those terms.
-//!    The `pack` / `extract` implementation itself still builds on every
-//!    platform (unix modes are stored and restored best-effort elsewhere,
-//!    as the prompt requires); only these tests are unix-gated.
-//! 4. The tree-hash recipe the tampered-manifest test uses to recompute a
-//!    valid hash is the canonical recipe defined in
-//!    `s3a_engine::tree::compute_tree_sha256`: entries sorted by path; one
-//!    line per entry, `{kind}|{path}|{mode:o}|{size}|{hash_or_target}\n`,
-//!    where `kind` is `file`/`dir`/`symlink`, `mode` is the stored mode
-//!    formatted as octal, `size` is file bytes (0 for dir/symlink), and
-//!    `hash_or_target` is the file SHA-256 hex (files), the symlink target
-//!    (symlinks), or empty (dirs); SHA-256 over the concatenation. The test
-//!    reimplements that recipe from this definition so the fail-first tests
-//!    compile against current main (which has no `tree` module yet) and fail
-//!    at runtime on the unknown subcommand, as the prompt requires. The
-//!    mutation check proves the two implementations agree: if they drift,
-//!    disabling path validation no longer makes the traversal test fail.
-
 #![cfg(unix)]
 
 use s3a_cli::first_run::write_document_record;
@@ -128,7 +96,7 @@ fn content_for(key: &str, size: usize) -> Vec<u8> {
     out
 }
 
-/// The tree-hash recipe (see the header note): entries sorted by path, one
+/// Tree hash: entries sorted by path, one
 /// `{kind}|{path}|{mode:o}|{size}|{hash_or_target}` line each, SHA-256 over
 /// the concatenation.
 fn tree_sha256(entries: &serde_json::Value) -> String {

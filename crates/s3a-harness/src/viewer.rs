@@ -2902,13 +2902,6 @@ impl ViewerRegistry {
         let pack = self.resolve_pack(&reader);
         pack.extract_properties(&reader, path, node_id)
     }
-
-    pub fn get_preview(&self, path: &Path, node_id: &str) -> Result<ViewerPreview, String> {
-        let reader =
-            MmapReader::open(path).map_err(|e| format!("Failed to open archive: {}", e))?;
-        let pack = self.resolve_pack(&reader);
-        pack.extract_preview(&reader, path, node_id)
-    }
 }
 
 // =============================================================================

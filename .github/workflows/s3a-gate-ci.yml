@@ -31,7 +31,7 @@ jobs:
       - name: Install Cloudflare Worker Dependencies
         run: |
           cd cloudflare
-          npm install
+          npm ci
 
       - name: TypeScript Compile Check
         run: |

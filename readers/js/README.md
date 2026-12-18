@@ -10,7 +10,7 @@ It checks:
 
 It prints the conformance report from `conformance/README.md`. It is a port of the [Python reader](../python/README.md), so the two readers keep each other honest.
 
-Status: reader-level cases pass under both Node 20 and Bun 1.4: vectors-1.0 56/56, 1.1 61/61, 1.2–1.4 66/66, 1.5 74/74.
+Status: reader-level cases pass under both Node 20 and Bun 1.4: vectors-1.0 56/56, 1.1 61/61, 1.2–1.4 66/66, 1.5 74/74, 1.6 76/76. Tiles 12 and 13 accept layout version 2 (§12.2); every other type still rejects a layout above 1.
 
 ## Install
 

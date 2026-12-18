@@ -28,7 +28,7 @@ pub mod trigger;
 
 pub use codec::{decode_can_records, encode_can_dtc, encode_can_trigger, CanDecoded};
 pub use error::{CanError, TriggerResult};
-pub use ext::{trigger_matches_node, CanCrudExt};
+pub use ext::CanCrudExt;
 pub use frame::CanFrame;
 pub use ingest::{ingest_candump, IngestReport};
 pub use j1939::{

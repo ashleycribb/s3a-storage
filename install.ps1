@@ -92,8 +92,17 @@ try {
     Write-Host "Extracting binaries to $InstallDir..." -ForegroundColor Green
     Expand-Archive -Path $ZipPath -DestinationPath $TempDir -Force
 
-    Get-ChildItem -Path $TempDir -Recurse -Filter "s3a*.exe" | ForEach-Object {
-        Copy-Item -Path $_.FullName -Destination $InstallDir -Force
+    $copied = @()
+    foreach ($exe in @(Get-ChildItem -Path $TempDir -Recurse -Filter "s3a*.exe" -File)) {
+        $dest = Join-Path $InstallDir $exe.Name
+        Copy-Item -LiteralPath $exe.FullName -Destination $dest -Force
+        if (Test-Path -LiteralPath $dest) {
+            $copied += $dest
+        }
+    }
+    if ($copied.Count -eq 0) {
+        Write-Error "Error: failed to extract s3a from ${ArchiveName}" -ErrorAction Continue
+        exit 1
     }
 
     # Add to User PATH if not already present
@@ -104,13 +113,20 @@ try {
         $env:Path += ";$InstallDir"
     }
 
+    $ExePath = Join-Path $InstallDir "s3a.exe"
+    if (-not (Test-Path -LiteralPath $ExePath)) {
+        Write-Error "Error: ${ExePath} did not run" -ErrorAction Continue
+        exit 1
+    }
+    & $ExePath help
+    if ($LASTEXITCODE -ne 0) {
+        Write-Error "Error: ${ExePath} did not run" -ErrorAction Continue
+        exit 1
+    }
+
     Write-Host ""
     Write-Host "=================================================" -ForegroundColor Green
     Write-Host "S3A installed successfully!" -ForegroundColor Green
-    $ExePath = Join-Path $InstallDir "s3a.exe"
-    if (Test-Path $ExePath) {
-        & $ExePath help
-    }
     Write-Host ""
     Write-Host "Next steps:" -ForegroundColor Cyan
     Write-Host "  1. Initialize your first vault:"

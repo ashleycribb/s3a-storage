@@ -62,7 +62,6 @@ pub const VERB_ID_VERIFIED_CLAIM: u32 = 23;
 
 /// Authoritative xAPI Extension IRIs for Verified Research Trust & Citation Fingerprints.
 pub const EXT_CONTENT_SHA256: &str = "https://ashecribb.dev/xapi/ext/content-sha256";
-pub const EXT_CONTENT_KIND: &str = "https://ashecribb.dev/xapi/ext/content-kind";
 pub const EXT_SOURCE_URL: &str = "https://ashecribb.dev/xapi/ext/source-url";
 pub const EXT_CROSSREF_VERSION: &str = "https://ashecribb.dev/xapi/ext/crossref-version";
 pub const EXT_RECHECK_STATUS: &str = "https://ashecribb.dev/xapi/ext/recheck-status";

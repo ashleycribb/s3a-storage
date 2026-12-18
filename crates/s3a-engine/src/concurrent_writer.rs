@@ -61,14 +61,6 @@ impl ConcurrentTileWriter {
         })
     }
 
-    /// Wraps an existing `TileWriter` into a `ConcurrentTileWriter`, acquiring an exclusive OS file lock.
-    pub fn from_writer(writer: TileWriter) -> io::Result<Self> {
-        Self::acquire_lock(&writer)?;
-        Ok(Self {
-            writer: Arc::new(Mutex::new(writer)),
-        })
-    }
-
     /// Enables an addon capability bitmask (e.g. `ADDON_EDU`) across all concurrent writers.
     pub fn enable_addon(&self, mask: u32) -> io::Result<()> {
         let mut writer = self
@@ -129,22 +121,6 @@ impl ConcurrentTileWriter {
             .lock()
             .map_err(|_| io::Error::other("Failed to acquire TileWriter lock"))?;
         writer.write_hyper_tile(tile_type, records, timestamps, hull)
-    }
-
-    /// Atomically appends a complete 128 KB Hyper-Tile with explicit Simplex convex hull bounds.
-    pub fn write_hyper_tile_ext<T: Pod>(
-        &self,
-        tile_type: u32,
-        records: &[T],
-        timestamps: Option<&[u64]>,
-        hull: Option<SimplexHull>,
-        filter_keys: Option<&[u64]>,
-    ) -> io::Result<u64> {
-        let mut writer = self
-            .writer
-            .lock()
-            .map_err(|_| io::Error::other("Failed to acquire TileWriter lock"))?;
-        writer.write_hyper_tile_ext(tile_type, records, timestamps, hull, filter_keys)
     }
 
     /// Atomically appends a raw variable-length payload Hyper-Tile to disk, advancing the header generation.
