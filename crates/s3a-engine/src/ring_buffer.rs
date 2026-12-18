@@ -16,7 +16,6 @@ pub enum BackpressurePolicy {
 pub enum IngestError {
     BufferFull,
     Closed,
-    Timeout,
 }
 
 impl std::fmt::Display for IngestError {
@@ -24,7 +23,6 @@ impl std::fmt::Display for IngestError {
         match self {
             Self::BufferFull => write!(f, "L0 Ring Buffer is full"),
             Self::Closed => write!(f, "L0 Ring Buffer is closed"),
-            Self::Timeout => write!(f, "L0 Ring Buffer push timed out"),
         }
     }
 }
