@@ -33,13 +33,6 @@ pub struct HullBvh {
 }
 
 impl HullBvh {
-    pub const DEFAULT_BRANCH_FACTOR: usize = 16;
-
-    /// Builds a Hierarchical Tree of Hulls from an open memory-mapped S3A archive.
-    pub fn build(reader: &MmapReader) -> Self {
-        Self::build_with_branch_factor(reader, Self::DEFAULT_BRANCH_FACTOR)
-    }
-
     pub fn build_with_branch_factor(reader: &MmapReader, branch_factor: usize) -> Self {
         let total_tiles = reader.tile_count() as usize;
         if total_tiles == 0 {

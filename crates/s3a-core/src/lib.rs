@@ -344,10 +344,6 @@ pub trait S3AAddon {
     }
 }
 
-/// S3APack is an alias trait for modular domain packs implementing the S3A addon contract.
-pub trait S3APack: S3AAddon {}
-impl<T: S3AAddon + ?Sized> S3APack for T {}
-
 /// S3A File Header Slot (64 bytes, 8-byte aligned).
 #[repr(C, align(8))]
 #[derive(Debug, Clone, Copy, Pod, Zeroable, PartialEq, Eq)]
@@ -547,7 +543,6 @@ impl TileType {
     pub const QUANTIZED_EMBEDDING_INT8: u32 = 7;
     pub const QUANTIZED_EMBEDDING_4BIT: u32 = 8;
     pub const RESERVED_BOUNDARY: u32 = 9;
-    pub const RESERVED_PACK_SLOT: u32 = 9;
     /// Core changeable metadata marks tile (Tile 19)
     pub const MARKS: u32 = 19;
     /// Core xAPI 1.0.3 Statement Body blob tile (Tile 21)
@@ -861,10 +856,6 @@ impl HyperTileHeader {
             file_uuid: [0, 0],
         }
     }
-
-    pub fn sequence_number(&self) -> u32 {
-        self.sequence_number
-    }
 }
 
 /// Wearable Micro-Tile Header (128 bytes, 8-byte aligned) for 4 KB Flash Page Blocks.
@@ -1093,42 +1084,6 @@ impl TelemetryRecord {
     }
 }
 
-/// Compact 32-Dimensional INT8 Quantized Embedding Record (48 bytes) for On-Device Speech/Gesture Keyword Spotting on Glasses/Earbuds.
-#[repr(C, align(8))]
-#[derive(Debug, Clone, Copy, Pod, Zeroable, PartialEq, Default)]
-pub struct CompactEmbeddingRecord32 {
-    pub id: u32,
-    pub timestamp_sec: u32,
-    pub quantized_vector: [i8; 32], // INT8 quantized embedding features
-    pub scale: f32,                 // Quantization scale factor
-    pub _reserved: u32,
-}
-
-impl CompactEmbeddingRecord32 {
-    pub fn new(id: u32, timestamp_sec: u32, float_vector: &[f32; 32]) -> Self {
-        let mut max_abs = 0.0f32;
-        for &v in float_vector.iter() {
-            let abs_v = if v < 0.0 { -v } else { v };
-            if abs_v > max_abs {
-                max_abs = abs_v;
-            }
-        }
-        let scale = if max_abs > 0.0 { max_abs / 127.0 } else { 1.0 };
-        let mut quantized_vector = [0i8; 32];
-        for i in 0..32 {
-            quantized_vector[i] = (float_vector[i] / scale) as i8;
-        }
-
-        Self {
-            id,
-            timestamp_sec,
-            quantized_vector,
-            scale,
-            _reserved: 0,
-        }
-    }
-}
-
 /// Fixed-size 128-dimensional embedding record layout (528 bytes).
 #[repr(C, align(8))]
 #[derive(Debug, Clone, Copy, Pod, Zeroable, PartialEq)]
@@ -1155,163 +1110,6 @@ impl EmbeddingRecord128 {
             timestamp,
             vector,
         }
-    }
-}
-
-/// Quantized 256-Dimensional INT8 Embedding Record (288 bytes, 8-byte aligned).
-/// Provides ~4x higher embedding density per 128 KB Hyper-Tile (~453 embeddings/tile) with SIMD acceleration.
-#[repr(C, align(8))]
-#[derive(Debug, Clone, Copy, Pod, Zeroable, PartialEq)]
-pub struct QuantizedEmbeddingRecord256 {
-    pub id: u64,
-    pub timestamp: u64,
-    pub scale: f32,
-    pub offset: f32,
-    pub flags: u64,
-    pub quantized_vector: [i8; 256],
-}
-
-impl Default for QuantizedEmbeddingRecord256 {
-    fn default() -> Self {
-        Self {
-            id: 0,
-            timestamp: 0,
-            scale: 1.0,
-            offset: 0.0,
-            flags: FLAG_ACTIVE,
-            quantized_vector: [0i8; 256],
-        }
-    }
-}
-
-impl QuantizedEmbeddingRecord256 {
-    pub fn new(id: u64, timestamp: u64, float_vector: &[f32; 256]) -> Self {
-        let mut min_val = f32::INFINITY;
-        let mut max_val = f32::NEG_INFINITY;
-        for &v in float_vector {
-            if v < min_val {
-                min_val = v;
-            }
-            if v > max_val {
-                max_val = v;
-            }
-        }
-        let range = (max_val - min_val).max(1e-7);
-        let scale = range / 254.0;
-        let offset = min_val;
-
-        let mut quantized_vector = [0i8; 256];
-        for i in 0..256 {
-            let normalized = (float_vector[i] - offset) / scale;
-            let val = (normalized - 127.0).clamp(-128.0, 127.0);
-            quantized_vector[i] = val as i8;
-        }
-
-        Self {
-            id,
-            timestamp,
-            scale,
-            offset,
-            flags: FLAG_ACTIVE,
-            quantized_vector,
-        }
-    }
-
-    pub fn dequantize(&self) -> [f32; 256] {
-        let mut out = [0.0f32; 256];
-        for i in 0..256 {
-            let normalized = (self.quantized_vector[i] as f32) + 127.0;
-            out[i] = normalized * self.scale + self.offset;
-        }
-        out
-    }
-
-    pub fn is_tombstone(&self) -> bool {
-        (self.flags & FLAG_TOMBSTONE) != 0
-    }
-
-    pub fn mark_tombstone(&mut self) {
-        self.flags |= FLAG_TOMBSTONE;
-    }
-}
-
-/// Quantized 512-Dimensional 4-Bit Embedding Record (288 bytes, 8-byte aligned).
-/// Stores 512 dimensions packed as 2 dimensions per byte (nibbles) for extreme embedding density.
-#[repr(C, align(8))]
-#[derive(Debug, Clone, Copy, Pod, Zeroable, PartialEq)]
-pub struct QuantizedEmbeddingRecord512 {
-    pub id: u64,
-    pub timestamp: u64,
-    pub scale: f32,
-    pub offset: f32,
-    pub flags: u64,
-    pub packed_vector: [u8; 256], // 512 4-bit unsigned integers (0..15) packed into 256 bytes
-}
-
-impl Default for QuantizedEmbeddingRecord512 {
-    fn default() -> Self {
-        Self {
-            id: 0,
-            timestamp: 0,
-            scale: 1.0,
-            offset: 0.0,
-            flags: FLAG_ACTIVE,
-            packed_vector: [0u8; 256],
-        }
-    }
-}
-
-impl QuantizedEmbeddingRecord512 {
-    pub fn new(id: u64, timestamp: u64, float_vector: &[f32; 512]) -> Self {
-        let mut min_val = f32::INFINITY;
-        let mut max_val = f32::NEG_INFINITY;
-        for &v in float_vector {
-            if v < min_val {
-                min_val = v;
-            }
-            if v > max_val {
-                max_val = v;
-            }
-        }
-        let range = (max_val - min_val).max(1e-7);
-        let scale = range / 15.0;
-        let offset = min_val;
-
-        let mut packed_vector = [0u8; 256];
-        for i in 0..256 {
-            let v0 = (((float_vector[2 * i] - offset) / scale).clamp(0.0, 15.0)) as u8;
-            let v1 = (((float_vector[2 * i + 1] - offset) / scale).clamp(0.0, 15.0)) as u8;
-            packed_vector[i] = (v0 & 0x0F) | ((v1 & 0x0F) << 4);
-        }
-
-        Self {
-            id,
-            timestamp,
-            scale,
-            offset,
-            flags: FLAG_ACTIVE,
-            packed_vector,
-        }
-    }
-
-    pub fn dequantize(&self) -> [f32; 512] {
-        let mut out = [0.0f32; 512];
-        for i in 0..256 {
-            let byte = self.packed_vector[i];
-            let v0 = (byte & 0x0F) as f32;
-            let v1 = ((byte >> 4) & 0x0F) as f32;
-            out[2 * i] = v0 * self.scale + self.offset;
-            out[2 * i + 1] = v1 * self.scale + self.offset;
-        }
-        out
-    }
-
-    pub fn is_tombstone(&self) -> bool {
-        (self.flags & FLAG_TOMBSTONE) != 0
-    }
-
-    pub fn mark_tombstone(&mut self) {
-        self.flags |= FLAG_TOMBSTONE;
     }
 }
 
@@ -1376,7 +1174,6 @@ mod tests {
     fn test_micro_tile_profile_sizes() {
         assert_eq!(MICRO_TILE_SIZE, 4096);
         assert_eq!(size_of::<MicroTileHeader>(), MICRO_TILE_HEADER_SIZE);
-        assert_eq!(size_of::<CompactEmbeddingRecord32>(), 48);
         assert_eq!(MICRO_TILE_PAYLOAD_SIZE, 3968);
     }
 

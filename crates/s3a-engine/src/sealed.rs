@@ -188,7 +188,7 @@ fn apply_about(seal: &mut SealInput, file_uuid: [u64; 2], generation: u64) -> io
         h.data_crc32 = crc32c::crc32c(&payload);
         h.header_crc32 = compute_tile_header_crc32(&h);
         seal.set_tile_header(i, &h);
-        // Prompt 010: the about entry can push a packed schema tile into the
+        // The about entry can push a packed schema tile into the
         // next size class; re-store it at its class length.
         if seal.packed {
             let stored = s3a_core::truncate_tile_to_packed(&seal.tiles[i])
@@ -681,7 +681,7 @@ pub fn seal_buffer_v1(in_bytes: &[u8], k: u16, m: u16) -> io::Result<Vec<u8>> {
     let (active_header, _) = resolve_active_header(slot_a, slot_b)
         .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, format!("{}", e)))?;
 
-    // Prompt 010: v1 seals the legacy 128 KiB-stride layout only. Packed
+    // v1 seals the legacy 128 KiB-stride layout only. Packed
     // archives must use v2.
     if active_header.is_packed_slots() {
         return Err(io::Error::new(
@@ -865,7 +865,7 @@ pub(crate) fn set_tile_count(out_data: &mut [u8], tile_count: u32, file_uuid: [u
     }
 }
 
-/// In-memory working form of a seal input (prompt 010): the 512-byte dual
+/// In-memory working form of a seal input: the 512-byte dual
 /// header plus one stored-bytes vec per tile. Legacy tiles are 128 KiB;
 /// packed tiles are their size-class length. Every seal phase works on this
 /// form, so packed and legacy archives share one code path.
@@ -1115,7 +1115,7 @@ pub fn seal_buffer_v2_signed(
         generate_file_uuid()
     };
 
-    // Prompt 010: normalize the input to the working tile-vec form. Packed
+    // Normalize the input to the working tile-vec form. Packed
     // archives store tiles back-to-back at their size class; legacy archives
     // use the 128 KiB stride. Every phase below works on the tile vec, so
     // both layouts share one code path.
@@ -1134,7 +1134,7 @@ pub fn seal_buffer_v2_signed(
         }
     }
 
-    // Prompt 009 C: Every tile in the archive must be registered in the schema registry.
+    // Every tile in the archive must be registered in the schema registry.
     // Fail the seal if any tile has an unregistered type.
     // NOTE: the registry read guard must not be held across the
     // `standard_schema_for_type` call below — that function takes its own
@@ -1921,7 +1921,7 @@ fn verify_sealed_impl(
 
                 for (i, entry) in v2_entries.iter().enumerate() {
                     let offset = entry.offset as usize;
-                    // Prompt 010: each entry carries its tile's stored length
+                    // Each entry carries its tile's stored length
                     // (packed: size class; legacy: 128 KiB).
                     let tile_len = entry.length as usize;
                     if tile_len < HYPER_TILE_HEADER_SIZE || offset + tile_len > file_len {

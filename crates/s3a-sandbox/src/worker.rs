@@ -23,7 +23,6 @@ pub struct SandboxWorker {
     pub worker_id: [u8; 16],
     pub queue: WorkQueue,
     pub lease_duration_secs: u64,
-    pub supported_kinds: Option<Vec<String>>,
 }
 
 impl SandboxWorker {
@@ -36,7 +35,6 @@ impl SandboxWorker {
             worker_id,
             queue,
             lease_duration_secs: 30,
-            supported_kinds: None,
         }
     }
 
@@ -50,24 +48,12 @@ impl SandboxWorker {
         self
     }
 
-    pub fn with_supported_kinds(mut self, kinds: Vec<String>) -> Self {
-        self.supported_kinds = Some(kinds);
-        self
-    }
-
     /// Performs one poll cycle: checks for claimable jobs, claims with lease, executes in sandbox,
     /// and records final status. Returns `None` if no eligible jobs are pending.
     pub fn poll_and_run_once(&self) -> io::Result<Option<JobOutcome>> {
-        let supported_refs: Option<Vec<&str>> = self
-            .supported_kinds
-            .as_ref()
-            .map(|kinds| kinds.iter().map(|s| s.as_str()).collect());
-
-        let claimed_job = self.queue.claim_next(
-            &self.worker_id,
-            self.lease_duration_secs,
-            supported_refs.as_deref(),
-        )?;
+        let claimed_job = self
+            .queue
+            .claim_next(&self.worker_id, self.lease_duration_secs)?;
 
         let job = match claimed_job {
             Some(j) => j,
