@@ -51,14 +51,14 @@ Scholar Explorer is powered by the **S3A Multi-Dimensional Database Engine**. To
 │  • Spatial Math: N-Dimensional Skilling Compact Hilbert Transforms          │
 │  • Pluggable Hyper-Tiles: Vector, Graph, Time-Series, Relational, Blob      │
 │  • Tile rejection: time-range, bounds, and Bloom filters                    │
-│  • Zero-Copy Memory Model: `memmap2` Lock-Free Read/Write & `#![no_std]`     │
+│  • Zero-copy reads: `memmap2` on `std` (`s3a-edge` is `no_std`)             │
 └─────────────────────────────────────────────────────────────────────────────┘
 ```
 
 1. **Generic S3A Engine (`crates/s3a-core`, `crates/s3a-engine`)**:
-   - A general-purpose, high-performance multi-dimensional database engine suitable for any spatial, graph, or cognitive application.
-2. **S3A Scholar Profile (`crates/s3a-harness`)**:
-   - The concrete implementation of SEROM and SRS, delivering sub-50ns dual-actor provenance, 3D literature topic discovery, and verified evidence graphs.
+   - A general-purpose multi-dimensional database engine. `s3a-engine` memory-maps archives with `memmap2` and links `std`. The `no_std` profile is `crates/s3a-edge`.
+2. **S3A Scholar Profile (`crates/s3a-pack-scholar`)**:
+   - The concrete implementation of SEROM and SRS: dual-actor provenance, 3D literature topic discovery, and verified evidence graphs.
 
 ---
 

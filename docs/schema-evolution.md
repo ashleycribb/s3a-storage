@@ -6,7 +6,7 @@ This document defines the schema evolution contract, tile layout versioning, and
 
 ## 1. Registry Architecture & Descriptors
 
-Historically, knowledge of tile types was scattered across hardcoded pattern matches in `s3a-core` and engine write methods. Phase 2 introduces a formal, centralized `TileTypeRegistry` and descriptor specification (`TileTypeDescriptor`).
+Tile types are registered in a centralized `TileTypeRegistry` and described by a `TileTypeDescriptor`.
 
 ### The Descriptor Contract
 Every hyper-tile type registered in S3A is described by a `TileTypeDescriptor`:
@@ -36,11 +36,11 @@ pub struct TileTypeDescriptor {
 Each hyper-tile and micro-tile on disk possesses an explicit record layout version in its binary header:
 
 - **Hyper-Tile Header (512 bytes)**: Field `HyperTileHeader.record_layout_version: u32` (offset 44..48, promoted from `_reserved1`).
-- **Micro-Tile Header (128 bytes)**: Field `MicroTileHeader.record_layout_version: u16` (offset 34..36, promoted from `_reserved1`).
+- **Micro-Tile Header (128 bytes)**: Field `MicroTileHeader.record_layout_version: u16` (offset 26..28, promoted from `_reserved1`).
 - **CRC Protection**: `compute_tile_header_crc32` computes CRC32C over `[..crc_offset]` and `[crc_offset + 4..]`, ensuring `record_layout_version` is protected against bit-rot or accidental corruption.
 
 ### The Wire Version 0 Alias Rule
-Any archive produced before Phase 2 has zeroes in its reserved header bytes:
+A stored layout version of `0` is the legacy compatibility alias for version `1`:
 $$\text{Wire Layout Version } 0 \implies \text{Legacy Compatibility Alias for Version } 1$$
 Readers automatically translate layout version `0` to `1` during validation. Writers always stamp `record_layout_version = descriptor.current_layout_version` (typically $\ge 1$).
 

@@ -39,8 +39,6 @@ Given 3D coordinates $(X, Y, Z)$ of $b$ bits each:
 2. Rotate and invert coordinate axes iteratively based on the preceding octant state.
 3. Pack gray code bits into 1D scalar index $H \in [0, 2^{3b}-1]$.
 
-**S3A Impact:** Hyper-Tiles partitioned along Hilbert intervals $[H_{\min}, H_{\max}]$ form compact spherical-like clusters, reducing disk range scans by **35% to 48%**.
-
 ---
 
 ### Formula 2: Klosowski 14-DOP & 26-DOP Discrete Oriented Polytopes (Bounding Tightness)
