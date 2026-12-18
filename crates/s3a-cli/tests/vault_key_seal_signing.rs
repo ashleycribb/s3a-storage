@@ -1,6 +1,3 @@
-//! Prompt 015 fail-first tests: per-vault Ed25519 keypair, signing at seal
-//! time, and verification of that signature at verify time.
-
 use ed25519_dalek::{Signer, SigningKey, Verifier, VerifyingKey};
 use serde_json::Value;
 use std::fs;

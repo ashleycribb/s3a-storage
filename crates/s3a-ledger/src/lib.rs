@@ -20,10 +20,6 @@ pub enum ActionKind {
 }
 
 impl ActionKind {
-    pub fn is_paid(&self) -> bool {
-        !matches!(self, ActionKind::Free)
-    }
-
     pub fn is_free(&self) -> bool {
         matches!(self, ActionKind::Free)
     }
