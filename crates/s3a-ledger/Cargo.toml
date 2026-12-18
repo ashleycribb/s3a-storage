@@ -8,6 +8,5 @@ repository.workspace = true
 description = "Usage metering and daily budget caps for agent actions. USD figures are cost estimates only; no payments."
 
 [dependencies]
-s3a-core = { path = "../s3a-core" }
 serde = { workspace = true }
 serde_json = { workspace = true }

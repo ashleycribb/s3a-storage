@@ -2237,7 +2237,6 @@ dependencies = [
 name = "s3a-ledger"
 version = "0.2.0"
 dependencies = [
- "s3a-core",
  "serde",
  "serde_json",
 ]
@@ -2474,7 +2473,6 @@ dependencies = [
 name = "s3a-trace"
 version = "0.2.0"
 dependencies = [
- "s3a-core",
  "serde",
  "serde_json",
 ]
