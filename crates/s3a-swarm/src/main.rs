@@ -173,8 +173,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 
                     let conflicts_path = PathBuf::from("demo/pending_conflicts.json");
                     if !conflicts_path.exists() {
-                        eprintln!("No pending conflicts found at {}", conflicts_path.display());
-                        return Ok(());
+                        return Err(format!(
+                            "No pending conflicts found at {}",
+                            conflicts_path.display()
+                        )
+                        .into());
                     }
                     let content = std::fs::read_to_string(&conflicts_path)?;
                     let mut list: Vec<s3a_swarm::AskHumanConflict> =
@@ -184,45 +187,39 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                     OsRng.fill_bytes(&mut seed);
                     let human_key = SigningKey::from_bytes(&seed);
 
-                    let mut found = false;
-                    for c in &mut list {
-                        if c.conflict_id == *conflict_id {
-                            let resolution = s3a_vcs::records::VcsResolutionRecord::new_signed(
-                                &c.record_id,
-                                choice_side,
-                                &rationale,
-                                &human_key,
-                            );
-                            c.resolved = true;
-                            c.choice = Some(choice_side);
-                            c.rationale = Some(rationale.clone());
-                            found = true;
-                            println!(
-                                "Conflict '{}' resolved with signed VcsResolutionRecord:",
-                                conflict_id
-                            );
-                            println!("  Resolution ID: {}", hex::encode(resolution.resolution_id));
-                            println!(
-                                "  Chosen Side:   {}",
-                                if choice_side == RESOLUTION_CHOICE_TARGET {
-                                    "Target (1)"
-                                } else {
-                                    "Source (2)"
-                                }
-                            );
-                            println!("  Rationale:     {}", rationale);
-                            println!("  Signature Verified: {}", resolution.verify_signature());
-                            break;
-                        }
-                    }
-
-                    if !found {
-                        eprintln!("Conflict ID '{}' not found in pending list", conflict_id);
-                        return Ok(());
-                    }
+                    let queue = s3a_swarm::AskHumanQueue::from_conflicts(list.clone());
+                    let resolution =
+                        queue.resolve(conflict_id, choice_side, &rationale, &human_key)?;
+                    let updated = queue.get(conflict_id).ok_or_else(|| {
+                        format!("Conflict '{conflict_id}' missing from queue after resolve")
+                    })?;
+                    let slot = list
+                        .iter_mut()
+                        .find(|c| c.conflict_id == *conflict_id)
+                        .ok_or_else(|| {
+                            format!(
+                                "Conflict '{conflict_id}' missing from conflict file after resolve"
+                            )
+                        })?;
+                    *slot = updated;
 
                     let updated_json = serde_json::to_string_pretty(&list)?;
                     std::fs::write(&conflicts_path, updated_json)?;
+                    println!(
+                        "Conflict '{}' resolved with signed VcsResolutionRecord:",
+                        conflict_id
+                    );
+                    println!("  Resolution ID: {}", hex::encode(resolution.resolution_id));
+                    println!(
+                        "  Chosen Side:   {}",
+                        if choice_side == RESOLUTION_CHOICE_TARGET {
+                            "Target (1)"
+                        } else {
+                            "Source (2)"
+                        }
+                    );
+                    println!("  Rationale:     {}", rationale);
+                    println!("  Signature Verified: {}", resolution.verify_signature());
                     println!("Updated {}", conflicts_path.display());
                 }
                 _ => {

@@ -16,18 +16,6 @@ pub enum ErasureReason {
     Correction = 4,
 }
 
-impl ErasureReason {
-    pub fn from_u32(val: u32) -> Option<Self> {
-        match val {
-            1 => Some(ErasureReason::Withdrawal),
-            2 => Some(ErasureReason::RetentionExpiry),
-            3 => Some(ErasureReason::LegalRequest),
-            4 => Some(ErasureReason::Correction),
-            _ => None,
-        }
-    }
-}
-
 /// Cryptographic audit receipt for permanent record erasure (144 bytes, 8-byte aligned, Pod/Zeroable).
 ///
 /// Documents permanent destruction of a target record without retaining any of the erased data.

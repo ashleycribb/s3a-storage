@@ -453,7 +453,7 @@ pub struct TileWriter {
     /// Opening a sealed archive does not modify it; the first append unseals it (drops the
     /// trailer) exactly as opening used to, so a read-only session leaves the seal intact.
     unseal_on_write: Option<u64>,
-    /// Prompt 010: the archive stores tiles back-to-back at their smallest
+    /// The archive stores tiles back-to-back at their smallest
     /// fitting slab size class instead of one 128 KiB stride each.
     packed: bool,
     /// Byte offset just past the last committed tile's slot (packed only).
@@ -600,7 +600,7 @@ impl TileWriter {
             .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, format!("{}", e)))?;
 
         let committed_tile_count = active_header.tile_count;
-        // Prompt 010: a packed archive stores tiles back-to-back at their
+        // A packed archive stores tiles back-to-back at their
         // smallest fitting slab size class, so the committed length is the
         // walked end of the last tile, not tile_count * 128 KiB. The walk
         // also yields the next monotonic sequence number. A tile whose
@@ -764,7 +764,7 @@ impl TileWriter {
             self.created_timestamp,
             now,
         );
-        // Prompt 010: with_commit starts from flags=0; carry the packed-slots
+        // with_commit starts from flags=0; carry the packed-slots
         // layout bit forward so a packed archive stays packed across commits.
         new_slot.flags = if self.packed {
             s3a_core::FLAG_PACKED_SLOTS
@@ -794,7 +794,7 @@ impl TileWriter {
         Ok(())
     }
 
-    /// Prompt 010: true when this writer appends to a packed archive.
+    /// True when this writer appends to a packed archive.
     pub fn is_packed(&self) -> bool {
         self.packed
     }
@@ -1092,7 +1092,7 @@ impl TileWriter {
         // takes its own registry read (`required_addon_for_tile` below) —
         // std's writer-preferring RwLock deadlocks a nested read while a
         // writer waits.
-        let (effective_version, registered) = {
+        let registered = {
             let registry = s3a_core::registry::global_registry();
             let effective_version = if header.record_layout_version == 0 {
                 1
@@ -1110,7 +1110,7 @@ impl TileWriter {
                     ));
                 }
             }
-            (effective_version, registered)
+            registered
         };
         if !registered {
             if let Some((pack_name, required_mask)) =
@@ -1264,7 +1264,7 @@ pub struct MmapReader {
     mmap: ReaderBacking,
     active_header: FileHeader,
     active_slot: usize,
-    /// Prompt 010: the archive stores tiles back-to-back at their smallest
+    /// The archive stores tiles back-to-back at their smallest
     /// fitting slab size class instead of one 128 KiB stride each.
     packed: bool,
     /// `(offset, slot_len)` per tile, walked from the tile headers at open
@@ -1365,7 +1365,7 @@ impl MmapReader {
         // (spec vector invalid_truncated_tile); see validate_file_size() / verify_checksums().
         let _ = need;
 
-        // Prompt 010: packed archives store tiles back-to-back at their smallest
+        // Packed archives store tiles back-to-back at their smallest
         // fitting slab size class. Walk the slots once at open so every accessor
         // can address tiles without stride arithmetic.
         let packed = active_header.is_packed_slots() && !active_header.is_edge_profile();
@@ -1464,7 +1464,7 @@ impl MmapReader {
         self.active_header.is_edge_profile()
     }
 
-    /// Prompt 010: true when the archive stores tiles back-to-back at their
+    /// True when the archive stores tiles back-to-back at their
     /// smallest fitting slab size class instead of one 128 KiB stride each.
     pub fn is_packed(&self) -> bool {
         self.packed
@@ -2023,7 +2023,7 @@ pub fn recover_archive<P: AsRef<Path>>(path: P) -> io::Result<FileHeader> {
         .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, format!("{}", e)))?;
 
     let committed_tile_count = active_header.tile_count;
-    // Prompt 010: packed archives store tiles back-to-back at their smallest
+    // Packed archives store tiles back-to-back at their smallest
     // fitting slab size class, so the committed length is the walked end of
     // the last tile, not tile_count * 128 KiB.
     let expected_size = if active_header.is_packed_slots() && !active_header.is_edge_profile() {
