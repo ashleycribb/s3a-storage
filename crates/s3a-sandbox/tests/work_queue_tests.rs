@@ -62,19 +62,19 @@ fn test_claim_lease_expiry() {
     let worker2_id = [2u8; 16];
 
     // Worker 1 claims job with 3 second lease
-    let claimed = queue.claim_next(&worker1_id, 3, None).unwrap();
+    let claimed = queue.claim_next(&worker1_id, 3).unwrap();
     assert!(claimed.is_some());
     assert_eq!(claimed.unwrap().id, job_id);
 
     // Immediately, worker 2 attempts to claim: should be None because lease is active
-    let attempt = queue.claim_next(&worker2_id, 1, None).unwrap();
+    let attempt = queue.claim_next(&worker2_id, 1).unwrap();
     assert!(attempt.is_none());
 
     // Wait for lease to expire
     sleep(Duration::from_millis(3500));
 
     // Worker 2 attempts to claim again: now lease has expired, so Worker 2 claims it!
-    let claimed2 = queue.claim_next(&worker2_id, 10, None).unwrap();
+    let claimed2 = queue.claim_next(&worker2_id, 10).unwrap();
     assert!(claimed2.is_some());
     assert_eq!(claimed2.unwrap().id, job_id);
 
@@ -101,7 +101,7 @@ fn test_crash_mid_job() {
     let worker2_id = [20u8; 16];
 
     // Worker 1 claims job with 1 second lease
-    let claimed = queue.claim_next(&worker1_id, 1, None).unwrap();
+    let claimed = queue.claim_next(&worker1_id, 1).unwrap();
     assert!(claimed.is_some());
 
     // Worker 1 simulates a crash (drops without writing result)
@@ -158,7 +158,7 @@ fn test_two_workers_no_double_claim() {
     let handle_a = spawn(move || {
         barrier_a.wait();
         let worker_a_id = [101u8; 16];
-        queue_a.claim_next(&worker_a_id, 30, None).unwrap()
+        queue_a.claim_next(&worker_a_id, 30).unwrap()
     });
 
     let queue_b = WorkQueue::new(&*vault_path);
@@ -166,7 +166,7 @@ fn test_two_workers_no_double_claim() {
     let handle_b = spawn(move || {
         barrier_b.wait();
         let worker_b_id = [102u8; 16];
-        queue_b.claim_next(&worker_b_id, 30, None).unwrap()
+        queue_b.claim_next(&worker_b_id, 30).unwrap()
     });
 
     let res_a = handle_a.join().unwrap();
