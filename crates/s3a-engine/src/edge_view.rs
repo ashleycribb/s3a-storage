@@ -14,6 +14,21 @@ use s3a_edge::{
 
 use crate::MmapReader;
 
+/// Seal-chain generation for edge tile `tile_index`: the tile's own generation
+/// when it is non-zero, otherwise `file_generation - tile_count + tile_index + 1`.
+pub(crate) fn edge_tile_generation(
+    tile_generation: u32,
+    file_generation: u64,
+    tile_count: u32,
+    tile_index: usize,
+) -> u64 {
+    if tile_generation != 0 {
+        u64::from(tile_generation)
+    } else {
+        file_generation.saturating_sub(u64::from(tile_count)) + tile_index as u64 + 1
+    }
+}
+
 /// A device seal record plus where it was found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct EdgeSealEntry {
@@ -72,8 +87,9 @@ impl MmapReader {
     }
 
     /// Recomputes the seal hash chain over the file's tiles for `device_id`
-    /// (`compute_seal_hash(prev, generation, tile_index, payload_hash, device_id)`, with the same
-    /// generation fallback as [`crate::import_edge_archive`]). Entry `i` is the expected seal hash
+    /// (`compute_seal_hash(prev, generation, tile_index, payload_hash, device_id)`).
+    /// Generation is the tile's own when non-zero, otherwise
+    /// `file_generation - tile_count + tile_index + 1`. Entry `i` is the expected seal hash
     /// for tile `i`. Stops at the first tile that fails its CRC check, since a damaged tile
     /// breaks the chain; the returned vector is then shorter than `tile_count`.
     pub fn edge_seal_chain(&self, device_id: &[u8; 16]) -> Vec<[u8; 32]> {
@@ -87,15 +103,12 @@ impl MmapReader {
             let Ok((h, _)) = self.try_get_edge_tile(i) else {
                 break;
             };
-            let generation = if h.generation != 0 {
-                h.generation as u64
-            } else {
-                self.file_header()
-                    .generation
-                    .saturating_sub(self.tile_count() as u64)
-                    + i as u64
-                    + 1
-            };
+            let generation = edge_tile_generation(
+                h.generation,
+                self.file_header().generation,
+                self.tile_count(),
+                i,
+            );
             prev = compute_seal_hash(&prev, generation, i as u32, &h.payload_hash, device_id);
             chain.push(prev);
         }

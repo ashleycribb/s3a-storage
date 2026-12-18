@@ -1,17 +1,17 @@
 //! Shared document record store (Tile 23, `DOCUMENT_STORE` tiles).
 //!
-//! Prompt 010: the write path stores each document tile at its smallest
+//! The write path stores each document tile at its smallest
 //! fitting slab size class (a "packed" archive) when the vault is empty or
 //! already packed, and keeps the legacy 128 KiB stride when the vault
 //! already holds legacy tiles. Reads and listings work on both layouts
 //! through [`MmapReader`], which walks packed slots at open.
 //!
-//! Prompt 011: a document whose `64 + key + content` exceeds one tile
+//! A document whose `64 + key + content` exceeds one tile
 //! payload (`HYPER_TILE_PAYLOAD_SIZE`, 130,560 bytes) is stored as a
 //! chunked document — one logical file across multiple tiles/slabs:
 //! * one `DOC_KIND_CHUNK_DATA` record per chunk, under the derived key
 //!   `"{key}\u{1f}chunk\u{1f}{index:06}"` (index 0..n-1, in order). Each
-//!   chunk record fits in one slab class (prompt 010 rules); the last chunk
+//!   chunk record fits in one slab class; the last chunk
 //!   uses the smallest class that fits it, not a forced 128 KiB pad. The
 //!   128 KiB ceiling applies per chunk / slot, never to the logical file.
 //! * one `DOC_KIND_CHUNK_MANIFEST` record under the logical key, written
@@ -200,7 +200,7 @@ pub fn write_document_record(path: &Path, key: &str, content: &[u8]) -> Result<(
 
 /// Writes one document record in a single tile, inferring the document kind
 /// from the content exactly as `write_document_record` does. Fails if the
-/// record does not fit in one tile payload — the prompt 010 ceiling, kept
+/// record does not fit in one tile payload. Kept
 /// as a primitive so spanning callers and tests can rely on it.
 pub fn write_single_slot_document_record(
     path: &Path,
@@ -213,7 +213,7 @@ pub fn write_single_slot_document_record(
 /// Stores `content` under `key` with an explicit document kind (the
 /// `s3a-pack-tdp` form: PDF/STEP payloads and their JSON sidecars).
 /// Documents that fit in one tile take the single-slot path; larger ones
-/// span across chunk tiles plus a manifest (prompt 011).
+/// span across chunk tiles plus a manifest.
 pub fn write_document_record_kind(
     path: &Path,
     doc_kind: u32,
@@ -225,7 +225,7 @@ pub fn write_document_record_kind(
         return write_single_slot_at(path, doc_kind, key, content, now_ms());
     }
 
-    // Prompt 011: span the document across chunk tiles plus a manifest.
+    // Span the document across chunk tiles plus a manifest.
     let max_chunk = max_chunk_content_bytes(key)?;
     let chunk_count = content.len().div_ceil(max_chunk);
     let whole_sha256 = sha256_hex(content);
@@ -304,7 +304,7 @@ fn write_single_slot_at(
         )
     })?;
 
-    // Prompt 010: an empty vault (or one already packed) takes the packed
+    // An empty vault (or one already packed) takes the packed
     // path — one slot per document at its smallest fitting size class. A
     // vault that already holds legacy 128 KiB-stride tiles keeps the legacy
     // write path, so existing archives never change layout underneath a
@@ -400,7 +400,7 @@ pub fn read_document_record(path: &Path, key: &str) -> Result<Option<Vec<u8>>, S
         return Ok(Some(latest.content));
     }
 
-    // Prompt 011: reassemble the chunked document in order, failing closed
+    // Reassemble the chunked document in order, failing closed
     // on a missing chunk, a bad chunk length or CRC, or a whole-file hash
     // mismatch. A missing or out-of-order chunk is an error, never a
     // silent truncate.

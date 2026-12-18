@@ -59,21 +59,6 @@ pub fn can_reject_tile_time(
     header.max_timestamp < query_min_ts || header.min_timestamp > query_max_ts
 }
 
-pub fn can_reject_tile_point(hull: &SimplexHull, query_point: &[f32]) -> bool {
-    if hull.dim == 0 {
-        return false;
-    }
-    let dim = (hull.dim as usize)
-        .min(MAX_HULL_DIMENSIONS)
-        .min(query_point.len());
-    for i in 0..dim {
-        if query_point[i] < hull.min_bounds[i] || query_point[i] > hull.max_bounds[i] {
-            return true;
-        }
-    }
-    false
-}
-
 pub fn can_reject_tile_range(hull: &SimplexHull, query_min: &[f32], query_max: &[f32]) -> bool {
     if hull.dim == 0 {
         return false;
@@ -179,9 +164,6 @@ mod tests {
         hull.max_bounds[0] = 10.0;
         hull.min_bounds[1] = 0.0;
         hull.max_bounds[1] = 10.0;
-
-        assert!(!can_reject_tile_point(&hull, &[5.0, 5.0]));
-        assert!(can_reject_tile_point(&hull, &[15.0, 5.0]));
 
         assert!(!can_reject_tile_range(&hull, &[2.0, 2.0], &[8.0, 8.0]));
         assert!(can_reject_tile_range(&hull, &[12.0, 12.0], &[20.0, 20.0]));
