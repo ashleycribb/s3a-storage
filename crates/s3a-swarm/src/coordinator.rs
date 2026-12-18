@@ -115,11 +115,6 @@ impl SharedRepoCoordinator {
             if let Some(existing) = self.active_records.get(&incoming.record_id) {
                 let outcome = existing.merge_with(incoming);
                 match outcome {
-                    RecordMergeOutcome::DisjointAdded => {
-                        self.active_records
-                            .insert(incoming.record_id.clone(), incoming.clone());
-                        self.auto_merged += 1;
-                    }
                     RecordMergeOutcome::SameRecordUpdated { .. } => {
                         self.active_records
                             .insert(incoming.record_id.clone(), incoming.clone());

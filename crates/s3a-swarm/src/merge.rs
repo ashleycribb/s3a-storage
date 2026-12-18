@@ -25,8 +25,6 @@ use s3a_vcs::repo::is_human_judgment_required;
 /// Outcome of attempting to merge a record edit into the shared state.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RecordMergeOutcome {
-    /// Record was disjoint and added as part of set union.
-    DisjointAdded,
     /// Same-record edit merged deterministically (existing replaced by newer/higher tie-break).
     SameRecordUpdated {
         winner_timestamp: u64,
