@@ -171,7 +171,6 @@ impl WorkQueue {
         &self,
         worker_id: &[u8; 16],
         lease_duration_secs: u64,
-        supported_kinds: Option<&[&str]>,
     ) -> io::Result<Option<JobRecord>> {
         let now = Self::now_secs();
 
@@ -183,19 +182,8 @@ impl WorkQueue {
         let jobs = self.read_jobs_map()?;
 
         // Sort candidate jobs by created_at ascending (FIFO)
-        let mut candidates: Vec<JobView> = jobs
-            .into_values()
-            .filter(|j| {
-                if !j.is_claimable(now) {
-                    return false;
-                }
-                if let Some(kinds) = supported_kinds {
-                    kinds.contains(&j.job.kind.as_str())
-                } else {
-                    true
-                }
-            })
-            .collect();
+        let mut candidates: Vec<JobView> =
+            jobs.into_values().filter(|j| j.is_claimable(now)).collect();
         candidates.sort_by_key(|j| j.job.created_at);
 
         if let Some(candidate) = candidates.first() {

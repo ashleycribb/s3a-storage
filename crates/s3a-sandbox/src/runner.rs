@@ -287,13 +287,8 @@ fn run_render_step_preview(inputs: &Value) -> Result<Value, String> {
             .map_err(|e| format!("Failed to read STEP file '{}': {}", path_str, e))?
     } else if let Some(content_str) = inputs.get("step_content").and_then(|v| v.as_str()) {
         content_str.as_bytes().to_vec()
-    } else if let Some(b64) = inputs.get("step_base64").and_then(|v| v.as_str()) {
-        hex::decode(b64).map_err(|e| format!("Failed to decode STEP hex: {}", e))?
     } else {
-        return Err(
-            "render_step_preview requires 'step_path', 'step_content', or 'step_base64'"
-                .to_string(),
-        );
+        return Err("render_step_preview requires 'step_path' or 'step_content'".to_string());
     };
 
     let tree = s3a_pack_tdp::parse_step(&step_bytes)?;
@@ -303,7 +298,6 @@ fn run_render_step_preview(inputs: &Value) -> Result<Value, String> {
         .unwrap_or("gltf");
 
     if format == "png" {
-        // Generate minimal valid PNG preview (16x16 RGBA placeholder or raster)
         let png_bytes = generate_minimal_preview_png(tree.parts.len() as u32);
         Ok(json!({
             "format": "png",
@@ -378,7 +372,6 @@ fn build_gltf_from_assembly(tree: &s3a_pack_tdp::StepAssemblyTree) -> Value {
     })
 }
 
-/// Generates a valid minimal 1x1 or 4x4 PNG image for preview testing.
 fn generate_minimal_preview_png(seed: u32) -> Vec<u8> {
     // Standard minimal valid 1x1 RGBA PNG
     let mut png = Vec::new();
@@ -449,12 +442,8 @@ fn run_extract_pdf_text(inputs: &Value) -> Result<Value, String> {
             .map_err(|e| format!("Failed to read PDF file '{}': {}", path_str, e))?
     } else if let Some(content_str) = inputs.get("pdf_content").and_then(|v| v.as_str()) {
         content_str.as_bytes().to_vec()
-    } else if let Some(b64) = inputs.get("pdf_base64").and_then(|v| v.as_str()) {
-        hex::decode(b64).map_err(|e| format!("Failed to decode PDF hex: {}", e))?
     } else {
-        return Err(
-            "extract_pdf_text requires 'pdf_path', 'pdf_content', or 'pdf_base64'".to_string(),
-        );
+        return Err("extract_pdf_text requires 'pdf_path' or 'pdf_content'".to_string());
     };
 
     let doc = lopdf::Document::load_mem(&pdf_bytes)
