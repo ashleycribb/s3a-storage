@@ -25,14 +25,6 @@ fn compute_file_header_crc32(header: &FileHeader) -> u32 {
     crc
 }
 
-fn compute_tile_header_crc32(header: &HyperTileHeader) -> u32 {
-    let bytes = bytes_of(header);
-    let crc_offset = core::mem::offset_of!(HyperTileHeader, header_crc32);
-    let mut crc = crc32c::crc32c(&bytes[..crc_offset]);
-    crc = crc32c::crc32c_append(crc, &bytes[crc_offset + 4..]);
-    crc
-}
-
 /// Packs vector embedding and text payload into a standard 528-byte `EmbeddingRecord128` (Tile 1).
 /// Guarantees that vector[0..16] contains valid floats for compactor convex hull computation,
 /// while vector[16..128] stores embedding dimensions and UTF-8 claim text.
@@ -753,7 +745,7 @@ impl WasmAgentSnapshot {
             tile_hdr.tile_index = idx as u32;
             tile_hdr.file_uuid = self.manifest.snapshot_uuid;
             tile_hdr.data_crc32 = crc32c::crc32c(payload);
-            tile_hdr.header_crc32 = compute_tile_header_crc32(&tile_hdr);
+            tile_hdr.header_crc32 = s3a_engine::compute_tile_header_crc32(&tile_hdr);
 
             let hdr_bytes = bytes_of(&tile_hdr);
             out[offset..offset + HYPER_TILE_HEADER_SIZE].copy_from_slice(hdr_bytes);

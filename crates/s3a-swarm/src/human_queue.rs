@@ -46,6 +46,22 @@ impl AskHumanQueue {
         }
     }
 
+    /// Restores a queue from persisted conflicts, keeping their existing ids.
+    pub fn from_conflicts(conflicts: Vec<AskHumanConflict>) -> Self {
+        let map = conflicts
+            .into_iter()
+            .map(|conflict| (conflict.conflict_id.clone(), conflict))
+            .collect();
+        Self {
+            conflicts: Arc::new(Mutex::new(map)),
+        }
+    }
+
+    /// Returns a conflict by id, including entries that are already resolved.
+    pub fn get(&self, conflict_id: &str) -> Option<AskHumanConflict> {
+        self.conflicts.lock().unwrap().get(conflict_id).cloned()
+    }
+
     /// Enqueues a new claim conflict for human decision.
     pub fn enqueue(
         &self,

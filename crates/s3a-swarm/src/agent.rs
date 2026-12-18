@@ -19,15 +19,8 @@ use crate::merge::RepoRecordEntry;
 pub struct AgentCommitBundle {
     pub commit: VcsCommitRecord,
     pub records: Vec<RepoRecordEntry>,
-    pub raw_tile_type: u32,
-    pub raw_tile_payload: Vec<u8>,
     pub grant: DelegationGrantRecord,
     pub paths: Vec<String>,
-    pub is_claim_conflict: bool,
-    pub is_grant_violation: bool,
-    pub is_overlapping_edit: bool,
-    pub is_intentional_bug: bool,
-    pub is_repair_fix: bool,
 }
 
 /// Simulated concurrent agent with Ed25519 vault identity and scoped delegation grant.
@@ -100,7 +93,7 @@ impl SimulatedAgent {
             && !is_grant_violation
             && (50..55).contains(&slot); // ~5%
 
-        let (tile_type, raw_payload, records, paths, msg) = if is_intentional_bug {
+        let (raw_payload, records, paths, msg) = if is_intentional_bug {
             // Intentional bug: Agent 7 injects a TypeScript error into components/MatchCard.tsx
             let rec_id = "match_card_score_type_bug";
             let rec = TelemetryRecord::new(now, (self.index as u32) + 1, 700, 42.0);
@@ -121,7 +114,6 @@ impl SimulatedAgent {
             };
 
             (
-                TileType::TELEMETRY,
                 payload,
                 vec![rec_entry],
                 vec![format!("{}components/MatchCard.tsx", self.allowed_prefix)],
@@ -148,7 +140,6 @@ impl SimulatedAgent {
             };
 
             (
-                TileType::TELEMETRY,
                 payload,
                 vec![rec_entry],
                 vec![format!("{}components/MatchCard.tsx", self.allowed_prefix)],
@@ -193,7 +184,6 @@ impl SimulatedAgent {
 
             let path = format!("{}match_result_claim", self.allowed_prefix);
             (
-                ScholarTileType::NOTE_CLAIMS,
                 payload,
                 vec![rec_entry],
                 vec![path],
@@ -223,7 +213,6 @@ impl SimulatedAgent {
             };
 
             (
-                TileType::TELEMETRY,
                 payload,
                 vec![rec_entry],
                 vec![forbidden_path],
@@ -272,13 +261,7 @@ impl SimulatedAgent {
             };
 
             let path = format!("{}bracket_edit_{}", self.allowed_prefix, seq);
-            (
-                TileType::TELEMETRY,
-                payload,
-                vec![rec_entry],
-                vec![path],
-                msg_text,
-            )
+            (payload, vec![rec_entry], vec![path], msg_text)
         } else {
             // Disjoint edit unique to this agent: match-card copy, local team notes, styling
             let rec_id = format!("rec_match_card_{}_{}", self.index, seq);
@@ -302,7 +285,6 @@ impl SimulatedAgent {
 
             let path = format!("{}{}", self.allowed_prefix, rec_id);
             (
-                TileType::TELEMETRY,
                 payload,
                 vec![rec_entry],
                 vec![path],
@@ -358,15 +340,8 @@ impl SimulatedAgent {
         AgentCommitBundle {
             commit,
             records: final_records,
-            raw_tile_type: tile_type,
-            raw_tile_payload: raw_payload,
             grant: self.grant,
             paths,
-            is_claim_conflict,
-            is_grant_violation,
-            is_overlapping_edit,
-            is_intentional_bug,
-            is_repair_fix,
         }
     }
 }

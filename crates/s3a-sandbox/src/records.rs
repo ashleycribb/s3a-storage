@@ -22,19 +22,6 @@ pub enum JobState {
     Failed = 4,
 }
 
-impl JobState {
-    pub fn from_u16(val: u16) -> Option<Self> {
-        match val {
-            0 => Some(Self::Pending),
-            1 => Some(Self::Claimed),
-            2 => Some(Self::Running),
-            3 => Some(Self::Completed),
-            4 => Some(Self::Failed),
-            _ => None,
-        }
-    }
-}
-
 /// 168-byte 8-byte aligned fixed record header for work queue records in hyper-tiles.
 #[repr(C, align(8))]
 #[derive(Debug, Clone, Copy, Pod, Zeroable, PartialEq, Eq)]
@@ -140,21 +127,6 @@ pub struct ResultRecord {
     pub success: bool,
     pub output: serde_json::Value,
     pub signature: [u8; 64],
-}
-
-impl ResultRecord {
-    pub fn sha256_digest(&self) -> String {
-        use sha2::{Digest, Sha256};
-        let mut hasher = Sha256::new();
-        hasher.update(self.job_id);
-        hasher.update(self.worker_id);
-        hasher.update(self.completed_at.to_le_bytes());
-        hasher.update([self.success as u8]);
-        let output_bytes = serde_json::to_vec(&self.output).unwrap_or_default();
-        hasher.update(&output_bytes);
-        hasher.update(self.signature);
-        hex::encode(hasher.finalize())
-    }
 }
 
 /// Enumeration of all work-queue record variants.

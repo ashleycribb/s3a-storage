@@ -3,7 +3,6 @@
 //! `archive_cold_tiles` copies tiles at or above a stratum tier through a
 //! `TileStorageAdapter`. `LocalStorageAdapter` stores those tiles as files.
 
-use bytemuck::bytes_of;
 use std::fmt;
 use std::fs::{self, File};
 use std::io::{self, Read, Seek, SeekFrom, Write};
@@ -11,21 +10,11 @@ use std::path::{Path, PathBuf};
 
 use s3a_core::{HyperTileHeader, FILE_HEADER_SIZE, HYPER_TILE_HEADER_SIZE, HYPER_TILE_SIZE};
 
-/// Computes the expected CRC32C of a HyperTileHeader excluding the header_crc32 field itself.
-pub fn compute_tile_header_crc32(header: &HyperTileHeader) -> u32 {
-    let header_bytes = bytes_of(header);
-    let crc_offset = std::mem::offset_of!(HyperTileHeader, header_crc32);
-    let mut crc = crc32c::crc32c(&header_bytes[..crc_offset]);
-    crc = crc32c::crc32c_append(crc, &header_bytes[crc_offset + 4..]);
-    crc
-}
-
 /// Error types for Cold Tiering operations.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TieringError {
     TileNotFound(String),
     CorruptedHeader(String),
-    NetworkError(String),
     InvalidRange { start: u64, end: u64 },
     Io(String),
 }
@@ -35,7 +24,6 @@ impl fmt::Display for TieringError {
         match self {
             TieringError::TileNotFound(key) => write!(f, "Tile object not found: {}", key),
             TieringError::CorruptedHeader(msg) => write!(f, "Corrupted HyperTileHeader: {}", msg),
-            TieringError::NetworkError(msg) => write!(f, "Network/S3 error: {}", msg),
             TieringError::InvalidRange { start, end } => {
                 write!(f, "Invalid byte range: {}-{}", start, end)
             }
@@ -112,7 +100,7 @@ impl TileStorageAdapter for LocalStorageAdapter {
         let header: &HyperTileHeader =
             &bytemuck::pod_read_unaligned::<HyperTileHeader>(&header_buf);
         if header.header_crc32 != 0 {
-            let expected = compute_tile_header_crc32(header);
+            let expected = crate::compute_tile_header_crc32(header);
             if header.header_crc32 != expected {
                 return Err(TieringError::CorruptedHeader(format!(
                     "Header CRC32C mismatch: expected 0x{:08x}, got 0x{:08x}",
@@ -202,6 +190,7 @@ pub fn archive_cold_tiles<P: AsRef<Path>>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bytemuck::bytes_of;
     use std::sync::atomic::{AtomicU64, Ordering};
 
     fn test_temp_dir() -> PathBuf {
@@ -233,7 +222,7 @@ mod tests {
         header.min_timestamp = 1000;
         header.max_timestamp = 2000;
         header.lifecycle.stratum_tier = 2; // stratum 2
-        header.header_crc32 = compute_tile_header_crc32(&header);
+        header.header_crc32 = crate::compute_tile_header_crc32(&header);
         tile_data[..HYPER_TILE_HEADER_SIZE].copy_from_slice(bytes_of(&header));
 
         adapter.put_tile("cold_tile_001.s3at", &tile_data).unwrap();

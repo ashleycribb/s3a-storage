@@ -28,8 +28,8 @@ use s3a_engine::TileWriter;
 use crate::pack::ScholarTileType;
 use crate::records::{AcademicPaperRecord, CitationFingerprintRecord};
 use crate::xapi::{
-    hash_iri, EXT_CONTENT_SHA256, EXT_CROSSREF_VERSION, EXT_RECHECK_STATUS, EXT_SOURCE_URL,
-    SCHOLAR_XAPI_PROFILE_IRI,
+    hash_iri, EXT_CONTENT_SHA256, EXT_CROSSREF_VERSION, EXT_PAPER_ID, EXT_RECHECK_STATUS,
+    EXT_SOURCE_URL, SCHOLAR_XAPI_PROFILE_IRI,
 };
 
 pub fn is_sealed_file_bytes(bytes: &[u8]) -> bool {
@@ -167,7 +167,7 @@ pub fn recheck_archive<P: AsRef<Path>>(
                         let pid = val
                             .get("context")
                             .and_then(|c| c.get("extensions"))
-                            .and_then(|e| e.get("https://ashecribb.dev/xapi/ext/paper-id"))
+                            .and_then(|e| e.get(EXT_PAPER_ID))
                             .and_then(|p| p.as_u64())
                             .unwrap_or(hash_iri(&doi_cleaned));
                         paper_doi_map.entry(pid).or_insert(doi_cleaned);
@@ -461,7 +461,7 @@ fn apply_marks_and_statements(
             hdr.record_count = marks.len() as u32;
             hdr.payload_bytes = mark_bytes.len() as u32;
             hdr.data_crc32 = crc32c::crc32c(mark_bytes);
-            hdr.header_crc32 = compute_tile_header_crc32(&hdr);
+            hdr.header_crc32 = s3a_engine::compute_tile_header_crc32(&hdr);
 
             mark_tile[..HYPER_TILE_HEADER_SIZE].copy_from_slice(bytes_of(&hdr));
             mark_tile[HYPER_TILE_HEADER_SIZE..HYPER_TILE_HEADER_SIZE + mark_bytes.len()]
@@ -485,7 +485,7 @@ fn apply_marks_and_statements(
             let mut payload_buf = vec![0u8; total_payload];
             payload_buf[64..].copy_from_slice(&json_bytes);
             hdr.data_crc32 = crc32c::crc32c(&payload_buf);
-            hdr.header_crc32 = compute_tile_header_crc32(&hdr);
+            hdr.header_crc32 = s3a_engine::compute_tile_header_crc32(&hdr);
 
             stmt_tile[..HYPER_TILE_HEADER_SIZE].copy_from_slice(bytes_of(&hdr));
             stmt_tile[HYPER_TILE_HEADER_SIZE..HYPER_TILE_HEADER_SIZE + total_payload]
@@ -522,14 +522,6 @@ fn apply_marks_and_statements(
     }
 
     Ok(())
-}
-
-fn compute_tile_header_crc32(header: &HyperTileHeader) -> u32 {
-    let bytes = bytes_of(header);
-    let crc_offset = core::mem::offset_of!(HyperTileHeader, header_crc32);
-    let mut crc = crc32c::crc32c(&bytes[..crc_offset]);
-    crc = crc32c::crc32c_append(crc, &bytes[crc_offset + 4..]);
-    crc
 }
 
 fn update_slot_tile_count(buf: &mut [u8]) {

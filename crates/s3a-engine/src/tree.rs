@@ -1,11 +1,11 @@
-//! Folder pack / extract (prompt 012): one whole directory tree packed into
+//! Folder pack / extract: one whole directory tree packed into
 //! a vault and extracted back with fidelity — permissions, empty folders,
 //! symlinks.
 //!
 //! Design (core / engine, not a pack):
 //! * One document record per file, written through
-//!   [`crate::document::write_document_record`], so prompt 010 slab sizing
-//!   and prompt 011 multi-slab spanning apply automatically. A 200 KiB file
+//!   [`crate::document::write_document_record`], so slab sizing
+//!   and multi-slab spanning apply automatically. A 200 KiB file
 //!   inside a packed tree spans exactly as a directly-put file does. File
 //!   records are keyed by their relative path (posix separators).
 //! * One manifest record under [`MANIFEST_KEY`], carrying a layout version,
@@ -20,8 +20,7 @@
 //!   `unflatten` cover them with no special casing, and `ls --json` shows
 //!   the packed tree (the manifest entry plus the file entries).
 //!
-//! Tree-hash recipe (canonical; the fail-first tests reimplement it from
-//! this definition): entries sorted by path (byte order); one line per
+//! Tree-hash recipe (canonical): entries sorted by path (byte order); one line per
 //! entry, `{kind}|{path}|{mode:o}|{size}|{hash_or_target}\n`, where `kind`
 //! is `file` / `dir` / `symlink`, `mode` is the stored mode formatted as
 //! octal, `size` is file bytes (0 for dir/symlink), and `hash_or_target`

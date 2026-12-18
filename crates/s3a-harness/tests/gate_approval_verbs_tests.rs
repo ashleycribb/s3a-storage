@@ -4,15 +4,6 @@
 //! decision carries an explicit approve verb (`VERB_ID_APPROVED` or
 //! `VERB_ID_TA_APPROVED_DRAFT`). A numeric `decision_score` must never
 //! approve a gate on its own, and must never veto an explicit approval.
-//!
-//! Fail-first status on main (a0d4976): `gate_not_approved_by_high_score_without_verb`
-//! and `gate_rejected_by_reject_verb_high_score` FAIL because
-//! `record_human_decision_with_gate` approves whenever
-//! `decision_score >= 0.70`, regardless of the verb. The other two tests
-//! pass on main and guard the approve-verb behaviour the fix must keep.
-//!
-//! Mutation check (after the fix lands): restore the
-//! `decision_score >= 0.70` arm and confirm the first test fails again.
 
 use s3a_core::{S3ACoordinate, ADDON_EDU};
 use s3a_engine::S3ACrudEngine;

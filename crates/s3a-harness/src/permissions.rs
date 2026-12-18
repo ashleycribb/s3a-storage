@@ -189,17 +189,6 @@ impl PermissionPolicy {
         }
     }
 
-    /// Full check for one call with no declaration (treated as mutating).
-    pub fn authorize(
-        &self,
-        agent_id: &str,
-        tool: &str,
-        args: &serde_json::Value,
-        now: u64,
-    ) -> Result<(), String> {
-        self.authorize_with(agent_id, tool, None, args, now)
-    }
-
     /// Full check for one call. `Ok(())` means the call may run.
     pub fn authorize_with(
         &self,
