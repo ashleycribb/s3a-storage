@@ -34,10 +34,6 @@ impl TileTypeFlags {
         Self(bits)
     }
 
-    pub const fn from_bits(bits: u32) -> Option<Self> {
-        Some(Self(bits))
-    }
-
     pub const fn bits(&self) -> u32 {
         self.0
     }
@@ -66,20 +62,6 @@ pub enum TileLifecycle {
     Deprecated,
     /// Retired tile type: obsolete, reads and writes are rejected or legacy-only.
     Retired,
-}
-
-impl TileLifecycle {
-    pub const fn is_active(&self) -> bool {
-        matches!(self, Self::Active)
-    }
-
-    pub const fn is_read_only(&self) -> bool {
-        matches!(self, Self::Deprecated)
-    }
-
-    pub const fn allows_writes(&self) -> bool {
-        matches!(self, Self::Active)
-    }
 }
 
 /// Metadata descriptor defining the wire format, layout versioning, and authorization rules for a tile type.
