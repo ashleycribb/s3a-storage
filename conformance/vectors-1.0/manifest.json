@@ -853,18 +853,7 @@
     "reader": "Must produce a report matching `expect` for every case with level=reader.",
     "writer": "Reader level, plus files it writes must yield outcome=ok under the reference reader (see README)."
   },
-  "report_keys": [
-    "outcome",
-    "tile_count",
-    "generation",
-    "active_slot",
-    "is_sealed",
-    "repaired_tiles",
-    "tile_types",
-    "record_roots",
-    "valid"
-  ],
-  "spec": "specifications/ (S3A Hyper-Tile v1.1-draft)",
+  "spec": "docs/spec/S3A-TILE-SPEC.md",
   "suite": "s3a-hypertile-conformance",
   "version": "vectors-1.0"
 }

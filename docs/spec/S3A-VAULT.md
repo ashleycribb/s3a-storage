@@ -10,14 +10,6 @@
 
 ---
 
-## Specification Audit & Implementation Notice
-
-> [!IMPORTANT]
-> **SPECIFICATION AUDIT STATUS: IMPLEMENTED (Phase 1)**  
-> In accordance with the S3A Specification Audit Policy, the core Phase 1 architecture of the S3A Digital Vault has been **fully implemented and verified**. This implementation includes sovereign identity custody (`crates/s3a-vault`), encrypted key storage (`FileKeyStore`), gate network addressing (`GateAddress`), bounded delegation grants with non-delegable judgment protection (`s3a-harness`), access code sessions, transfer ownership lineage, key rotation and revocation, encrypted backup/restore, the Gate Directory and relay mailbox service in `s3a-lrs-server` (`--gate-directory`), the `s3a-vault` CLI binary, and normative conformance vectors `VAULT-VEC-01` through `VAULT-VEC-04` in `crates/s3a-spec-vectors`.
-
----
-
 ## 1. Conformance, Principles & Explicit Scope
 
 ### 1.1 Conformance Terminology
@@ -694,11 +686,11 @@ The table below demonstrates how the S3A Vault maps to canonical allocations wit
 
 ---
 
-## 15. Implementation Status & Conformance Audit (Phase 1)
+## 15. Implementation Status & Conformance Audit
 
 ### 15.1 Implementation Component Manifest
 
-Phase 1 (Core Identity, Encrypted Key Storage, Gate Addressing, Bounded Delegation, Transfer Chains, Rotation & Revocation, Backup/Restore, Gate Directory, Harness Integration, and CLI) is fully implemented in Rust:
+Core identity, encrypted key storage, gate addressing, bounded delegation, transfer chains, rotation and revocation, backup and restore, the gate directory, harness integration, and the CLI are implemented in Rust:
 
 | Component | Repository Path | Spec Section | Primary Responsibilities |
 |:---|:---|:---:|:---|
@@ -715,15 +707,6 @@ Phase 1 (Core Identity, Encrypted Key Storage, Gate Addressing, Bounded Delegati
 | **Harness Delegation Enforcement** | `crates/s3a-harness/src/tools.rs` | §3.2, §12.5 | Wire `require_grant: bool` and `grant_record: Option<DelegationGrantRecord>` into tool execution. Automatic blockage of judgment actions and verification of active grants. |
 | **CLI Binary** | `crates/s3a-vault/src/main.rs` | §1.2, §11 | CLI commands: `new`, `show`, `address`, `grant`, `revoke`, `code`, `send`, `receive`, `rotate`, `backup`, `restore`, `dial`. |
 | **Conformance Vectors** | `crates/s3a-spec-vectors/src/lib.rs` | §9.1 | Conformance test vectors `VAULT-VEC-01` through `VAULT-VEC-04` with companion expected JSON schemas and automated verification. |
-
-### 15.2 Test Matrix & Verification Results
-
-| Test Suite | Test Location | Test Count | Result | Scope / Invariants Tested |
-|:---|:---|:---:|:---:|:---|
-| `s3a-vault` Core Suite | `crates/s3a-vault/src/` | 9 | **PASS** | Pod record alignment/sizes; GateAddress round-trip & typo rejection; delegation grant validation, self-grant rejection, non-widening, judgment blocking; Vault archive create/open; key rotation & revocation enforcement; access code session issuance & consumption; transfer chain ownership & double-send detection; encrypted backup/restore; FileKeyStore passphrase encryption. |
-| `s3a-lrs-server` Gate Directory | `crates/s3a-lrs-server/src/gate_directory.rs` | 17 | **PASS** | Challenge-response authentication, replay attack rejection, duplicate registration conflict handling, endpoint resolution, store-and-forward relay delivery to offline vaults. |
-| `s3a-harness` Delegation Suite | `crates/s3a-harness/src/` | 54 | **PASS** | Tool execution denied when grant required but missing; active grant verified; judgment action blocked with `RequiresHumanApproval`; agent runtime tool provenance logging. |
-| `s3a-spec-vectors` Vault Suite | `crates/s3a-spec-vectors/src/lib.rs` | 4 | **PASS** | `VAULT-VEC-01` (3-link transfer lineage), `VAULT-VEC-02` (delegation grant + agent action + judgment block), `VAULT-VEC-03` (key rotation & revocation enforcement), `VAULT-VEC-04` (W3C VC / Open Badges 3.0 import in Blob tile 68). |
 
 ### 15.3 Specification Clarifications & Wire Harmonization Notes
 

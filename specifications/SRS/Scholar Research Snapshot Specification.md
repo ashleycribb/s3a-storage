@@ -24,27 +24,30 @@ The **Scholar Research Snapshot (SRS)** defines the canonical, portable research
 
 Snapshots use the **`.snapshot.s3a`** (or `.s3a`) file extension.
 
-Rather than packing loose, slow JSON files inside a compressed ZIP archive (which introduces CPU decompression overhead and multi-second JSON parsing latency), **SRS is compiled directly into S3A 512-byte sector-aligned Hyper-Tiles**.
+Rather than packing loose, slow JSON files inside a compressed ZIP archive (which introduces CPU decompression overhead and multi-second JSON parsing latency), **SRS is an S3A container: a 512-byte file header followed by 131,072-byte hyper-tiles**.
 
 ### Physical File Layout
 
 ```
-OFFSET        BYTE SIZE   SECTION NAME             DESCRIPTION
-─────────────────────────────────────────────────────────────────────────────
-0x00000000    512 B       Sector 0: Superblock     Magic "S3ASTOR1", Manifest Header, Project & Snapshot UUIDs, CRC32C.
-0x00000200    512 B       Tile 14: Workspace       Research question, collection filters, tags, token budget.
-0x00000400    N * 64 B    Tile 12: Corpus Works    Packed 64B `AcademicPaperRecord` structs (DOIs, 3D Hilbert topic points).
-[Sector-Align] M * 64 B    Tile 13: Evidence Graph  Packed 64B `ResearchGraphEdgeRecord` structs (Support/Contradict links).
-[Sector-Align] P * 64 B    Tile 10: Human Actions   Packed 64B `HumanLrsRecord` structs (Researcher decisions & review scores).
-[Sector-Align] Q * 64 B    Tile 11: Agent Runs      Packed 64B `AiTraceRecord` structs (Agent steps, tool executions, confidence).
-[Sector-Align] Variable   Payload Appendix         Optional compact text chunk table & selective PDF byte streams.
+OFFSET                    BYTE SIZE   SECTION                         DESCRIPTION
+──────────────────────────────────────────────────────────────────────────────────────────────────
+0x00000000                512         File header                     S3A dual-slot header (`FILE_HEADER_SIZE`).
+512 + i * 131072          131072      Hyper-tile at tile index i      One hyper-tile (`HYPER_TILE_SIZE`): 512-byte header plus payload.
+—                         131072      Tile 10 `human_lrs`             64-byte `HumanLrsRecord` rows.
+—                         131072      Tile 11 `ai_trace_log`          64-byte `AiTraceRecord` rows.
+—                         131072      Tile 12 `academic_papers`       64-byte `AcademicPaperRecord` rows.
+—                         131072      Tile 13 `research_graph`        64-byte `ResearchGraphEdgeRecord` rows.
+—                         131072      Tile 14 `srs_workspace`         64-byte `SrsWorkspaceRecord` rows.
+—                         131072      Tile 15 `srs_manifest`          Snapshot manifest record (§3) inside the hyper-tile.
 ```
+
+Tile index `i` is the on-disk position, not the type id. Empty tile types are omitted, so types 10–15 are not a fixed six-tile prefix. Each present hyper-tile still occupies 131,072 bytes. Record structs for tiles 10–14 stay 64 bytes.
 
 ---
 
-## 3. Section 3: Manifest Header (Sector 0)
+## 3. Section 3: Manifest Header (Hyper-Tile 15)
 
-Sector 0 constitutes the 512-byte `SrsManifestHeader`:
+Hyper-tile 15 stores one 512-byte `SrsManifestHeader` record. The 512-byte block at offset 0 is the S3A file header, not this struct:
 
 ```rust
 #[repr(C, align(8))]
@@ -108,14 +111,13 @@ Maintains the complete, tamper-proof dual-actor interaction audit trail:
 - **`AiTraceRecord` (Tile 11)**:
   - 64-byte Pod record capturing every autonomous agent action (`searched`, `synthesized`, `verified`, `flagged`).
   - Contains agent ID, confidence rating, tool execution hash, and direct pointer back to the triggering human decision.
-- **Cross-Tracing Guarantee**: Bidirectional dereferencing between human and AI records resolves in **sub-50 nanoseconds**.
 
 ---
 
 ## 8. Section 8: Import Protocol & Validation
 
 When an S3A engine intakes a `.snapshot.s3a` file:
-1. **Magic & Boundary Check**: Validates that byte length is an exact multiple of 512 bytes and begins with `b"S3ASTOR1"`.
+1. **Magic & Boundary Check**: Validates the 512-byte file header magic `S3A1`. Hyper-tile 15's `SrsManifestHeader` carries magic `S3ASTOR1`.
 2. **CRC32C Validation**: Verifies the payload checksum.
 3. **Compatibility Negotiation**: Validates `schema_version <= CURRENT_SRS_VERSION`. If older, runs zero-copy sector migration.
 4. **Instant Ingestion**: Directly memory-maps the snapshot via `memmap2` with zero deserialization overhead.

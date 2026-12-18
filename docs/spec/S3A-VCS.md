@@ -9,20 +9,6 @@
 
 ---
 
-## Specification Audit & Implementation Notice
-
-> [!IMPORTANT]
-> **SPECIFICATION AUDIT STATUS: IMPLEMENTED (Phase 1)**  
-> In accordance with the S3A Specification Audit Policy, Git-style version control for S3A archives has been **fully implemented and verified**. This implementation includes:
-> 1. Version control commit records (`crates/s3a-vcs`) binding a cryptographic seal hash, author identity gate address, commit message, parent seal hashes (supporting DAG branching and multi-parent merge commits), and Ed25519 signature from the author's vault key.
-> 2. Reference management (`refs/heads/*`, `refs/tags/*`) stored directly inside the archive as signed ref records, supporting mutable branches and immutable tags.
-> 3. Standard Git-like operations: `init`, `commit -m`, `log`, `branch`, `checkout` (point-in-time immutable view), `tag`, `diff` (tile-level aggregate counts and record IDs without restricted payload leakage), and `merge` (append-only record union with deterministic conflict detection).
-> 4. Sovereign vault synchronization (`push`/`pull`) between vault gate endpoints over `gate://` protocol using tile-hash inventory negotiations (transmitting strictly missing sealed tiles), enforcing fast-forward safety unless `--merge` is specified, and honoring active consent scopes.
-> 5. Read-only Git export (`vcs export-git <dir>`) writing a valid Git repository with commit history and CSV/JSON record snapshots decipherable by standard Git tooling (`git log`).
-> 6. Human Judgment Safety Rule: Merge conflicts involving claim or evidence records invoke `ask_human` checkpoints; automated tools are strictly prohibited from auto-resolving conflicting claims.
-
----
-
 ## 1. Conformance & Architectural Principles
 
 ### 1.1 Conformance Terminology
@@ -32,7 +18,7 @@ The key words **"MUST"**, **"MUST NOT"**, **"REQUIRED"**, **"SHALL"**, **"SHALL 
 ### 1.2 Core Architectural Principles
 
 1. **Commit = Sealed State + Cryptographic Identity**:
-   Every commit in S3A corresponds directly to a valid **Sealed Footer v2** container state. A commit record seals the archive, commits to the authoritative `seal_hash`, and records author provenance via the author's vault Gate Address (`gate://s3a-XXXX...`) signed with their Ed25519 private key.
+   Every commit in S3A corresponds directly to a valid **Sealed Footer v2** container state. A commit record seals the archive, commits to the authoritative `seal_hash`, and records author provenance via the author's vault Gate Address (`gate://s3a2-<64 hex>-<4 hex>`) signed with their Ed25519 private key.
 2. **First-Class DAG Topology**:
    Commits reference one or more parent seal hashes (`parent_seal_hashes`). Root commits have zero parents; regular linear commits have one parent; merge commits have two or more parents.
 3. **Archive-Native Storage**:
@@ -77,7 +63,7 @@ pub struct VcsCommitRecord {
 
 #### Envelope Signing Hash
 The commit envelope signed by `author_pubkey` commits to:
-$$\text{Envelope} = \text{"S3ACOMMIT1"} \,\|\, \text{seal\_hash} \,\|\, \text{parent\_seal\_hashes} \,\|\, \text{committed\_timestamp} \,\|\, \text{message\_bytes}$$
+$$\text{Envelope} = \text{"S3ACOMMIT1"} \,\|\, \text{seal\_hash} \,\|\, \text{parent\_count (1 byte)} \,\|\, \text{parent\_seal\_hashes} \,\|\, \text{committed\_timestamp} \,\|\, \text{message\_bytes}$$
 
 ### 2.3 VcsRefRecord Binary Layout
 

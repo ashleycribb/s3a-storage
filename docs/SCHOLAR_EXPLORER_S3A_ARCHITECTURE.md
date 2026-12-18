@@ -1,13 +1,13 @@
 # S3A System Capabilities & Scholar Explorer Architecture Guide
 
-## Executive Summary: Zero External Database Architecture
+## Executive Summary
 
 The **S3A Storage Architecture** (Spatial-Semantic Storage Architecture) is a high-performance, verifiable, and zero-copy binary storage engine designed for high-density multi-modal telemetry, cognitive provenance, and edge-to-cloud data portability.
 
-**S3A is the standalone, primary database engine for Scholar Explorer.** The architecture has **zero external database dependencies**:
+**S3A archives are the record store for Scholar Explorer.** Durable Object SQLite is the gate's state store.
 * **No DuckDB** (historical DuckDB files `academic.duckdb`, `advisor.duckdb`, and `brain.duckdb` are deprecated legacy formats converted via one-time ingestion into native S3A).
-* **No SQLite, PostgreSQL, Kafka, or external document stores**.
-* All live querying, xAPI 1.0.3 statement logging, cognitive trace auditing, 3D semantic topic exploration, knowledge graph navigation, and client-side browser evaluation execute natively on S3A binary archives (`*.s3a`) and in-memory WebAssembly views (`s3a-wasm-snapshot`).
+* Durable Object SQLite (`s3a-gate`, classes `RepoCoordinator` and `GatehavenVault`) holds gate coordinator state. S3A archives (`*.s3a`) hold the records. PostgreSQL, Kafka, and external document stores are not used.
+* Record queries, xAPI 1.0.3 statement logging, cognitive trace auditing, 3D semantic topic exploration, knowledge graph navigation, and client-side browser evaluation run on S3A binary archives (`*.s3a`) and in-memory WebAssembly views (`s3a-wasm-snapshot`).
 
 ---
 

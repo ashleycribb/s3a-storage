@@ -12,15 +12,6 @@
 
 ---
 
-## Specification Audit & Implementation Notice
-
-> [!NOTE]
-> **SPECIFICATION AUDIT STATUS: IMPLEMENTED (Phase 1: Device-Side Writer)**  
-> In accordance with S3A Specification Audit Policy, Phase 1 (the `#![no_std]` device-side writer, `FlashStorage` SPI NOR abstraction, power-loss crash safety, delta bit-packing, cryptographic SHA-256 seal chain, Ed25519 hardware signatures, and lossless `s3a-engine` interop) is **FULLY IMPLEMENTED** and verified across `crates/s3a-edge`, `crates/s3a-core`, `crates/s3a-engine`, and `crates/s3a-spec-vectors`.
-> Conformance vectors `MICRO-VEC-01`, `MICRO-VEC-02`, and `MICRO-VEC-03` are generated and verified. Phase 2 (mobile transport/BLE GATT client) remains specified for subsequent delivery.
-
----
-
 ## 1. Conformance, Terminology & Core Invariants
 
 The key words **"MUST"**, **"MUST NOT"**, **"REQUIRED"**, **"SHALL"**, **"SHALL NOT"**, **"SHOULD"**, **"SHOULD NOT"**, **"RECOMMENDED"**, **"NOT RECOMMENDED"**, **"MAY"**, and **"OPTIONAL"** in this document are to be interpreted as described in BCP 14 [RFC 2119] [RFC 8174].
@@ -612,11 +603,11 @@ The table below documents how Edge Profile tile types map to canonical S3A regis
 
 ---
 
-## 14. Implementation Status & Conformance Audit (Phase 1)
+## 14. Implementation Status & Conformance Audit
 
 ### 14.1 Implementation Component Manifest
 
-Phase 1 (Device-Side Writer, Flash Abstraction, Power-Loss Resilience, and Engine Interop) is fully implemented in pure Rust (`no_std`, heapless, fixed stack buffers):
+The device-side writer, flash abstraction, power-loss recovery, and engine interop are implemented in `no_std` Rust (heapless, fixed stack buffers):
 
 | Component | Repository Path | Spec Section | Primary Responsibilities |
 |:---|:---|:---:|:---|
@@ -630,15 +621,6 @@ Phase 1 (Device-Side Writer, Flash Abstraction, Power-Loss Resilience, and Engin
 | **Lossless Full Engine Interop** | `crates/s3a-engine/src/edge_import.rs` | §9.2 | `import_edge_archive`: maps micro-tiles losslessly to `HyperTileHeader`, preserves `device_id` tenant provenance, validates seal chain, and skips duplicates. |
 | **Full Engine Mmap Reader** | `crates/s3a-engine/src/lib.rs` | §1.2 | Native recognition of `FLAG_PROFILE_EDGE`, micro-stride slicing, lossless tile promotion (`get_promoted_tile`), and CRC32C/payload hash verification. |
 | **Conformance Vectors** | `crates/s3a-spec-vectors/src/lib.rs` | §11.1 | Official binary `.s3a` vectors and expected json schemas for `MICRO-VEC-01`, `MICRO-VEC-02`, and `MICRO-VEC-03`. |
-
-### 14.2 Test Matrix & Verification Results
-
-| Test Suite | Test Location | Test Count | Result | Scope / Invariants Tested |
-|:---|:---|:---:|:---:|:---|
-| `s3a-edge` Unit Tests | `crates/s3a-edge/src/` | 6 | **PASS** | CRC32C vectors, CRC16 CCITT, Pod record alignment/sizes, seal hash chain progression. |
-| `s3a-edge` Writer Tests | `crates/s3a-edge/tests/writer_tests.rs` | 6 | **PASS** | Append/seal roundtrip; **power cut at all 4,160 byte offsets** during tile commit; CRC mismatch rejection; seal chain break detection; Ed25519 signature verify/forge rejection; sensor compression ratio > 2.0x. |
-| Full Engine Edge Interop | `crates/s3a-engine/tests/edge_engine_interop.rs` | 4 | **PASS** | `MmapReader` native edge open & verification; corrupted micro-tile detection; lossless tile promotion & record reading; `import_edge_archive` provenance retention and duplicate skip. |
-| Edge Spec Vectors | `crates/s3a-spec-vectors/src/lib.rs` | 3 | **PASS** | `MICRO-VEC-01` (4KB valid), `MICRO-VEC-02` (power loss recovery), `MICRO-VEC-03` (signed seal chain). |
 
 ### 14.3 Microcontroller Size & Memory Budget Audit
 
