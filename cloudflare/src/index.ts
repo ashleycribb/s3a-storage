@@ -5,22 +5,20 @@
 //! - src/sandbox.ts: Cloudflare Sandbox Container integration
 //! - src/models.ts: Workers AI & model calling interface
 //! - src/do/RepoCoordinator.ts: RepoCoordinator Durable Object
-//! - src/workflow/AgentTask.ts: AgentTaskWorkflow autonomous execution engine
 //! - src/ui/: Shared application shell and server-rendered pages
 //! - src/routes/: API and UI routing handlers
 
-import type { Env, AgentTaskParams } from "./types";
+import type { Env } from "./types";
 import { Sandbox, ContainerProxy, proxyToSandbox } from "./sandbox";
 import { RepoCoordinator } from "./do/RepoCoordinator";
 import { GatehavenVault } from "./do/GatehavenVault";
-import { AgentTaskWorkflow } from "./workflow/AgentTask";
 import { handleAPIRoutes } from "./routes/api";
 import { handleGatehavenRoutes } from "./routes/gatehaven";
 import { handleUIRoutes } from "./routes/ui";
 
-// Re-export required Durable Objects & Workflows for Cloudflare Workers runtime
-export { Sandbox, ContainerProxy, RepoCoordinator, GatehavenVault, AgentTaskWorkflow };
-export type { Env, AgentTaskParams };
+// Re-export required Durable Objects for Cloudflare Workers runtime
+export { Sandbox, ContainerProxy, RepoCoordinator, GatehavenVault };
+export type { Env };
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {

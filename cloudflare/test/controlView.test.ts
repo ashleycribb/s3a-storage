@@ -13,7 +13,7 @@ test("public control view has exactly paused and status", () => {
     paused_reason: "Manual pause via /control",
     paused_at: 1794790515729,
     scheduler_status: "active",
-  }, Date.now());
+  });
   assert.deepEqual(Object.keys(v).sort(), ["paused", "status"]);
   assert.equal(v.paused, true);
   assert.equal(v.status, "active");
@@ -21,7 +21,7 @@ test("public control view has exactly paused and status", () => {
 });
 
 test("nothing stored: no invented identity or timestamp", () => {
-  const v = publicControlView({ paused: false }, 1234);
+  const v = publicControlView({ paused: false });
   assert.deepEqual(Object.keys(v).sort(), ["paused", "status"]);
   assert.equal(v.paused, false);
   assert.equal(v.status, "idle");

@@ -51,12 +51,6 @@ binding = "BROWSER"
 binding = "EVIDENCE_BUCKET"
 bucket_name = "s3a-evidence"
 
-# Cloudflare Workflows for autonomous agent task lifecycle
-[[workflows]]
-name = "agent-task-workflow"
-binding = "AGENT_WORKFLOW"
-class_name = "AgentTaskWorkflow"
-
 # Cron triggers for autonomous scheduling every 5 minutes
 [triggers]
 crons = ["*/5 * * * *"]

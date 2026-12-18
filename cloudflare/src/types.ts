@@ -9,7 +9,6 @@ export interface Env {
   AI: any;
   BROWSER: any;
   EVIDENCE_BUCKET: R2Bucket;
-  AGENT_WORKFLOW: Workflow<AgentTaskParams>;
   GITHUB_TOKEN?: string;
   AGENT_ED25519_KEY?: string;
   OLLAMA_BASE_URL?: string;
@@ -37,22 +36,6 @@ export interface OperationRecord {
   error?: string;
   metadata?: Record<string, any>;
 }
-
-export interface AgentTaskParams {
-  projectId: string;
-  taskId: string;
-  agentId: string;
-  taskTitle: string;
-  taskDescription: string;
-  filesAllowed: string[];
-  tests?: string;
-  riskLevel?: "low" | "high";
-  githubIssueNumber?: number;
-  feedback?: string;
-  opId?: string;
-  idempotencyKey?: string;
-}
-
 
 export interface StoredRecord {
   record_id: string;
@@ -305,15 +288,6 @@ export interface RehearsalConsoleError {
 // ----------------------------------------------------------------------------
 // S3A Rehearsal: Tournament Format Registry & Configurable Event Options
 // ----------------------------------------------------------------------------
-export type TournamentFormatType =
-  | "single_elimination"
-  | "double_elimination"
-  | "round_robin"
-  | "swiss"
-  | "groups_playoffs"
-  | "battle_royale"
-  | "custom";
-
 export interface FormatWinCondition {
   type: "first_to_n" | "points_threshold" | "most_wins" | "placement_score";
   target?: number;
@@ -540,12 +514,6 @@ export interface AgentCoordinationPlan {
   created_at: number;
 }
 
-export interface DailyLimits {
-  max_tasks_per_day: number;
-  max_llm_calls_per_day: number;
-  max_sandbox_minutes_per_day: number;
-}
-
 export interface DailyUsage {
   date: string;
   tasks_started: number;
@@ -628,23 +596,6 @@ export interface TaskTrace {
 export interface BreadcrumbItem {
   label: string;
   url?: string;
-}
-
-export interface RenderViewOptions {
-  projectId?: string;
-  activeTab?: string;
-  breadcrumbs?: BreadcrumbItem[];
-  selectedTaskId?: string;
-  selectedCrId?: string;
-  selectedRunId?: string;
-  statusData?: any;
-  controlData?: any;
-  budgetData?: BudgetStatus;
-  tasks?: TaskItem[];
-  changeRequests?: ChangeRequest[];
-  registeredAgents?: RegisteredAgent[];
-  actionRuns?: any[];
-  error?: string;
 }
 
 export function formatPREvidenceComment(
@@ -895,19 +846,5 @@ export interface ProjectRegistryItem {
   active_agent?: string;
   active_task?: string;
   status?: "active" | "archived" | "in_setup";
-}
-
-export interface CreateProjectRequest {
-  prompt: string;
-  name?: string;
-  id?: string;
-  slug?: string;
-  template?: "micro_saas" | "fix_repo" | "threejs_site" | "custom";
-}
-
-export interface CreateProjectResult {
-  success: boolean;
-  message: string;
-  project: ProjectRegistryItem;
 }
 

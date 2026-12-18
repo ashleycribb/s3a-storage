@@ -24,7 +24,6 @@ import type {
   RegisteredAgent,
   OperationRecord,
   OperationStatus,
-  DailyLimits,
   DailyUsage,
   ActionKind,
   LedgerRecord,
@@ -188,9 +187,6 @@ export class RepoCoordinator implements DurableObject {
     lastTs: number;
     forkRepo?: string;
   }> = new Map();
-  private swarmActive: boolean = false;
-  private swarmStartTime: number = 0;
-  private swarmStartCommits: number = 0;
 
   constructor(state: DurableObjectState, env: Env) {
     this.state = state;
@@ -224,31 +220,6 @@ export class RepoCoordinator implements DurableObject {
       await this.state.storage.put(key, usage);
     }
     return usage;
-  }
-
-  private async getDailyLimits(): Promise<DailyLimits> {
-    let limits = await this.state.storage.get<DailyLimits>("daily_limits");
-    if (!limits) {
-      limits = { max_tasks_per_day: 20, max_llm_calls_per_day: 100, max_sandbox_minutes_per_day: 60 };
-      await this.state.storage.put("daily_limits", limits);
-    }
-    return limits;
-  }
-
-  private async checkBudget(): Promise<{ ok: boolean; reason?: string; usage: DailyUsage; limits: DailyLimits }> {
-    const usage = await this.getDailyUsage();
-    const limits = await this.getDailyLimits();
-
-    if (usage.tasks_started >= limits.max_tasks_per_day) {
-      return { ok: false, reason: `Daily task limit reached (${usage.tasks_started}/${limits.max_tasks_per_day})`, usage, limits };
-    }
-    if (usage.llm_calls >= limits.max_llm_calls_per_day) {
-      return { ok: false, reason: `Daily LLM call limit reached (${usage.llm_calls}/${limits.max_llm_calls_per_day})`, usage, limits };
-    }
-    if (usage.sandbox_minutes >= limits.max_sandbox_minutes_per_day) {
-      return { ok: false, reason: `Daily sandbox minute limit reached (${usage.sandbox_minutes}/${limits.max_sandbox_minutes_per_day})`, usage, limits };
-    }
-    return { ok: true, usage, limits };
   }
 
   private async recordUsage(type: "task" | "llm" | "sandbox", amount: number = 1): Promise<void> {
@@ -603,7 +574,7 @@ export class RepoCoordinator implements DurableObject {
       paused_reason: await this.state.storage.get<string>("autonomous_paused_reason"),
       paused_at: await this.state.storage.get<number>("autonomous_paused_at"),
       scheduler_status: await this.state.storage.get<string>("scheduler_status"),
-    }, Date.now());
+    });
 
     return new Response(JSON.stringify(view), {
       headers: { "Content-Type": "application/json" }
@@ -1622,10 +1593,6 @@ Apply the requested fixes for ${targetFile} ensuring standard valid syntax and z
     this.agentStates.set(agentId, s);
   }
 
-  private getOrInitAgentStates() {
-    // Keep agentStates clean for real registered agents
-  }
-
   private async getOrInitTasks(): Promise<TaskItem[]> {
     let tasks = await this.state.storage.get<TaskItem[]>("brakets_tasks");
     if (!tasks) {
@@ -1636,14 +1603,6 @@ Apply the requested fixes for ${targetFile} ensuring standard valid syntax and z
       }
       await this.state.storage.put("brakets_tasks", tasks || []);
     }
-    // Filter out any legacy dummy/demo tasks
-    if (tasks && tasks.length > 0) {
-      const filtered = tasks.filter(t => !["TASK-101", "TASK-102", "TASK-103", "TASK-104"].includes(t.id));
-      if (filtered.length !== tasks.length) {
-        tasks = filtered;
-        await this.state.storage.put("brakets_tasks", tasks);
-      }
-    }
     const lastSync = await this.state.storage.get<number>("github_issues_last_sync");
     if (this.env.GITHUB_TOKEN && (!lastSync || Date.now() - lastSync > 60000)) {
       try {
@@ -1651,117 +1610,7 @@ Apply the requested fixes for ${targetFile} ensuring standard valid syntax and z
       } catch (e) {}
     }
 
-    // Remediation: Ensure CR-283-17jw is reopened as failed_verification and merge claim reverted
-    const cr283 = await this.state.storage.get<ChangeRequest>("cr:CR-283-17jw");
-    if (cr283 && cr283.status !== "failed_verification") {
-      cr283.status = "failed_verification";
-      cr283.resolved_at = undefined;
-      cr283.human_rationale = "Reopened as failed_verification: test_exit_code is non-zero (254) and commit_sha is reused from another task. Merge claim reverted.";
-      await this.state.storage.put("cr:CR-283-17jw", cr283);
-    }
-
-    // Remediation: Clean queue - move CR-FINDING-CREATEERRORS-8-cui5 to failed_verification
-    const crCreateErrors = await this.state.storage.get<ChangeRequest>("cr:CR-FINDING-CREATEERRORS-8-cui5");
-    if (crCreateErrors && crCreateErrors.status !== "failed_verification") {
-      crCreateErrors.status = "failed_verification";
-      crCreateErrors.resolved_at = crCreateErrors.resolved_at || Date.now();
-      crCreateErrors.human_rationale = "Failed Verification: build checks failed (exit code 254) and commit_sha 3df6448db2 is reused from another task.";
-      await this.state.storage.put("cr:CR-FINDING-CREATEERRORS-8-cui5", crCreateErrors);
-    }
-
-    // Remediation Requirement 4: Close CR #82 / CR-401-fbui as failed_verification (keep record)
-    const cr401 = await this.state.storage.get<ChangeRequest>("cr:CR-401-fbui");
-    if (cr401 && cr401.status !== "failed_verification") {
-      cr401.status = "failed_verification";
-      cr401.resolved_at = cr401.resolved_at || Date.now();
-      cr401.human_rationale = "Closed as failed_verification: sandbox_build exit 254 (ENOENT /workspace/package.json) and commit 3df6448 reused.";
-      await this.state.storage.put("cr:CR-401-fbui", cr401);
-    }
-
     if (tasks && tasks.length > 0) {
-      const task283 = tasks.find(t => t.id === "TASK-283");
-      if (task283 && (task283.status === "merged" || task283.change_request_id === "CR-283-17jw" || task283.files_allowed.length > 0)) {
-        task283.files_allowed = [];
-        task283.risk_level = "review";
-        if (task283.status === "merged") {
-          task283.status = "open";
-          task283.change_request_id = undefined;
-          task283.claimed_by = undefined;
-          task283.claimed_at = undefined;
-        }
-        await this.state.storage.put("brakets_tasks", tasks);
-      }
-
-      const taskCreateErrors = tasks.find(t => t.id === "TASK-FINDING-CREATEERRORS-8");
-      if (taskCreateErrors && (taskCreateErrors.status === "in_review" || taskCreateErrors.status === "claimed" || taskCreateErrors.change_request_id === "CR-FINDING-CREATEERRORS-8-cui5")) {
-        taskCreateErrors.status = "open";
-        taskCreateErrors.change_request_id = undefined;
-        taskCreateErrors.claimed_by = undefined;
-        taskCreateErrors.claimed_at = undefined;
-        await this.state.storage.put("brakets_tasks", tasks);
-      }
-
-      // Ensure TASK-680 (newest human-filed Brakets issue) has real files_allowed and is reopened if CR failed verification
-      const op680 = await this.state.storage.get<OperationRecord>("op_task:TASK-680");
-      if (op680 && (op680.status === "accepted" || op680.status === "running")) {
-        await this.state.storage.delete("op_task:TASK-680");
-      }
-
-      const task680 = tasks.find(t => t.id === "TASK-680");
-      if (task680) {
-        if (!task680.files_allowed || task680.files_allowed.length === 0) {
-          task680.files_allowed = [
-            "demo/brakets-bracket/packages/core/src/tournament.ts",
-            "demo/brakets-bracket/lib/mock-api.ts"
-          ];
-        }
-        task680.risk_level = "low";
-        let shouldReopen680 = false;
-        if (task680.change_request_id) {
-          const linkedCr = await this.state.storage.get<ChangeRequest>(`cr:${task680.change_request_id}`);
-          if (!linkedCr || linkedCr.status === "failed_verification" || linkedCr.status === "rejected") {
-            shouldReopen680 = true;
-          }
-        }
-        if (task680.status !== "open" && (shouldReopen680 || !task680.change_request_id)) {
-          task680.status = "open";
-          task680.change_request_id = undefined;
-          task680.claimed_by = undefined;
-          task680.claimed_at = undefined;
-        }
-        await this.state.storage.put("brakets_tasks", tasks);
-      }
-
-      // Remediation Requirement 4: Reopen TASK-401 with corrected scope (never auth)
-      const op401 = await this.state.storage.get<OperationRecord>("op_task:TASK-401");
-      if (op401 && (op401.status === "accepted" || op401.status === "running")) {
-        await this.state.storage.delete("op_task:TASK-401");
-      }
-
-      const task401 = tasks.find(t => t.id === "TASK-401" || t.github_issue_number === 401 || (t.title && t.title.toLowerCase().includes("visual review error")));
-      if (task401) {
-        let shouldReopen = false;
-        if (task401.change_request_id) {
-          const linkedCr = await this.state.storage.get<ChangeRequest>(`cr:${task401.change_request_id}`);
-          if (!linkedCr || linkedCr.status === "failed_verification" || linkedCr.status === "rejected") {
-            shouldReopen = true;
-          }
-        }
-        if (task401.status !== "open" || shouldReopen || (task401.files_allowed && task401.files_allowed.some(f => f.includes("api/auth")))) {
-          task401.status = "open";
-          task401.change_request_id = undefined;
-          task401.claimed_by = undefined;
-          task401.claimed_at = undefined;
-          task401.files_allowed = [
-            "demo/brakets-bracket/brand/design-tokens.json",
-            "demo/brakets-bracket/components/MatchScoreForm.tsx"
-          ];
-          task401.risk_level = "low";
-          task401.description = "Fix visual review errors in design tokens and match components. files_allowed: [demo/brakets-bracket/brand/design-tokens.json, demo/brakets-bracket/components/MatchScoreForm.tsx]";
-          await this.state.storage.put("brakets_tasks", tasks);
-        }
-      }
-
       for (const t of tasks) {
         if (!t.files_allowed || t.files_allowed.length === 0) {
           const scoped = deriveTaskScoping(t.title, t.description);
@@ -3403,106 +3252,6 @@ Apply the requested fixes for ${targetFile} ensuring standard valid syntax and z
         }
         return new Response(JSON.stringify({ error: "Task not found" }), { status: 404, headers: { "Content-Type": "application/json" } });
       }
-      case "reopen-cr-283":
-      case "reopen-failed-verification": {
-        const targetCrId = pathParts[3] || "CR-283-17jw";
-        const cr = await this.state.storage.get<ChangeRequest>(`cr:${targetCrId}`);
-        if (!cr) {
-          return new Response(JSON.stringify({ error: `CR ${targetCrId} not found` }), { status: 404, headers: { "Content-Type": "application/json" } });
-        }
-        cr.status = "failed_verification";
-        cr.resolved_at = undefined;
-        cr.human_rationale = "Reopened as failed_verification: test_exit_code is non-zero (254) and commit_sha is reused from another task. Merge claim reverted.";
-        await this.state.storage.put(`cr:${targetCrId}`, cr);
-
-        const tasks = await this.getOrInitTasks();
-        const task = tasks.find(t => t.id === cr.task_id);
-        if (task) {
-          task.files_allowed = [];
-          task.risk_level = "review";
-          task.status = "open";
-          task.change_request_id = undefined;
-          task.claimed_by = undefined;
-          task.claimed_at = undefined;
-          await this.state.storage.put("brakets_tasks", tasks);
-        }
-
-        return new Response(JSON.stringify({ status: "reopened_failed_verification", cr, task }), {
-          headers: { "Content-Type": "application/json" }
-        });
-      }
-      case "rerun-task-283":
-      case "rerun-review-task": {
-        // Reopen CR-283-17jw as failed_verification and revert merge claim
-        const cr283 = await this.state.storage.get<ChangeRequest>("cr:CR-283-17jw");
-        if (cr283) {
-          cr283.status = "failed_verification";
-          cr283.resolved_at = undefined;
-          cr283.human_rationale = "Reopened as failed_verification: test_exit_code is non-zero (254) and commit_sha is reused from another task. Merge claim reverted.";
-          await this.state.storage.put("cr:CR-283-17jw", cr283);
-        }
-
-        const tasks = await this.getOrInitTasks();
-        let task283 = tasks.find(t => t.id === "TASK-283");
-        if (!task283) {
-          task283 = {
-            id: "TASK-283",
-            title: "Brakets code health review",
-            description: "Review all of plat-gaming / demo-brackets-bracket for: bugs, dead code, slow queries (N+1), missing tests, accessibility/contrast, security smells, and duplicated logic. files_allowed: [] (read-only review)",
-            files_allowed: [],
-            tests: "npm run build",
-            risk_level: "review",
-            status: "open",
-          };
-          tasks.push(task283);
-        } else {
-          task283.files_allowed = [];
-          task283.risk_level = "review";
-          task283.status = "open";
-          task283.change_request_id = undefined;
-          task283.claimed_by = undefined;
-          task283.claimed_at = undefined;
-        }
-        await this.state.storage.put("brakets_tasks", tasks);
-
-        // Run read-only review with gate-agent
-        const gateAgent = await this.getGateAgentIdentity();
-        task283.status = "claimed";
-        task283.claimed_by = gateAgent.agent_id;
-        task283.claimed_at = Date.now();
-        await this.state.storage.put("brakets_tasks", tasks);
-
-        const opId = `op_sched_task-283_${Date.now()}`;
-        const idempotencyKey = `wf_TASK-283_${gateAgent.agent_id}_${Date.now()}`;
-        const opRecord: OperationRecord = {
-          op_id: opId,
-          idempotency_key: idempotencyKey,
-          task_id: "TASK-283",
-          agent_id: gateAgent.agent_id,
-          status: "accepted",
-          started: Date.now(),
-        };
-        await this.saveOperation(opRecord);
-        await this.state.storage.delete("trace:TASK-283");
-
-        const reviewResult = await this.executeGateAgentReviewLoop(
-          projectId,
-          task283,
-          opId,
-          idempotencyKey,
-          gateAgent
-        );
-
-        return new Response(JSON.stringify({
-          status: "ok",
-          message: "TASK-283 re-run as read-only. CR-283-17jw reopened as failed_verification with merge claim reverted.",
-          cr_283: cr283,
-          task_283: task283,
-          review_result: reviewResult,
-        }, null, 2), {
-          headers: { "Content-Type": "application/json" }
-        });
-      }
       case "ledger":
 
         if (pathParts[3] === "config" && request.method === "POST") {
@@ -5086,71 +4835,6 @@ fi
         "Cache-Control": "no-cache, no-store, must-revalidate",
         "Access-Control-Allow-Origin": "*",
       },
-    });
-  }
-
-  // --------------------------------------------------------------------------
-  // Start Swarm Handler (POST /project/:id/swarm)
-  // --------------------------------------------------------------------------
-  private async handleStartSwarm(request: Request, projectId: string): Promise<Response> {
-    this.getOrInitAgentStates();
-    this.swarmActive = true;
-    this.swarmStartTime = Date.now();
-    let initialCommits = 0;
-    for (const a of this.agentStates.values()) initialCommits += a.commits;
-    this.swarmStartCommits = initialCommits;
-
-    const runSwarmAsync = async () => {
-      // Real software engineering modules and scopes
-      const taskModules = [
-        "Refactoring MatchCard tournament layout [components/MatchCard.tsx]",
-        "Updating neon accent tokens [brand/design-tokens.json]",
-        "Seeding 16-team tournament bracket fixtures [fixtures/bracket-fixtures.ts]",
-        "Configuring live stream presence feed [fixtures/bracket-fixtures.ts]",
-        "Optimizing Hilbert-curve tile locality index [crates/s3a-engine]",
-        "Synthesizing autonomous repair diff TS2322 [components/MatchCard.tsx]",
-        "Auditing empirical claim assertions [records/claims]",
-        "Benchmarking disjoint partition commits [records/agent_*]",
-        "Exporting WASM delta snapshot [crates/s3a-wasm-snapshot]",
-        "Validating Ed25519 commit envelope signatures [crypto.subtle]",
-      ];
-
-      // Phase 1: All 200 agents analyzing scope and working
-      for (let i = 1; i <= 200; i++) {
-        const id = `agent-${i.toString().padStart(3, "0")}`;
-        const task = taskModules[(i - 1) % taskModules.length];
-        this.updateAgentState(id, {
-          status: "working",
-          task,
-          forkRepo: `s3a-agent-${id}`,
-        });
-      }
-
-      await new Promise(r => setTimeout(r, 600));
-
-      // Phase 2: Agents submitting signed commits to their Artifacts fork repos
-      for (let i = 1; i <= 200; i++) {
-        const id = `agent-${i.toString().padStart(3, "0")}`;
-        this.updateAgentState(id, {
-          status: "pushing",
-          task: `Pushing signed commits to s3a-agent-${id}`,
-        });
-      }
-
-      await new Promise(r => setTimeout(r, 800));
-
-      this.swarmActive = false;
-    };
-
-    runSwarmAsync().catch(console.error);
-
-    return new Response(JSON.stringify({
-      status: "started",
-      agents: 200,
-      message: "Swarm run of 200 agents initiated across repository modules",
-    }), {
-      status: 202,
-      headers: { "Content-Type": "application/json" },
     });
   }
 
@@ -7151,17 +6835,6 @@ Agents may propose the page or business logic in a Change Request (PR). Human su
   public async getSpawnedAgents(projectId: string): Promise<SpawnedHelperAgent[]> {
     const list = await this.state.storage.get<SpawnedHelperAgent[]>(`spawned_agents:${projectId}`);
     return list || [];
-  }
-
-  public async saveSpawnedAgent(projectId: string, agent: SpawnedHelperAgent): Promise<void> {
-    const list = await this.getSpawnedAgents(projectId);
-    const existingIdx = list.findIndex(a => a.id === agent.id);
-    if (existingIdx >= 0) {
-      list[existingIdx] = agent;
-    } else {
-      list.push(agent);
-    }
-    await this.state.storage.put(`spawned_agents:${projectId}`, list);
   }
 
   private async handleGetAgentCoordination(projectId: string): Promise<Response> {

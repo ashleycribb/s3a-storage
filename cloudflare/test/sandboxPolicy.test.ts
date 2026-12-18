@@ -96,7 +96,7 @@ test("a failing destroy is reported but does not hide the result", async () => {
 const src = (p: string) => readFileSync(new URL(`../src/${p}`, import.meta.url), "utf8");
 
 test("every direct getSandbox() call sets sleepAfter; the rest go through withTaskSandbox", () => {
-  for (const file of ["do/RepoCoordinator.ts", "workflow/AgentTask.ts", "routes/api.ts"]) {
+  for (const file of ["do/RepoCoordinator.ts", "routes/api.ts"]) {
     const text = src(file);
     for (const m of text.matchAll(/=\s*getSandbox\(/g)) {
       const window = text.slice(m.index!, m.index! + 400);
@@ -106,7 +106,7 @@ test("every direct getSandbox() call sets sleepAfter; the rest go through withTa
 });
 
 test("sandbox_build callers use a per-task sandbox, not the shared preview id", () => {
-  for (const file of ["do/RepoCoordinator.ts", "workflow/AgentTask.ts"]) {
+  for (const file of ["do/RepoCoordinator.ts"]) {
     const text = src(file);
     assert.match(text, /withTaskSandbox\(getSandbox, this\.env\.Sandbox, taskSandboxId\(/);
     assert.doesNotMatch(text, /getSandbox\(this\.env\.Sandbox, `s3a-preview-/);

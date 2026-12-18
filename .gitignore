@@ -29,3 +29,4 @@ crates/s3a-harness/agents/
 # Wrangler local dev secrets and state
 cloudflare/.dev.vars
 cloudflare/.wrangler/
+cloudflare/worker-configuration.d.ts

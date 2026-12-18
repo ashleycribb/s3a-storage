@@ -301,15 +301,3 @@ export function validateTraceEntry(entry: TraceValidationOptions): { valid: bool
 
   return { valid: true };
 }
-
-/**
- * Convenience helper to validate an action performed by a specific agent role.
- */
-export function validateRoleAction(role: string, verb: string, patch?: string): { valid: boolean; error?: string } {
-  return validateTraceEntry({
-    actor: { id: `agent-${role}`, role, type: "ai" },
-    verb,
-    role,
-    patch,
-  });
-}
