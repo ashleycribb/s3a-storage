@@ -96,7 +96,7 @@ pub fn run_doctor(
     checks.push(model_check);
 
     // 3. Store Reachability Check
-    let store_check = match store.list_academic_verbs() {
+    let store_check = match store.list_verbs() {
         Ok(verbs) => CheckResult {
             name: "Store Reachability".to_string(),
             passed: true,

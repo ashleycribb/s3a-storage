@@ -161,7 +161,7 @@ fn test_tool_call_logs_inputs_hash_and_result_hash_provenance() {
     let session_str = s3a_harness::uuid_pair_to_string(ctx.session_uuid);
     let timeline = ctx
         .store
-        .get_researcher_timeline(None, Some(&session_str), Some(10))
+        .get_actor_timeline(None, Some(&session_str), Some(10))
         .expect("Get timeline");
 
     assert!(
