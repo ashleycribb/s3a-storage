@@ -143,7 +143,7 @@ fn test_e2e_harness_lrs_store_statements_and_timeline() {
     let store = LrsStore::new(&endpoint, None, None, false);
 
     // 1. List academic verbs
-    let verbs = store.list_academic_verbs().unwrap();
+    let verbs = store.list_verbs().unwrap();
     assert!(!verbs.is_empty());
     assert!(verbs.iter().any(|v| v["label"] == "reviewed"));
 
@@ -173,7 +173,7 @@ fn test_e2e_harness_lrs_store_statements_and_timeline() {
 
     // 3. Query researcher timeline back from the server
     let timeline = store
-        .get_researcher_timeline(None, Some(session_uuid), None)
+        .get_actor_timeline(None, Some(session_uuid), None)
         .unwrap();
     assert_eq!(
         timeline.len(),

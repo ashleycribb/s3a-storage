@@ -488,7 +488,7 @@ fn test_learnmcp_tools_with_local_store() {
     let local_store = LocalStore::new(&db_path, false);
 
     // 1. List academic verbs
-    let verbs = local_store.list_academic_verbs().unwrap();
+    let verbs = local_store.list_verbs().unwrap();
     assert!(!verbs.is_empty());
     assert!(verbs.iter().any(|v| v["label"] == "reviewed"));
     assert!(verbs.iter().any(|v| v["label"] == "ta-approved-draft"));
@@ -523,7 +523,7 @@ fn test_learnmcp_tools_with_local_store() {
 
     // 4. Get researcher timeline
     let timeline = local_store
-        .get_researcher_timeline(None, Some(session_uuid_str), None)
+        .get_actor_timeline(None, Some(session_uuid_str), None)
         .unwrap();
     assert_eq!(timeline.len(), 1);
     assert_eq!(timeline[0]["actor_type"], "human");

@@ -649,7 +649,7 @@ impl S3AMcpDispatcher {
                     Err(e) => Ok((format!("Failed to get session context: {}", e), true)),
                 }
             }
-            "list_academic_verbs" => match self.store.list_academic_verbs() {
+            "list_academic_verbs" => match self.store.list_verbs() {
                 Ok(verbs) => Ok((
                     serde_json::to_string_pretty(&verbs).unwrap_or_default(),
                     false,
@@ -660,7 +660,7 @@ impl S3AMcpDispatcher {
                 let parsed: GetResearcherTimelineArgs = serde_json::from_value(args.clone())
                     .map_err(|e| json!({ "code": -32602, "message": format!("Invalid arguments: {}", e) }))?;
 
-                match self.store.get_researcher_timeline(
+                match self.store.get_actor_timeline(
                     parsed.agent_id.as_deref(),
                     parsed.session_id.as_deref(),
                     parsed.limit,
