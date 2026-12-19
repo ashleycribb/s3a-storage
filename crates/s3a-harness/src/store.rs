@@ -66,10 +66,10 @@ pub trait Store: Send + Sync {
     fn get_session_context(&self, session_id: &str) -> Result<Value, StoreError>;
 
     /// Lists all registered academic/research verbs supported by the profile.
-    fn list_academic_verbs(&self) -> Result<Vec<Value>, StoreError>;
+    fn list_verbs(&self) -> Result<Vec<Value>, StoreError>;
 
     /// Retrieves an ordered timeline of researcher decisions and AI reasoning steps.
-    fn get_researcher_timeline(
+    fn get_actor_timeline(
         &self,
         agent_id: Option<&str>,
         session_id: Option<&str>,
@@ -255,7 +255,7 @@ impl Store for LocalStore {
         }))
     }
 
-    fn list_academic_verbs(&self) -> Result<Vec<Value>, StoreError> {
+    fn list_verbs(&self) -> Result<Vec<Value>, StoreError> {
         let verbs = SCHOLAR_VERBS
             .iter()
             .map(|v| {
@@ -270,7 +270,7 @@ impl Store for LocalStore {
         Ok(verbs)
     }
 
-    fn get_researcher_timeline(
+    fn get_actor_timeline(
         &self,
         agent_id: Option<&str>,
         session_id: Option<&str>,
@@ -518,7 +518,7 @@ impl Store for LrsStore {
         }))
     }
 
-    fn list_academic_verbs(&self) -> Result<Vec<Value>, StoreError> {
+    fn list_verbs(&self) -> Result<Vec<Value>, StoreError> {
         let verbs = SCHOLAR_VERBS
             .iter()
             .map(|v| {
@@ -533,7 +533,7 @@ impl Store for LrsStore {
         Ok(verbs)
     }
 
-    fn get_researcher_timeline(
+    fn get_actor_timeline(
         &self,
         agent_id: Option<&str>,
         session_id: Option<&str>,

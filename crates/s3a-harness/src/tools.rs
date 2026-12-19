@@ -1499,10 +1499,10 @@ mod tests {
         fn get_session_context(&self, _session_id: &str) -> Result<Value, StoreError> {
             Ok(json!({}))
         }
-        fn list_academic_verbs(&self) -> Result<Vec<Value>, StoreError> {
+        fn list_verbs(&self) -> Result<Vec<Value>, StoreError> {
             Ok(vec![])
         }
-        fn get_researcher_timeline(
+        fn get_actor_timeline(
             &self,
             _agent_id: Option<&str>,
             _session_id: Option<&str>,
