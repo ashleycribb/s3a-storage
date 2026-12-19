@@ -7,7 +7,9 @@ use serde_json::json;
 
 use s3a_core::ADDON_EDU;
 use s3a_engine::S3ACrudEngine;
-use s3a_harness::{LocalStore, ResearchLoopEngine, Sandbox, SrsContainerManager, Store};
+use s3a_harness::{
+    LocalStore, ResearchLoopEngine, Sandbox, ScholarLoopExt, SrsContainerManager, Store,
+};
 use s3a_pack_scholar::SrsWorkspaceRecord;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {

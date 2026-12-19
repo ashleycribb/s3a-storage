@@ -7,7 +7,7 @@ use std::time::Instant;
 use s3a_engine::S3ACrudEngine;
 use s3a_harness::{
     parse_profile_id, profile_for, EpistemicConfidenceTier, LocalStore, LrsStore, Profile,
-    ResearchLoopEngine, S3AMcpDispatcher, Sandbox, SrsContainerManager, Store,
+    ResearchLoopEngine, S3AMcpDispatcher, Sandbox, ScholarLoopExt, SrsContainerManager, Store,
 };
 use s3a_pack_scholar::SrsWorkspaceRecord;
 
