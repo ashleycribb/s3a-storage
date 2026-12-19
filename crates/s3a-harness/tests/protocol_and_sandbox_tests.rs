@@ -226,10 +226,7 @@ fn test_protocol_version_negotiation() {
     let parsed: serde_json::Value = serde_json::from_str(&resp).unwrap();
 
     assert_eq!(parsed["result"]["protocolVersion"], "2024-11-05");
-    assert_eq!(
-        parsed["result"]["serverInfo"]["name"],
-        "s3a-academic-harness"
-    );
+    assert_eq!(parsed["result"]["serverInfo"]["name"], "s3a-harness");
 }
 
 #[test]

@@ -413,7 +413,7 @@ mod tests {
         // 1. Initialize
         let init_req = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05"}}"#;
         let init_resp = S3AMcpDispatcher::handle_request(init_req, path_str, scholar).unwrap();
-        assert!(init_resp.contains("s3a-academic-harness"));
+        assert!(init_resp.contains("s3a-harness"));
 
         // 2. Tools List
         let list_req = r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#;

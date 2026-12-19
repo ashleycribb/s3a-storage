@@ -151,7 +151,7 @@ fn print_usage() {
     println!("    --profile <id>                      Required domain profile (scholar, admin_office, bookkeeping, maintenance, reseller). No default");
     println!("    --root <dir>                        Sandbox root directory (default: current directory)");
     println!("    --read-only                         Enforce read-only mode (rejects writes)");
-    println!("    --db <filename>                     Default S3A database filename inside root (default: scholar_lab.s3a)");
+    println!("    --db <filename>                     Default S3A database filename inside root (default: harness.s3a)");
     println!("    --lrs-endpoint <url>                Optional remote LRS HTTP endpoint (e.g. http://127.0.0.1:8080)");
     println!("    --allow-insecure-http               Allow HTTP connection to non-localhost remote hosts");
     println!("    --lrs-user <username>               LRS Basic auth username");
@@ -224,7 +224,7 @@ fn take_profile_value(
 fn run_mcp_server(args: &[String]) {
     let mut root_dir = PathBuf::from(".");
     let mut read_only = false;
-    let mut db_filename = "scholar_lab.s3a".to_string();
+    let mut db_filename = "harness.s3a".to_string();
     let mut profile_raw: Option<String> = None;
     let mut profile_missing_value = false;
     let mut lrs_endpoint: Option<String> = None;
@@ -753,7 +753,7 @@ fn run_agent_cli(args: &[String]) {
     let mut task_goal = "Synthesize literature and perform preflight checks".to_string();
     let mut use_mock = false;
     let mut model_url = "http://localhost:11434/v1".to_string();
-    let mut db_filename = "scholar_lab.s3a".to_string();
+    let mut db_filename = "harness.s3a".to_string();
     let mut lrs_endpoint: Option<String> = None;
     let mut lrs_user: Option<String> = None;
     let mut lrs_pass: Option<String> = None;
@@ -1000,7 +1000,7 @@ fn resume_agent_cli(args: &[String]) {
     let mut decision_text = "Approved by human supervisor".to_string();
     let mut root_dir = PathBuf::from(".");
     let mut config_path = PathBuf::from("agents/scholar_reviewer.toml");
-    let mut db_filename = "scholar_lab.s3a".to_string();
+    let mut db_filename = "harness.s3a".to_string();
     let mut profile_raw: Option<String> = None;
     let mut profile_missing_value = false;
 
@@ -1191,7 +1191,7 @@ fn run_doctor_cli(args: &[String]) {
     let mut root_dir = PathBuf::from(".");
     let mut use_mock = false;
     let mut model_url = "http://localhost:11434/v1".to_string();
-    let mut db_filename = "scholar_lab.s3a".to_string();
+    let mut db_filename = "harness.s3a".to_string();
     let mut lrs_endpoint: Option<String> = None;
     let mut json_output = false;
     let mut profile_raw: Option<String> = None;
@@ -1542,7 +1542,7 @@ fn run_eval_cli(args: &[String]) {
     let mut root_dir = PathBuf::from(".");
     let mut use_mock = false;
     let mut model_url = "http://localhost:11434/v1".to_string();
-    let mut db_filename = "scholar_lab.s3a".to_string();
+    let mut db_filename = "harness.s3a".to_string();
     let mut json_output = false;
     let mut profile_raw: Option<String> = None;
     let mut profile_missing_value = false;
