@@ -126,7 +126,7 @@
           "properties": {},
           "type": "object"
         },
-        "name": "list_academic_verbs"
+        "name": "list_verbs"
       },
       {
         "description": "Retrieve an ordered timeline of researcher decisions and AI reasoning steps",
@@ -147,7 +147,7 @@
           },
           "type": "object"
         },
-        "name": "get_researcher_timeline"
+        "name": "get_actor_timeline"
       },
       {
         "description": "Evaluate preflight hallucination risk on a candidate draft before emission",

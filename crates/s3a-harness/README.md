@@ -11,7 +11,7 @@ Built on the **S3A Hyper-Tile** storage architecture and **IEEE 9274.1.1 (xAPI 1
 - **Strict MCP 2024-11-05 & JSON-RPC 2.0**: Protocol version negotiation, zero notification replies, standard error codes (`-32700`, `-32600`, `-32601`, `-32602`), and schema generation derived from Rust structs.
 - **Strict Path Sandbox**: All snapshot writes are confined to `<root>/exports/`. Rejects directory traversal (`..`), absolute path escapes, and includes an explicit `--read-only` enforcement mode.
 - **Supervisory Human-In-The-Loop Gates**: Built-in `preflight_check`, `request_human_gate`, `record_human_decision`, and `record_ai_step`. Unvetted or low-confidence actions without matching human approval are automatically rejected and logged.
-- **LearnMCP xAPI Suite**: Full support for `record_xapi_statement`, `get_session_context`, `list_academic_verbs`, and `get_researcher_timeline`.
+- **LearnMCP xAPI Suite**: Full support for `record_xapi_statement`, `get_session_context`, `list_verbs`, and `get_actor_timeline`.
 - **Pluggable Storage Backends (`Store`)**:
   - **Local**: Zero-copy S3A Hyper-Tiles via `s3a-engine`.
   - **LRS**: Remote HTTP client communicating with `s3a-lrs-server` over xAPI 1.0.3 with Basic authentication.
@@ -163,8 +163,8 @@ The viewer tools (and the `ui://viewer` / `ui://record-viewer` resources) only r
 | `s3a_intake_srs` | Zero-copy mmap intake of an SRS snapshot container. |
 | `record_xapi_statement` | Validate and write xAPI statement with agent allowlist checks. |
 | `get_session_context` | Query session participants, statement counts, and active activities. |
-| `list_academic_verbs` | List registered academic and Teacher Assistant verbs. |
-| `get_researcher_timeline` | Chronologically ordered timeline of human and AI research actions. |
+| `list_verbs` | List registered academic and Teacher Assistant verbs. |
+| `get_actor_timeline` | Chronologically ordered timeline of human and AI research actions. |
 | `preflight_check` | Detect Type 1-4 hallucination risks before emitting text. |
 | `record_human_decision` | Record human supervisor approval or rejection of a gate. |
 | `record_ai_step` | Record AI step; unapproved gated actions are rejected and logged. |

@@ -173,11 +173,11 @@ impl ToolSchema for GetSessionContextArgs {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ListAcademicVerbsArgs {}
+pub struct ListVerbsArgs {}
 
-impl ToolSchema for ListAcademicVerbsArgs {
+impl ToolSchema for ListVerbsArgs {
     fn tool_name() -> &'static str {
-        "list_academic_verbs"
+        "list_verbs"
     }
     fn description() -> &'static str {
         "List all registered academic and Teacher Assistant xAPI verbs in the Scholar Explorer ontology"
@@ -191,7 +191,7 @@ impl ToolSchema for ListAcademicVerbsArgs {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct GetResearcherTimelineArgs {
+pub struct GetActorTimelineArgs {
     #[serde(default)]
     pub agent_id: Option<String>,
     #[serde(default)]
@@ -200,9 +200,9 @@ pub struct GetResearcherTimelineArgs {
     pub limit: Option<usize>,
 }
 
-impl ToolSchema for GetResearcherTimelineArgs {
+impl ToolSchema for GetActorTimelineArgs {
     fn tool_name() -> &'static str {
-        "get_researcher_timeline"
+        "get_actor_timeline"
     }
     fn description() -> &'static str {
         "Retrieve an ordered timeline of researcher decisions and AI reasoning steps"
@@ -360,14 +360,14 @@ pub(crate) fn scholar_tool_definitions() -> Vec<Value> {
             "inputSchema": GetSessionContextArgs::input_schema()
         }),
         json!({
-            "name": ListAcademicVerbsArgs::tool_name(),
-            "description": ListAcademicVerbsArgs::description(),
-            "inputSchema": ListAcademicVerbsArgs::input_schema()
+            "name": ListVerbsArgs::tool_name(),
+            "description": ListVerbsArgs::description(),
+            "inputSchema": ListVerbsArgs::input_schema()
         }),
         json!({
-            "name": GetResearcherTimelineArgs::tool_name(),
-            "description": GetResearcherTimelineArgs::description(),
-            "inputSchema": GetResearcherTimelineArgs::input_schema()
+            "name": GetActorTimelineArgs::tool_name(),
+            "description": GetActorTimelineArgs::description(),
+            "inputSchema": GetActorTimelineArgs::input_schema()
         }),
         json!({
             "name": PreflightCheckArgs::tool_name(),
@@ -649,16 +649,17 @@ impl S3AMcpDispatcher {
                     Err(e) => Ok((format!("Failed to get session context: {}", e), true)),
                 }
             }
-            "list_academic_verbs" => match self.store.list_verbs() {
+            "list_verbs" => match self.store.list_verbs() {
                 Ok(verbs) => Ok((
                     serde_json::to_string_pretty(&verbs).unwrap_or_default(),
                     false,
                 )),
                 Err(e) => Ok((format!("Failed to list verbs: {}", e), true)),
             },
-            "get_researcher_timeline" => {
-                let parsed: GetResearcherTimelineArgs = serde_json::from_value(args.clone())
-                    .map_err(|e| json!({ "code": -32602, "message": format!("Invalid arguments: {}", e) }))?;
+            "get_actor_timeline" => {
+                let parsed: GetActorTimelineArgs = serde_json::from_value(args.clone()).map_err(
+                    |e| json!({ "code": -32602, "message": format!("Invalid arguments: {}", e) }),
+                )?;
 
                 match self.store.get_actor_timeline(
                     parsed.agent_id.as_deref(),
@@ -818,8 +819,8 @@ pub const SCHOLAR_MCP_TOOL_SIDE_EFFECTS: &[(&str, crate::permissions::SideEffect
         ("s3a_intake_srs", ReadOnly),
         ("record_xapi_statement", Mutating),
         ("get_session_context", ReadOnly),
-        ("list_academic_verbs", ReadOnly),
-        ("get_researcher_timeline", ReadOnly),
+        ("list_verbs", ReadOnly),
+        ("get_actor_timeline", ReadOnly),
         ("preflight_check", ReadOnly),
         ("record_human_decision", Mutating),
         ("record_ai_step", Mutating),
@@ -848,8 +849,8 @@ mod side_effect_decl_tests {
             IntakeSrsArgs::tool_name(),
             RecordXapiStatementArgs::tool_name(),
             GetSessionContextArgs::tool_name(),
-            ListAcademicVerbsArgs::tool_name(),
-            GetResearcherTimelineArgs::tool_name(),
+            ListVerbsArgs::tool_name(),
+            GetActorTimelineArgs::tool_name(),
             PreflightCheckArgs::tool_name(),
             RecordHumanDecisionArgs::tool_name(),
             RecordAiStepArgs::tool_name(),
