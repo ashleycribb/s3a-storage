@@ -7,6 +7,7 @@ pub mod agent_install;
 pub mod agent_limits;
 pub mod agent_manifest;
 pub mod agent_memory;
+pub mod agent_scholar;
 pub mod agent_summary;
 pub mod clearing;
 pub mod client_identity;
@@ -40,7 +41,6 @@ pub use vcs::harness_merge;
 
 pub use agent::{
     EpistemicConfidenceTier, GateStatus, HallucinationRisk, HumanGateRequest, ResearchLoopEngine,
-    TaGuidance, TA_VERB_PROVIDED_ANALOGY, TA_VERB_REDIRECTED,
 };
 pub use agent_assessment::{
     append_agent_assessment, append_agent_rubric, assessment_key, assessment_signature_key,
@@ -59,6 +59,7 @@ pub use agent_install::{
     load_install_receipts, InstallReceiptEntry, InstallReceiptHistoryEntry, InstallReceiptsView,
     INSTALL_RECEIPTS_PREFIX, INSTALL_RECEIPTS_SCHEMA, INSTALL_RECEIPTS_VERSION, MAX_INSTALL_SEQ,
 };
+pub use agent_scholar::{ScholarLoopExt, TaGuidance, TA_VERB_PROVIDED_ANALOGY, TA_VERB_REDIRECTED};
 
 /// Client-identity pin recorded on an install receipt: which client root
 /// the agent was installed into. Defined here, not in agent_install.rs,
