@@ -657,8 +657,9 @@ impl S3AMcpDispatcher {
                 Err(e) => Ok((format!("Failed to list verbs: {}", e), true)),
             },
             "get_actor_timeline" => {
-                let parsed: GetActorTimelineArgs = serde_json::from_value(args.clone())
-                    .map_err(|e| json!({ "code": -32602, "message": format!("Invalid arguments: {}", e) }))?;
+                let parsed: GetActorTimelineArgs = serde_json::from_value(args.clone()).map_err(
+                    |e| json!({ "code": -32602, "message": format!("Invalid arguments: {}", e) }),
+                )?;
 
                 match self.store.get_actor_timeline(
                     parsed.agent_id.as_deref(),
