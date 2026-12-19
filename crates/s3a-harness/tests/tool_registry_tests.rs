@@ -99,7 +99,9 @@ fn create_test_context() -> (ToolExecutionContext, TempDirGuard) {
 
 #[test]
 fn test_tool_registry_list_tools_and_schemas() {
-    let registry = ToolRegistry::new_default();
+    let registry = ToolRegistry::for_profile(s3a_harness::profile_for(
+        s3a_harness::parse_profile_id(Some(s3a_harness::PROFILE_ID_SCHOLAR)).unwrap(),
+    ));
     let tools = registry.list_tools(None);
 
     let names: Vec<String> = tools.iter().map(|t| t.name.clone()).collect();
@@ -119,7 +121,9 @@ fn test_tool_registry_list_tools_and_schemas() {
 
 #[test]
 fn test_tool_registry_per_agent_allowlist_enforcement() {
-    let registry = ToolRegistry::new_default();
+    let registry = ToolRegistry::for_profile(s3a_harness::profile_for(
+        s3a_harness::parse_profile_id(Some(s3a_harness::PROFILE_ID_SCHOLAR)).unwrap(),
+    ));
     let (ctx, _tmp) = create_test_context();
 
     let mut config = create_test_config();
@@ -145,7 +149,9 @@ fn test_tool_registry_per_agent_allowlist_enforcement() {
 
 #[test]
 fn test_tool_call_logs_inputs_hash_and_result_hash_provenance() {
-    let registry = ToolRegistry::new_default();
+    let registry = ToolRegistry::for_profile(s3a_harness::profile_for(
+        s3a_harness::parse_profile_id(Some(s3a_harness::PROFILE_ID_SCHOLAR)).unwrap(),
+    ));
     let (ctx, _tmp) = create_test_context();
 
     let mut config = create_test_config();
@@ -327,7 +333,16 @@ fn test_agent_runtime_executes_tools_and_populates_provenance() {
         r#"{"answer": "preflight_check", "confidence": 0.95, "rationale": "Verify existence"}"#,
     );
 
-    let runtime = AgentRuntime::new(config, mock, None, store, sandbox);
+    let runtime = AgentRuntime::new(
+        config,
+        mock,
+        None,
+        store,
+        sandbox,
+        s3a_harness::profile_for(
+            s3a_harness::parse_profile_id(Some(s3a_harness::PROFILE_ID_SCHOLAR)).unwrap(),
+        ),
+    );
     let state = RunState::new(
         "scholar_reviewer",
         "Protein folding synthesis",
@@ -368,7 +383,9 @@ fn test_harness_enqueues_sandbox_jobs() {
         grant_record: None,
     };
 
-    let registry = ToolRegistry::new_default();
+    let registry = ToolRegistry::for_profile(s3a_harness::profile_for(
+        s3a_harness::parse_profile_id(Some(s3a_harness::PROFILE_ID_SCHOLAR)).unwrap(),
+    ));
     let mut config = create_test_config();
     config.allowed_tools.push("render_step_preview".to_string());
     config.allowed_tools.push("extract_pdf_text".to_string());

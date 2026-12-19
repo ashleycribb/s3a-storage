@@ -13,6 +13,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 use crate::config::AgentConfig;
+use crate::profile::{McpToolPack, Profile};
 use crate::sandbox::Sandbox;
 use crate::store::Store;
 
@@ -1215,14 +1216,10 @@ pub struct ToolRegistry {
     gate: Arc<crate::enforcement::EnforcementGate>,
 }
 
-impl Default for ToolRegistry {
-    fn default() -> Self {
-        Self::new_default()
-    }
-}
-
 impl ToolRegistry {
     /// Creates an empty registry.
+    /// A registry with tools is always built for an explicit profile.
+    #[allow(clippy::new_without_default)]
     pub fn new() -> Self {
         Self {
             tools: RwLock::new(HashMap::new()),
@@ -1231,14 +1228,20 @@ impl ToolRegistry {
         }
     }
 
-    /// Creates a production-ready registry preloaded with all canonical S3A tools.
-    pub fn new_default() -> Self {
+    /// Creates a registry for an explicit profile.
+    ///
+    /// Always registers the core tools. Registers `openalex_lookup`,
+    /// `crossref_lookup`, and `retraction_watch_check` only when
+    /// `profile.mcp_tool_packs()` contains [`McpToolPack::Scholar`].
+    pub fn for_profile(profile: &'static dyn Profile) -> Self {
         let registry = Self::new();
         registry.register(Arc::new(S3aQueryTool));
         registry.register(Arc::new(S3aWriteTool));
-        registry.register(Arc::new(OpenAlexLookupTool));
-        registry.register(Arc::new(CrossrefLookupTool));
-        registry.register(Arc::new(RetractionWatchCheckTool));
+        if profile.mcp_tool_packs().contains(&McpToolPack::Scholar) {
+            registry.register(Arc::new(OpenAlexLookupTool));
+            registry.register(Arc::new(CrossrefLookupTool));
+            registry.register(Arc::new(RetractionWatchCheckTool));
+        }
         registry.register(Arc::new(PreflightCheckTool));
         registry.register(Arc::new(SandboxBuildTool::new()));
         registry.register(Arc::new(RenderStepPreviewTool));
@@ -1565,7 +1568,9 @@ mod side_effect_tests {
 
     #[test]
     fn builtin_declarations() {
-        let r = ToolRegistry::new_default();
+        let r = ToolRegistry::for_profile(crate::profile::profile_for(
+            crate::profile::parse_profile_id(Some(crate::profile::PROFILE_ID_SCHOLAR)).unwrap(),
+        ));
         let want = [
             ("s3a_query", SideEffects::ReadOnly),
             ("s3a_write", SideEffects::Mutating),

@@ -84,7 +84,9 @@ fn write_args() -> Value {
 #[test]
 fn allowed_action_passes_and_is_audited() {
     let t = Tmp::new("enf_allow");
-    let r = ToolRegistry::new_default();
+    let r = ToolRegistry::for_profile(s3a_harness::profile_for(
+        s3a_harness::parse_profile_id(Some(s3a_harness::PROFILE_ID_SCHOLAR)).unwrap(),
+    ));
     r.set_permission_policy(open_policy());
     assert!(r
         .call_tool(&cfg(), "s3a_write", &write_args(), &ctx(&t))
@@ -106,7 +108,9 @@ fn allowed_action_passes_and_is_audited() {
 #[test]
 fn writes_denied_by_default_without_policy_reads_allowed() {
     let t = Tmp::new("enf_default");
-    let r = ToolRegistry::new_default();
+    let r = ToolRegistry::for_profile(s3a_harness::profile_for(
+        s3a_harness::parse_profile_id(Some(s3a_harness::PROFILE_ID_SCHOLAR)).unwrap(),
+    ));
     let err = r
         .call_tool(&cfg(), "s3a_write", &write_args(), &ctx(&t))
         .unwrap_err();
@@ -125,7 +129,9 @@ fn writes_denied_by_default_without_policy_reads_allowed() {
 #[test]
 fn disallowed_by_rule_is_denied_and_audited() {
     let t = Tmp::new("enf_never");
-    let r = ToolRegistry::new_default();
+    let r = ToolRegistry::for_profile(s3a_harness::profile_for(
+        s3a_harness::parse_profile_id(Some(s3a_harness::PROFILE_ID_SCHOLAR)).unwrap(),
+    ));
     r.set_permission_policy(open_policy().with_rule("s3a_write", ToolRule::Never));
     assert!(r
         .call_tool(&cfg(), "s3a_write", &write_args(), &ctx(&t))
@@ -246,7 +252,9 @@ fn human_only_denied_without_signoff_allowed_with_it() {
 #[test]
 fn human_only_fails_closed_even_in_auto_mode_through_registry() {
     let t = Tmp::new("enf_judg");
-    let r = ToolRegistry::new_default();
+    let r = ToolRegistry::for_profile(s3a_harness::profile_for(
+        s3a_harness::parse_profile_id(Some(s3a_harness::PROFILE_ID_SCHOLAR)).unwrap(),
+    ));
     r.set_permission_policy(open_policy());
     let err = r
         .call_tool(&cfg(), "erasure_purge", &json!({}), &ctx(&t))

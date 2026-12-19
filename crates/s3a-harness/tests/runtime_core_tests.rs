@@ -399,7 +399,16 @@ fn test_runtime_limits_turns_and_token_budget() {
         r#"{"answer": "s3a_search_library", "confidence": 0.95, "rationale": "Keep searching"}"#,
     ));
 
-    let runtime = AgentRuntime::new(config, mock, None, store, sandbox);
+    let runtime = AgentRuntime::new(
+        config,
+        mock,
+        None,
+        store,
+        sandbox,
+        s3a_harness::profile_for(
+            s3a_harness::parse_profile_id(Some(s3a_harness::PROFILE_ID_SCHOLAR)).unwrap(),
+        ),
+    );
     let state = RunState::new("test_agent", "Test limit exhaustion", [1, 2], [3, 4]);
 
     let final_state = runtime.run(state).expect("Run loop execution");
@@ -435,7 +444,16 @@ fn test_stuck_run_detection_and_escalation_limit() {
         r#"{"answer": "preflight_check", "confidence": 0.95, "rationale": "Strong model breaks loop"}"#,
     ));
 
-    let runtime = AgentRuntime::new(config, small_model, Some(strong_model), store, sandbox);
+    let runtime = AgentRuntime::new(
+        config,
+        small_model,
+        Some(strong_model),
+        store,
+        sandbox,
+        s3a_harness::profile_for(
+            s3a_harness::parse_profile_id(Some(s3a_harness::PROFILE_ID_SCHOLAR)).unwrap(),
+        ),
+    );
     let mut state = RunState::new("test_agent", "Test stuck escalation", [1, 2], [3, 4]);
 
     // Pre-populate with repeating executed tools so stuck detection triggers
@@ -471,7 +489,16 @@ fn test_ask_human_pause_and_resume_roundtrip() {
         r#"{"answer": "ask_human", "confidence": 0.95, "rationale": "Supervisory approval required for novel paper"}"#,
     ));
 
-    let runtime = AgentRuntime::new(config, mock.clone(), None, store.clone(), sandbox.clone());
+    let runtime = AgentRuntime::new(
+        config,
+        mock.clone(),
+        None,
+        store.clone(),
+        sandbox.clone(),
+        s3a_harness::profile_for(
+            s3a_harness::parse_profile_id(Some(s3a_harness::PROFILE_ID_SCHOLAR)).unwrap(),
+        ),
+    );
     let state = RunState::new(
         "scholar_reviewer",
         "Review novel preprint",
@@ -527,8 +554,17 @@ fn test_shadow_mode_runs_alongside_live_without_acting() {
         r#"{"answer": "preflight_check", "confidence": 0.92, "rationale": "Shadow candidate evaluation"}"#,
     ));
 
-    let runtime = AgentRuntime::new(config, live_model, None, store, sandbox.clone())
-        .with_shadow_model(shadow_model);
+    let runtime = AgentRuntime::new(
+        config,
+        live_model,
+        None,
+        store,
+        sandbox.clone(),
+        s3a_harness::profile_for(
+            s3a_harness::parse_profile_id(Some(s3a_harness::PROFILE_ID_SCHOLAR)).unwrap(),
+        ),
+    )
+    .with_shadow_model(shadow_model);
 
     let state = RunState::new(
         "scholar_reviewer",
@@ -584,7 +620,16 @@ fn test_evals_assert_on_actions_taken_not_free_text() {
         r#"{"answer": "preflight_check", "confidence": 0.96, "rationale": "Pass existence checks"}"#,
     ));
 
-    let runtime = AgentRuntime::new(config, mock, None, store, sandbox);
+    let runtime = AgentRuntime::new(
+        config,
+        mock,
+        None,
+        store,
+        sandbox,
+        s3a_harness::profile_for(
+            s3a_harness::parse_profile_id(Some(s3a_harness::PROFILE_ID_SCHOLAR)).unwrap(),
+        ),
+    );
     let state = RunState::new(
         "eval_agent",
         "Strict action assertion eval",
