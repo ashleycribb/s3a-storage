@@ -37,7 +37,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let project_uuid = s3a_harness::generate_uuid_v7_pair();
     let agent_id = 9002;
     let loop_engine = ResearchLoopEngine::new(session_uuid, agent_id);
-    let store = LocalStore::new(db_path, false);
+    let store = LocalStore::new(
+        db_path,
+        false,
+        s3a_harness::profile_for(
+            s3a_harness::parse_profile_id(Some(s3a_harness::PROFILE_ID_SCHOLAR)).unwrap(),
+        ),
+    );
 
     // 4. Register ingested paper into spatial 3D Hilbert topic space
     println!("\n[2] Registering candidate paper into 3D topic space...");

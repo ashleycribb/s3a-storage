@@ -256,8 +256,24 @@ fn test_named_agent_xapi_isolation_and_seal_verify() {
     }
 
     // Write human decision + AI trace into ResearchAssistant's .s3a via LocalStore::for_named_agent.
-    let ra_store = LocalStore::for_named_agent(root, "ResearchAssistant", false).unwrap();
-    let cc_store = LocalStore::for_named_agent(root, "CitationChecker", false).unwrap();
+    let ra_store = LocalStore::for_named_agent(
+        root,
+        "ResearchAssistant",
+        false,
+        s3a_harness::profile_for(
+            s3a_harness::parse_profile_id(Some(s3a_harness::PROFILE_ID_SCHOLAR)).unwrap(),
+        ),
+    )
+    .unwrap();
+    let cc_store = LocalStore::for_named_agent(
+        root,
+        "CitationChecker",
+        false,
+        s3a_harness::profile_for(
+            s3a_harness::parse_profile_id(Some(s3a_harness::PROFILE_ID_SCHOLAR)).unwrap(),
+        ),
+    )
+    .unwrap();
 
     let session_uuid = "11111111-2222-4333-8444-555555555555";
     let human_stmt = json!({

@@ -261,7 +261,7 @@ impl S3AMcpDispatcher {
         let sandbox = Sandbox::new(&root, false)
             .unwrap_or_else(|_| Sandbox::new(std::env::temp_dir(), false).unwrap());
 
-        let store: Arc<dyn Store> = Arc::new(LocalStore::new(default_db, false));
+        let store: Arc<dyn Store> = Arc::new(LocalStore::new(default_db, false, profile));
         let p_uuid = crate::generate_uuid_v7_pair();
         let s_uuid = crate::generate_uuid_v7_pair();
 

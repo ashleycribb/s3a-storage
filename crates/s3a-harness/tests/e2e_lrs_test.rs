@@ -140,7 +140,15 @@ fn test_e2e_harness_lrs_store_statements_and_timeline() {
 
     // Initialize LrsStore
     let endpoint = format!("http://127.0.0.1:{}", port);
-    let store = LrsStore::new(&endpoint, None, None, false);
+    let store = LrsStore::new(
+        &endpoint,
+        None,
+        None,
+        false,
+        s3a_harness::profile_for(
+            s3a_harness::parse_profile_id(Some(s3a_harness::PROFILE_ID_SCHOLAR)).unwrap(),
+        ),
+    );
 
     // 1. List academic verbs
     let verbs = store.list_verbs().unwrap();

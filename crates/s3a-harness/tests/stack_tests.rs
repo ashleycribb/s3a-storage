@@ -51,7 +51,13 @@ fn ensure_binary(name: &str) -> std::path::PathBuf {
 
 fn create_test_dispatcher(db_path: &Path) -> S3AMcpDispatcher {
     let sandbox = Sandbox::new(db_path.parent().unwrap(), false).expect("create sandbox");
-    let store: Arc<dyn Store> = Arc::new(LocalStore::new(db_path, false));
+    let store: Arc<dyn Store> = Arc::new(LocalStore::new(
+        db_path,
+        false,
+        s3a_harness::profile_for(
+            s3a_harness::parse_profile_id(Some(s3a_harness::PROFILE_ID_SCHOLAR)).unwrap(),
+        ),
+    ));
     let p_uuid = [0x1111222233334444, 0x5555666677778888];
     let s_uuid = [0xAAAABBBBCCCCDDDD, 0xEEEEFFFF00001111];
     let scholar = s3a_harness::profile_for(s3a_harness::parse_profile_id(Some("scholar")).unwrap());

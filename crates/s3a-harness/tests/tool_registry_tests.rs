@@ -80,7 +80,13 @@ fn create_test_config() -> AgentConfig {
 fn create_test_context() -> (ToolExecutionContext, TempDirGuard) {
     let tmp = TempDirGuard::new("s3a_tool_test");
     let sandbox = Sandbox::new(&tmp.path, false).expect("sandbox");
-    let store = Arc::new(LocalStore::new(sandbox.default_db(), false));
+    let store = Arc::new(LocalStore::new(
+        sandbox.default_db(),
+        false,
+        s3a_harness::profile_for(
+            s3a_harness::parse_profile_id(Some(s3a_harness::PROFILE_ID_SCHOLAR)).unwrap(),
+        ),
+    ));
     let ctx = ToolExecutionContext {
         agent_id: "scholar_reviewer".to_string(),
         session_uuid: [0x1111_2222_3333_4444, 0x5555_6666_7777_8888],
@@ -301,7 +307,13 @@ fn test_mcp_client_external_tool_delegation() {
 fn test_agent_runtime_executes_tools_and_populates_provenance() {
     let tmp = TempDirGuard::new("s3a_runtime_tool_test");
     let sandbox = Sandbox::new(&tmp.path, false).expect("sandbox");
-    let store = Arc::new(LocalStore::new(sandbox.root(), false));
+    let store = Arc::new(LocalStore::new(
+        sandbox.root(),
+        false,
+        s3a_harness::profile_for(
+            s3a_harness::parse_profile_id(Some(s3a_harness::PROFILE_ID_SCHOLAR)).unwrap(),
+        ),
+    ));
 
     let mut config = create_test_config();
     config.id = "scholar_reviewer".to_string();
@@ -341,7 +353,13 @@ fn test_agent_runtime_executes_tools_and_populates_provenance() {
 fn test_harness_enqueues_sandbox_jobs() {
     let tmp = TempDirGuard::new("s3a_harness_sandbox_enqueue");
     let sandbox = Sandbox::new(&tmp.path, false).expect("sandbox");
-    let store = Arc::new(LocalStore::new(sandbox.root(), false));
+    let store = Arc::new(LocalStore::new(
+        sandbox.root(),
+        false,
+        s3a_harness::profile_for(
+            s3a_harness::parse_profile_id(Some(s3a_harness::PROFILE_ID_SCHOLAR)).unwrap(),
+        ),
+    ));
     let ctx = ToolExecutionContext {
         agent_id: "test_engineer".to_string(),
         session_uuid: [11, 22],

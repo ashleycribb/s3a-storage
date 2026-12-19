@@ -140,7 +140,13 @@ allowed = ["s3a_search_library", "preflight_check"]
 fn test_typed_decisions_choice_yesno_score() {
     let guard = TempDirGuard::new("s3a_decisions_test");
     let sandbox = Sandbox::new(&guard.path, false).unwrap();
-    let store = Arc::new(LocalStore::new(sandbox.default_db(), false));
+    let store = Arc::new(LocalStore::new(
+        sandbox.default_db(),
+        false,
+        s3a_harness::profile_for(
+            s3a_harness::parse_profile_id(Some(s3a_harness::PROFILE_ID_SCHOLAR)).unwrap(),
+        ),
+    ));
     let mock = Arc::new(MockModel::new("mock-decider"));
 
     let engine = DecisionEngine::new(
@@ -210,7 +216,13 @@ fn test_typed_decisions_choice_yesno_score() {
 fn test_claim_judgment_mandatory_routing_to_ask_human() {
     let guard = TempDirGuard::new("s3a_claim_judgment_test");
     let sandbox = Sandbox::new(&guard.path, false).unwrap();
-    let store = Arc::new(LocalStore::new(sandbox.default_db(), false));
+    let store = Arc::new(LocalStore::new(
+        sandbox.default_db(),
+        false,
+        s3a_harness::profile_for(
+            s3a_harness::parse_profile_id(Some(s3a_harness::PROFILE_ID_SCHOLAR)).unwrap(),
+        ),
+    ));
     let mock = Arc::new(MockModel::new("mock-decider"));
 
     let engine = DecisionEngine::new(
@@ -263,7 +275,13 @@ fn test_claim_judgment_mandatory_routing_to_ask_human() {
 fn test_fail_safe_fallback_on_model_error_or_malformed_json() {
     let guard = TempDirGuard::new("s3a_fail_safe_test");
     let sandbox = Sandbox::new(&guard.path, false).unwrap();
-    let store = Arc::new(LocalStore::new(sandbox.default_db(), false));
+    let store = Arc::new(LocalStore::new(
+        sandbox.default_db(),
+        false,
+        s3a_harness::profile_for(
+            s3a_harness::parse_profile_id(Some(s3a_harness::PROFILE_ID_SCHOLAR)).unwrap(),
+        ),
+    ));
     let mock = Arc::new(MockModel::new("mock-fail"));
 
     let engine = DecisionEngine::new(
@@ -312,7 +330,13 @@ fn test_fail_safe_fallback_on_model_error_or_malformed_json() {
 fn test_confidence_gating_below_threshold_routes_to_safe_default() {
     let guard = TempDirGuard::new("s3a_conf_gate_test");
     let sandbox = Sandbox::new(&guard.path, false).unwrap();
-    let store = Arc::new(LocalStore::new(sandbox.default_db(), false));
+    let store = Arc::new(LocalStore::new(
+        sandbox.default_db(),
+        false,
+        s3a_harness::profile_for(
+            s3a_harness::parse_profile_id(Some(s3a_harness::PROFILE_ID_SCHOLAR)).unwrap(),
+        ),
+    ));
     let mock = Arc::new(MockModel::new("mock-low-conf"));
 
     let engine = DecisionEngine::new(
@@ -359,7 +383,13 @@ fn test_confidence_gating_below_threshold_routes_to_safe_default() {
 fn test_runtime_limits_turns_and_token_budget() {
     let guard = TempDirGuard::new("s3a_limits_test");
     let sandbox = Sandbox::new(&guard.path, false).unwrap();
-    let store = Arc::new(LocalStore::new(sandbox.default_db(), false));
+    let store = Arc::new(LocalStore::new(
+        sandbox.default_db(),
+        false,
+        s3a_harness::profile_for(
+            s3a_harness::parse_profile_id(Some(s3a_harness::PROFILE_ID_SCHOLAR)).unwrap(),
+        ),
+    ));
 
     // Agent with max_turns = 2
     let mut config = create_test_config();
@@ -384,7 +414,13 @@ fn test_runtime_limits_turns_and_token_budget() {
 fn test_stuck_run_detection_and_escalation_limit() {
     let guard = TempDirGuard::new("s3a_stuck_test");
     let sandbox = Sandbox::new(&guard.path, false).unwrap();
-    let store = Arc::new(LocalStore::new(sandbox.default_db(), false));
+    let store = Arc::new(LocalStore::new(
+        sandbox.default_db(),
+        false,
+        s3a_harness::profile_for(
+            s3a_harness::parse_profile_id(Some(s3a_harness::PROFILE_ID_SCHOLAR)).unwrap(),
+        ),
+    ));
 
     let config = create_test_config();
     let small_model = Arc::new(MockModel::new("mock-small").with_default_response(
@@ -421,7 +457,13 @@ fn test_stuck_run_detection_and_escalation_limit() {
 fn test_ask_human_pause_and_resume_roundtrip() {
     let guard = TempDirGuard::new("s3a_pause_resume_test");
     let sandbox = Sandbox::new(&guard.path, false).unwrap();
-    let store = Arc::new(LocalStore::new(sandbox.default_db(), false));
+    let store = Arc::new(LocalStore::new(
+        sandbox.default_db(),
+        false,
+        s3a_harness::profile_for(
+            s3a_harness::parse_profile_id(Some(s3a_harness::PROFILE_ID_SCHOLAR)).unwrap(),
+        ),
+    ));
 
     let config = create_test_config();
     // Configure model to choose "ask_human"
@@ -467,7 +509,13 @@ fn test_ask_human_pause_and_resume_roundtrip() {
 fn test_shadow_mode_runs_alongside_live_without_acting() {
     let guard = TempDirGuard::new("s3a_shadow_test");
     let sandbox = Sandbox::new(&guard.path, false).unwrap();
-    let store = Arc::new(LocalStore::new(sandbox.default_db(), false));
+    let store = Arc::new(LocalStore::new(
+        sandbox.default_db(),
+        false,
+        s3a_harness::profile_for(
+            s3a_harness::parse_profile_id(Some(s3a_harness::PROFILE_ID_SCHOLAR)).unwrap(),
+        ),
+    ));
 
     let config = create_test_config();
     // Live model chooses "preflight_check"
@@ -523,7 +571,13 @@ fn test_shadow_mode_runs_alongside_live_without_acting() {
 fn test_evals_assert_on_actions_taken_not_free_text() {
     let guard = TempDirGuard::new("s3a_evals_test");
     let sandbox = Sandbox::new(&guard.path, false).unwrap();
-    let store = Arc::new(LocalStore::new(sandbox.default_db(), false));
+    let store = Arc::new(LocalStore::new(
+        sandbox.default_db(),
+        false,
+        s3a_harness::profile_for(
+            s3a_harness::parse_profile_id(Some(s3a_harness::PROFILE_ID_SCHOLAR)).unwrap(),
+        ),
+    ));
 
     let config = create_test_config();
     let mock = Arc::new(MockModel::new("mock-eval").with_default_response(

@@ -76,6 +76,9 @@ fn print_usage() {
     println!("S3A Standalone Research Agent Harness & MCP Server");
     println!("Usage:");
     println!("  s3a-harness run [OPTIONS]             Run autonomous agent loop from config");
+    println!(
+        "    --profile <id>                      Required domain profile. No default, no aliases"
+    );
     println!("    --config <path>                     Path to agent TOML config (default: agents/scholar_reviewer.toml)");
     println!("    --root <dir>                        Sandbox root directory (default: current directory)");
     println!("    --goal <text>                       Research goal / task description");
@@ -93,6 +96,9 @@ fn print_usage() {
     );
     println!();
     println!("  s3a-harness doctor [OPTIONS]          Perform health and operability diagnostics");
+    println!(
+        "    --profile <id>                      Required domain profile. No default, no aliases"
+    );
     println!("    --config <path>                     Agent config to validate (default: agents/scholar_reviewer.toml)");
     println!("    --no-config                         Skip config file validation");
     println!("    --root <dir>                        Sandbox root directory");
@@ -117,6 +123,9 @@ fn print_usage() {
     println!(
         "  s3a-harness eval [OPTIONS]            Run action-asserted benchmark evaluation suite"
     );
+    println!(
+        "    --profile <id>                      Required domain profile. No default, no aliases"
+    );
     println!("    --agent <id>                        Agent ID or config path to evaluate");
     println!("    --set <path>                        Path to evals/*.jsonl evaluation suite");
     println!("    --root <dir>                        Sandbox root directory");
@@ -125,6 +134,9 @@ fn print_usage() {
     println!("    --json                              Output evaluation results as JSON");
     println!();
     println!("  s3a-harness resume <run_id> [OPTIONS] Resume paused agent run after human review");
+    println!(
+        "    --profile <id>                      Required domain profile. No default, no aliases"
+    );
     println!("    --decision <text>                   Supervisor decision (default: Approved)");
     println!("    --root <dir>                        Sandbox root directory");
     println!();
@@ -345,6 +357,7 @@ fn run_mcp_server(args: &[String]) {
             lrs_pass,
             read_only,
             allow_insecure_http,
+            profile,
         ))
     } else {
         let db_path = sandbox.root().join(&db_filename);
@@ -352,7 +365,7 @@ fn run_mcp_server(args: &[String]) {
             "[s3a-harness] Configured Local S3A backend: {}",
             db_path.display()
         );
-        Arc::new(LocalStore::new(&db_path, read_only))
+        Arc::new(LocalStore::new(&db_path, read_only, profile))
     };
 
     let dispatcher = S3AMcpDispatcher::new(
@@ -749,11 +762,16 @@ fn run_agent_cli(args: &[String]) {
     let mut base_snapshot_id: Option<String> = None;
     let mut verbose = false;
     let mut consent_purposes: Vec<String> = Vec::new();
+    let mut profile_raw: Option<String> = None;
+    let mut profile_missing_value = false;
 
     let mut shadow_model_name: Option<String> = None;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
+            "--profile" => {
+                i = take_profile_value(args, i, &mut profile_raw, &mut profile_missing_value);
+            }
             "--config" => {
                 if i + 1 < args.len() {
                     config_path = PathBuf::from(&args[i + 1]);
@@ -845,6 +863,13 @@ fn run_agent_cli(args: &[String]) {
         i += 1;
     }
 
+    let profile_arg = if profile_missing_value {
+        None
+    } else {
+        profile_raw.as_deref()
+    };
+    let profile = require_cli_profile(profile_arg);
+
     s3a_harness::init_logging(verbose);
 
     let config = match s3a_harness::AgentConfig::load_file(&config_path) {
@@ -868,10 +893,12 @@ fn run_agent_cli(args: &[String]) {
     };
 
     let store: Arc<dyn Store> = if let Some(ref ep) = lrs_endpoint {
-        Arc::new(LrsStore::with_options(ep, lrs_user, lrs_pass, false, true))
+        Arc::new(LrsStore::with_options(
+            ep, lrs_user, lrs_pass, false, true, profile,
+        ))
     } else {
         let db_path = sandbox.root().join(&db_filename);
-        Arc::new(LocalStore::new(&db_path, false))
+        Arc::new(LocalStore::new(&db_path, false, profile))
     };
 
     let (model, escalation_model): (
@@ -963,7 +990,9 @@ fn run_agent_cli(args: &[String]) {
 
 fn resume_agent_cli(args: &[String]) {
     if args.is_empty() {
-        println!("Usage: s3a-harness resume <run_id> [--decision <text>] [--root <dir>]");
+        println!(
+            "Usage: s3a-harness resume <run_id> --profile <id> [--decision <text>] [--root <dir>]"
+        );
         return;
     }
 
@@ -972,10 +1001,15 @@ fn resume_agent_cli(args: &[String]) {
     let mut root_dir = PathBuf::from(".");
     let mut config_path = PathBuf::from("agents/scholar_reviewer.toml");
     let mut db_filename = "scholar_lab.s3a".to_string();
+    let mut profile_raw: Option<String> = None;
+    let mut profile_missing_value = false;
 
     let mut i = 1;
     while i < args.len() {
         match args[i].as_str() {
+            "--profile" => {
+                i = take_profile_value(args, i, &mut profile_raw, &mut profile_missing_value);
+            }
             "--decision" => {
                 if i + 1 < args.len() {
                     decision_text = args[i + 1].clone();
@@ -1003,6 +1037,13 @@ fn resume_agent_cli(args: &[String]) {
         i += 1;
     }
 
+    let profile_arg = if profile_missing_value {
+        None
+    } else {
+        profile_raw.as_deref()
+    };
+    let profile = require_cli_profile(profile_arg);
+
     let config = s3a_harness::AgentConfig::load_file(&config_path).unwrap_or_else(|_| {
         s3a_harness::AgentConfig {
             id: "default_agent".to_string(),
@@ -1028,7 +1069,7 @@ fn resume_agent_cli(args: &[String]) {
     };
 
     let db_path = sandbox.root().join(&db_filename);
-    let store: Arc<dyn Store> = Arc::new(LocalStore::new(&db_path, false));
+    let store: Arc<dyn Store> = Arc::new(LocalStore::new(&db_path, false, profile));
     let model: Arc<dyn s3a_harness::Model> = Arc::new(
         s3a_harness::MockModel::new("mock-model")
             .with_default_response("{\"answer\": \"preflight_check\", \"confidence\": 0.95, \"rationale\": \"Resuming preflight check\"}")
@@ -1153,10 +1194,15 @@ fn run_doctor_cli(args: &[String]) {
     let mut db_filename = "scholar_lab.s3a".to_string();
     let mut lrs_endpoint: Option<String> = None;
     let mut json_output = false;
+    let mut profile_raw: Option<String> = None;
+    let mut profile_missing_value = false;
 
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
+            "--profile" => {
+                i = take_profile_value(args, i, &mut profile_raw, &mut profile_missing_value);
+            }
             "--config" => {
                 if i + 1 < args.len() {
                     config_path = Some(PathBuf::from(&args[i + 1]));
@@ -1199,6 +1245,7 @@ fn run_doctor_cli(args: &[String]) {
             "--help" | "-h" => {
                 println!("Usage: s3a-harness doctor [OPTIONS]");
                 println!("Options:");
+                println!("  --profile <id>        Required domain profile. No default, no aliases");
                 println!("  --config <path>       Path to agent TOML config (default: agents/scholar_reviewer.toml)");
                 println!("  --no-config           Skip config file validation");
                 println!("  --root <dir>          Sandbox root directory");
@@ -1214,6 +1261,13 @@ fn run_doctor_cli(args: &[String]) {
         i += 1;
     }
 
+    let profile_arg = if profile_missing_value {
+        None
+    } else {
+        profile_raw.as_deref()
+    };
+    let profile = require_cli_profile(profile_arg);
+
     let sandbox = match Sandbox::new(&root_dir, false) {
         Ok(s) => s,
         Err(e) => {
@@ -1223,10 +1277,10 @@ fn run_doctor_cli(args: &[String]) {
     };
 
     let store: Arc<dyn Store> = if let Some(ref ep) = lrs_endpoint {
-        Arc::new(LrsStore::with_options(ep, None, None, false, true))
+        Arc::new(LrsStore::with_options(ep, None, None, false, true, profile))
     } else {
         let db_path = sandbox.root().join(&db_filename);
-        Arc::new(LocalStore::new(&db_path, false))
+        Arc::new(LocalStore::new(&db_path, false, profile))
     };
 
     let model: Arc<dyn s3a_harness::Model> = if use_mock {
@@ -1490,10 +1544,15 @@ fn run_eval_cli(args: &[String]) {
     let mut model_url = "http://localhost:11434/v1".to_string();
     let mut db_filename = "scholar_lab.s3a".to_string();
     let mut json_output = false;
+    let mut profile_raw: Option<String> = None;
+    let mut profile_missing_value = false;
 
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
+            "--profile" => {
+                i = take_profile_value(args, i, &mut profile_raw, &mut profile_missing_value);
+            }
             "--agent" => {
                 if i + 1 < args.len() {
                     agent_id = args[i + 1].clone();
@@ -1536,6 +1595,7 @@ fn run_eval_cli(args: &[String]) {
             "--help" | "-h" => {
                 println!("Usage: s3a-harness eval [OPTIONS]");
                 println!("Options:");
+                println!("  --profile <id>       Required domain profile. No default, no aliases");
                 println!("  --agent <id|path>    Agent ID or config path to evaluate");
                 println!("  --set <path>         Path to evals/*.jsonl evaluation suite");
                 println!("  --root <dir>         Sandbox root directory");
@@ -1548,6 +1608,13 @@ fn run_eval_cli(args: &[String]) {
         }
         i += 1;
     }
+
+    let profile_arg = if profile_missing_value {
+        None
+    } else {
+        profile_raw.as_deref()
+    };
+    let profile = require_cli_profile(profile_arg);
 
     let cfg_file = config_path.unwrap_or_else(|| {
         if Path::new(&agent_id).exists() {
@@ -1578,7 +1645,7 @@ fn run_eval_cli(args: &[String]) {
     };
 
     let db_path = sandbox.root().join(&db_filename);
-    let store: Arc<dyn Store> = Arc::new(LocalStore::new(&db_path, false));
+    let store: Arc<dyn Store> = Arc::new(LocalStore::new(&db_path, false, profile));
 
     let model: Arc<dyn s3a_harness::Model> = if use_mock {
         Arc::new(s3a_harness::MockModel::new("mock-model").with_default_response(

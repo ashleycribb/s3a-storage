@@ -255,8 +255,8 @@ pub use named_agent::ensure_agent_file_writable;
 
 pub use profile::{
     known_profile_ids, parse_profile_id, profile_for, McpToolPack, Profile, ProfileError,
-    ProfileId, PROFILE_ID_ADMIN_OFFICE, PROFILE_ID_BOOKKEEPING, PROFILE_ID_MAINTENANCE,
-    PROFILE_ID_RESELLER, PROFILE_ID_SCHOLAR, SCHOLAR_DECLARED_CAPABILITIES,
+    ProfileId, StatementValidator, PROFILE_ID_ADMIN_OFFICE, PROFILE_ID_BOOKKEEPING,
+    PROFILE_ID_MAINTENANCE, PROFILE_ID_RESELLER, PROFILE_ID_SCHOLAR, SCHOLAR_DECLARED_CAPABILITIES,
 };
 pub use proxy::{
     AuthType, CredentialProxy, EgressAuditRecord, EgressRequest, EgressResponse, HostAllowlist,

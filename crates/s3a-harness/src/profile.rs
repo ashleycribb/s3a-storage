@@ -2,11 +2,18 @@
 //!
 //! `parse_profile_id` fails closed: a missing or unknown profile id is an
 //! error, with no default and no fallback to scholar. The `s3a-harness` CLI
-//! requires `--profile` on `mcp` and `agent init`.
+//! requires `--profile` on `mcp`, `agent init`, `run`, `resume`, `doctor`,
+//! and `eval`.
 
 use crate::agent_charter::TOOL_NAME_MAP;
 use s3a_core::ADDON_EDU;
-use s3a_pack_scholar::xapi::{SCHOLAR_OWL_ONTOLOGY_IRI, SCHOLAR_XAPI_PROFILE_IRI};
+use s3a_pack_scholar::records::{seed_default_agents, AgentRegistryRecord};
+use s3a_pack_scholar::xapi::{
+    validate_scholar_profile, SCHOLAR_OWL_ONTOLOGY_IRI, SCHOLAR_VERBS, SCHOLAR_XAPI_PROFILE_IRI,
+};
+
+/// Validates an xAPI statement. `Ok(())` accepts; `Err` is the refusal reason.
+pub type StatementValidator = fn(&serde_json::Value) -> Result<(), String>;
 
 pub const PROFILE_ID_SCHOLAR: &str = "scholar";
 pub const PROFILE_ID_ADMIN_OFFICE: &str = "admin_office";
@@ -108,6 +115,9 @@ pub trait Profile: Send + Sync {
     fn declared_capabilities(&self) -> &'static [&'static str];
     fn records_financial_data(&self) -> bool;
     fn mcp_tool_packs(&self) -> &'static [McpToolPack];
+    fn xapi_statement_validator(&self) -> Option<StatementValidator>;
+    fn seed_agent_registry(&self) -> Vec<AgentRegistryRecord>;
+    fn xapi_verbs(&self) -> Vec<serde_json::Value>;
 }
 
 struct ScholarProfile;
@@ -143,6 +153,28 @@ impl Profile for ScholarProfile {
 
     fn mcp_tool_packs(&self) -> &'static [McpToolPack] {
         &[McpToolPack::Scholar]
+    }
+
+    fn xapi_statement_validator(&self) -> Option<StatementValidator> {
+        Some(validate_scholar_profile)
+    }
+
+    fn seed_agent_registry(&self) -> Vec<AgentRegistryRecord> {
+        seed_default_agents()
+    }
+
+    fn xapi_verbs(&self) -> Vec<serde_json::Value> {
+        SCHOLAR_VERBS
+            .iter()
+            .map(|v| {
+                serde_json::json!({
+                    "verb_id": v.verb_id,
+                    "iri": v.iri,
+                    "label": v.label,
+                    "verb_bit": v.verb_bit
+                })
+            })
+            .collect()
     }
 }
 
@@ -181,6 +213,18 @@ impl Profile for StubProfile {
 
     fn mcp_tool_packs(&self) -> &'static [McpToolPack] {
         &[]
+    }
+
+    fn xapi_statement_validator(&self) -> Option<StatementValidator> {
+        None
+    }
+
+    fn seed_agent_registry(&self) -> Vec<AgentRegistryRecord> {
+        Vec::new()
+    }
+
+    fn xapi_verbs(&self) -> Vec<serde_json::Value> {
+        Vec::new()
     }
 }
 

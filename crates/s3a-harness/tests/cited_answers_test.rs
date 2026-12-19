@@ -48,7 +48,13 @@ impl Drop for TempDirGuard {
 fn ctx() -> (ToolExecutionContext, TempDirGuard) {
     let tmp = TempDirGuard::new("s3a_cited_038");
     let sandbox = Sandbox::new(&tmp.path, false).expect("sandbox");
-    let store = Arc::new(LocalStore::new(sandbox.default_db(), false));
+    let store = Arc::new(LocalStore::new(
+        sandbox.default_db(),
+        false,
+        s3a_harness::profile_for(
+            s3a_harness::parse_profile_id(Some(s3a_harness::PROFILE_ID_SCHOLAR)).unwrap(),
+        ),
+    ));
     let ctx = ToolExecutionContext {
         agent_id: "scholar_reviewer".to_string(),
         session_uuid: [0x1111_2222_3333_4444, 0x5555_6666_7777_8888],

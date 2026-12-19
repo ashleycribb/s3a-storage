@@ -33,7 +33,13 @@ impl Drop for TempDir {
 /// The only place this file builds a `LocalStore`. If a later prompt
 /// changes the constructor, this one line is the forced edit.
 fn local_store(path: &Path) -> LocalStore {
-    LocalStore::new(path, false)
+    LocalStore::new(
+        path,
+        false,
+        s3a_harness::profile_for(
+            s3a_harness::parse_profile_id(Some(s3a_harness::PROFILE_ID_SCHOLAR)).unwrap(),
+        ),
+    )
 }
 
 fn human_statement(id: &str, session: &str, object: &str) -> Value {

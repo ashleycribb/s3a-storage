@@ -67,7 +67,13 @@ fn test_trajectory_export_chatml_and_sharegpt_formats() {
     let root = create_temp_dir("export_formats");
     let sandbox = Sandbox::new(&root, false).unwrap();
     let db_path = sandbox.root().join("test.s3a");
-    let store: Arc<dyn Store> = Arc::new(LocalStore::new(&db_path, false));
+    let store: Arc<dyn Store> = Arc::new(LocalStore::new(
+        &db_path,
+        false,
+        s3a_harness::profile_for(
+            s3a_harness::parse_profile_id(Some(s3a_harness::PROFILE_ID_SCHOLAR)).unwrap(),
+        ),
+    ));
     let model: Arc<dyn Model> = Arc::new(MockModel::new("mock-model"));
     let config = valid_test_config();
     let runtime = AgentRuntime::new(config, model, None, store, sandbox.clone());
@@ -149,7 +155,13 @@ fn test_trajectory_export_consent_filtering() {
     let root = create_temp_dir("consent_filter");
     let sandbox = Sandbox::new(&root, false).unwrap();
     let db_path = sandbox.root().join("test.s3a");
-    let store: Arc<dyn Store> = Arc::new(LocalStore::new(&db_path, false));
+    let store: Arc<dyn Store> = Arc::new(LocalStore::new(
+        &db_path,
+        false,
+        s3a_harness::profile_for(
+            s3a_harness::parse_profile_id(Some(s3a_harness::PROFILE_ID_SCHOLAR)).unwrap(),
+        ),
+    ));
     let model: Arc<dyn Model> = Arc::new(MockModel::new("mock-model"));
     let config = valid_test_config();
     let runtime = AgentRuntime::new(config, model, None, store, sandbox.clone());
@@ -203,7 +215,13 @@ fn test_eval_runner_passes_action_assertions_and_tracks_metrics() {
     let root = create_temp_dir("eval_suite");
     let sandbox = Sandbox::new(&root, false).unwrap();
     let db_path = sandbox.root().join("test.s3a");
-    let store: Arc<dyn Store> = Arc::new(LocalStore::new(&db_path, false));
+    let store: Arc<dyn Store> = Arc::new(LocalStore::new(
+        &db_path,
+        false,
+        s3a_harness::profile_for(
+            s3a_harness::parse_profile_id(Some(s3a_harness::PROFILE_ID_SCHOLAR)).unwrap(),
+        ),
+    ));
     let model: Arc<dyn Model> = Arc::new(
         MockModel::new("mock-model")
             .with_default_response("{\"answer\": \"preflight_check\", \"confidence\": 0.95, \"rationale\": \"Safe preflight check\"}")
@@ -261,7 +279,13 @@ fn test_new_run_has_empty_consent() {
 fn export_one(run: RunState, tag: &str) -> (s3a_harness::TrajectoryExportSummary, String) {
     let root = create_temp_dir(tag);
     let sandbox = Sandbox::new(&root, false).unwrap();
-    let store: Arc<dyn Store> = Arc::new(LocalStore::new(sandbox.root().join("t.s3a"), false));
+    let store: Arc<dyn Store> = Arc::new(LocalStore::new(
+        sandbox.root().join("t.s3a"),
+        false,
+        s3a_harness::profile_for(
+            s3a_harness::parse_profile_id(Some(s3a_harness::PROFILE_ID_SCHOLAR)).unwrap(),
+        ),
+    ));
     let model: Arc<dyn Model> = Arc::new(MockModel::new("mock-model"));
     let runtime = AgentRuntime::new(valid_test_config(), model, None, store, sandbox.clone());
     runtime.persist_run(&run).unwrap();
