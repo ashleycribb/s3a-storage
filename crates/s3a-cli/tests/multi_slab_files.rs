@@ -8,7 +8,6 @@ use std::time::{SystemTime, UNIX_EPOCH};
 const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures");
 const PROTOTYPE_BYTES: u64 = 245_236_224;
 const HYPER_TILE_SIZE: u64 = 131_072;
-const FILE_HEADER_SIZE: u64 = 512;
 const WIKI_CEILING: u64 = 12_100_096;
 
 /// The s3a CLI binary built for this test run.

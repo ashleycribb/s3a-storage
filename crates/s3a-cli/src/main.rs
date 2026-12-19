@@ -589,6 +589,7 @@ fn main() {
                 }
             }
         }
+        #[cfg(feature = "packs")]
         "tour" => {
             if let Some(p) = args.iter().position(|a| a == "--html") {
                 let rest: Vec<&String> = args[p + 1..]
@@ -1259,6 +1260,7 @@ fn main() {
         "trace-session"
         | "snapshot"
         | "scholar"
+        | "tour"
         | "import-academic-bundle"
         | "import-academic"
         | "snapshot-export"
@@ -3007,45 +3009,6 @@ fn anchor_failed(fp_match: bool, proof_valid: bool, unverifiable: bool) -> bool 
     !fp_match || (!proof_valid && !unverifiable)
 }
 
-#[cfg(test)]
-mod verify_json_tests {
-    use super::*;
-    use s3a_engine::record_roots::RecordRootReport;
-
-    #[test]
-    fn record_roots_states() {
-        assert_eq!(record_roots_json(None)["state"], "absent");
-        assert_eq!(
-            record_roots_json(Some(&RecordRootReport::default()))["state"],
-            "absent"
-        );
-        let ok = RecordRootReport {
-            present: true,
-            checked: 2,
-            mismatches: vec![],
-        };
-        assert_eq!(record_roots_json(Some(&ok))["state"], "ok");
-        assert_eq!(record_roots_json(Some(&ok))["checked"], 2);
-        let bad = RecordRootReport {
-            present: true,
-            checked: 2,
-            mismatches: vec!["tile 0".into()],
-        };
-        let j = record_roots_json(Some(&bad));
-        assert_eq!(j["state"], "mismatch");
-        assert_eq!(j["mismatches"][0], "tile 0");
-    }
-
-    #[test]
-    fn anchor_failure_rule() {
-        assert!(!anchor_failed(true, true, false));
-        assert!(anchor_failed(false, true, false));
-        assert!(anchor_failed(false, false, true));
-        assert!(anchor_failed(true, false, false));
-        assert!(!anchor_failed(true, false, true));
-    }
-}
-
 fn run_anchor_file(path: &str, tsa_opt: Option<&str>, cal_opt: Option<&str>, mock_mode: bool) {
     let p = Path::new(path);
     if !p.exists() {
@@ -3935,7 +3898,7 @@ fn run_robotics_benchmark() {
         let _ = writer.push_sample(rec).unwrap();
     }
     writer.flush_tile().unwrap();
-    let ingest_duration = start_write_elapsed(start_ingest);
+    let ingest_duration = start_ingest.elapsed();
 
     let file_size = std::fs::metadata(temp_robotics_path).unwrap().len() as usize;
 
@@ -3973,11 +3936,6 @@ fn run_robotics_benchmark() {
 
     let _ = std::fs::remove_file(temp_robotics_path);
     println!("==================================================================");
-}
-
-#[allow(dead_code)]
-fn start_write_elapsed(start: Instant) -> std::time::Duration {
-    start.elapsed()
 }
 
 #[cfg(feature = "packs")]
@@ -5271,46 +5229,38 @@ fn extract_body(request: &str) -> String {
     }
 }
 
-fn parse_json_str(json: &str, key: &str) -> Option<String> {
-    let search = format!("\"{}\":", key);
-    if let Some(pos) = json.find(&search) {
-        let rest = json[pos + search.len()..].trim();
-        if rest.starts_with('"') {
-            if let Some(end) = rest[1..].find('"') {
-                return Some(rest[1..1 + end].to_string());
+fn json_field<'a>(value: &'a serde_json::Value, key: &str) -> Option<&'a serde_json::Value> {
+    match value {
+        serde_json::Value::Object(map) => {
+            if let Some(found) = map.get(key) {
+                Some(found)
+            } else {
+                map.values().find_map(|child| json_field(child, key))
             }
         }
+        serde_json::Value::Array(items) => items.iter().find_map(|child| json_field(child, key)),
+        _ => None,
     }
-    None
+}
+
+fn parse_json_value(json: &str, key: &str) -> Option<serde_json::Value> {
+    let parsed: serde_json::Value = serde_json::from_str(json).ok()?;
+    json_field(&parsed, key).cloned()
+}
+
+fn parse_json_str(json: &str, key: &str) -> Option<String> {
+    parse_json_value(json, key)?.as_str().map(str::to_string)
 }
 
 fn parse_json_u64(json: &str, key: &str) -> Option<u64> {
-    let search = format!("\"{}\":", key);
-    if let Some(pos) = json.find(&search) {
-        let rest = json[pos + search.len()..].trim();
-        let end = rest
-            .find(|c: char| !c.is_ascii_digit())
-            .unwrap_or(rest.len());
-        rest[..end].parse().ok()
-    } else {
-        None
-    }
+    parse_json_value(json, key)?.as_u64()
 }
 
 fn parse_json_f64(json: &str, key: &str) -> Option<f64> {
-    let search = format!("\"{}\":", key);
-    if let Some(pos) = json.find(&search) {
-        let rest = json[pos + search.len()..].trim();
-        let end = rest
-            .find(|c: char| !c.is_ascii_digit() && c != '.')
-            .unwrap_or(rest.len());
-        rest[..end].parse().ok()
-    } else {
-        None
-    }
+    parse_json_value(json, key)?.as_f64()
 }
 
-#[allow(dead_code)]
+#[cfg(feature = "packs")]
 fn extract_json_array(json: &str, key: &str) -> Option<Vec<String>> {
     let search = format!("\"{}\":", key);
     let pos = json.find(&search)?;
@@ -5425,7 +5375,7 @@ fn run_trace_session(archive_file: &str, uuid_str: &str) {
     println!("=========================================================================");
 }
 
-#[allow(dead_code)]
+#[cfg(feature = "packs")]
 fn parse_uuid_to_u64_pair(s: &str) -> Option<[u64; 2]> {
     let clean: String = s.chars().filter(|c| c.is_ascii_hexdigit()).collect();
     if clean.len() != 32 {
@@ -5436,7 +5386,7 @@ fn parse_uuid_to_u64_pair(s: &str) -> Option<[u64; 2]> {
     Some([high, low])
 }
 
-#[allow(dead_code)]
+#[cfg(feature = "packs")]
 fn parse_hex_uuid_128(s: &str) -> Option<[u64; 2]> {
     let clean = s.replace('-', "");
     if clean.len() != 32 {
@@ -6022,4 +5972,43 @@ fn run_export_orange(
         ex.excluded_records
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod verify_json_tests {
+    use super::*;
+    use s3a_engine::record_roots::RecordRootReport;
+
+    #[test]
+    fn record_roots_states() {
+        assert_eq!(record_roots_json(None)["state"], "absent");
+        assert_eq!(
+            record_roots_json(Some(&RecordRootReport::default()))["state"],
+            "absent"
+        );
+        let ok = RecordRootReport {
+            present: true,
+            checked: 2,
+            mismatches: vec![],
+        };
+        assert_eq!(record_roots_json(Some(&ok))["state"], "ok");
+        assert_eq!(record_roots_json(Some(&ok))["checked"], 2);
+        let bad = RecordRootReport {
+            present: true,
+            checked: 2,
+            mismatches: vec!["tile 0".into()],
+        };
+        let j = record_roots_json(Some(&bad));
+        assert_eq!(j["state"], "mismatch");
+        assert_eq!(j["mismatches"][0], "tile 0");
+    }
+
+    #[test]
+    fn anchor_failure_rule() {
+        assert!(!anchor_failed(true, true, false));
+        assert!(anchor_failed(false, true, false));
+        assert!(anchor_failed(false, false, true));
+        assert!(anchor_failed(true, false, false));
+        assert!(!anchor_failed(true, false, true));
+    }
 }

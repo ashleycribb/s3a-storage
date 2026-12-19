@@ -428,7 +428,6 @@ pub fn run_mcp_client_test<P: AsRef<Path>>(archive_path: P, allow_writes: bool) 
     println!("==================================================================");
 }
 
-// Helpers for zero-dependency JSON extraction
 fn parse_id(json: &str) -> Option<String> {
     if let Some(pos) = json.find("\"id\":") {
         let rest = json[pos + 5..].trim_start();
@@ -446,45 +445,35 @@ fn parse_id(json: &str) -> Option<String> {
     }
 }
 
-fn parse_str(json: &str, key: &str) -> Option<String> {
-    let search = format!("\"{}\":", key);
-    if let Some(pos) = json.find(&search) {
-        let rest = json[pos + search.len()..].trim_start();
-        if rest.starts_with('"') {
-            let end = rest[1..].find('"')?;
-            Some(rest[1..1 + end].to_string())
-        } else {
-            None
+fn json_field<'a>(value: &'a serde_json::Value, key: &str) -> Option<&'a serde_json::Value> {
+    match value {
+        serde_json::Value::Object(map) => {
+            if let Some(found) = map.get(key) {
+                Some(found)
+            } else {
+                map.values().find_map(|child| json_field(child, key))
+            }
         }
-    } else {
-        None
+        serde_json::Value::Array(items) => items.iter().find_map(|child| json_field(child, key)),
+        _ => None,
     }
+}
+
+fn parse_json_value(json: &str, key: &str) -> Option<serde_json::Value> {
+    let parsed: serde_json::Value = serde_json::from_str(json).ok()?;
+    json_field(&parsed, key).cloned()
+}
+
+fn parse_str(json: &str, key: &str) -> Option<String> {
+    parse_json_value(json, key)?.as_str().map(str::to_string)
 }
 
 fn parse_u64(json: &str, key: &str) -> Option<u64> {
-    let search = format!("\"{}\":", key);
-    if let Some(pos) = json.find(&search) {
-        let rest = json[pos + search.len()..].trim_start();
-        let end = rest
-            .find(|c: char| !c.is_ascii_digit())
-            .unwrap_or(rest.len());
-        rest[..end].parse().ok()
-    } else {
-        None
-    }
+    parse_json_value(json, key)?.as_u64()
 }
 
 fn parse_f64(json: &str, key: &str) -> Option<f64> {
-    let search = format!("\"{}\":", key);
-    if let Some(pos) = json.find(&search) {
-        let rest = json[pos + search.len()..].trim_start();
-        let end = rest
-            .find(|c: char| !c.is_ascii_digit() && c != '.' && c != '-')
-            .unwrap_or(rest.len());
-        rest[..end].parse().ok()
-    } else {
-        None
-    }
+    parse_json_value(json, key)?.as_f64()
 }
 
 fn extract_subobject(json: &str, key: &str) -> Option<String> {

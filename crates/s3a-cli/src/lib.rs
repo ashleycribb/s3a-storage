@@ -1,8 +1,11 @@
 pub mod first_run;
 pub mod gate_cli;
 pub mod proof_cli;
+#[cfg(feature = "packs")]
 pub mod scholar_add;
 pub mod stack_cli;
+#[cfg(feature = "packs")]
 pub mod tour;
+#[cfg(feature = "packs")]
 pub mod tour_html;
 pub mod vcs_cli;
