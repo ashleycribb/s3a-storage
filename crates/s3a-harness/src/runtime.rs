@@ -172,6 +172,7 @@ impl AgentRuntime {
         escalation_model: Option<Arc<dyn Model>>,
         store: Arc<dyn Store>,
         sandbox: Sandbox,
+        profile: &'static dyn crate::profile::Profile,
     ) -> Self {
         Self {
             config,
@@ -180,7 +181,7 @@ impl AgentRuntime {
             shadow_model: None,
             store,
             sandbox,
-            tools: Arc::new(crate::tools::ToolRegistry::new_default()),
+            tools: Arc::new(crate::tools::ToolRegistry::for_profile(profile)),
         }
     }
 

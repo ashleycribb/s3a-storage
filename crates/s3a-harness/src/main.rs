@@ -924,7 +924,7 @@ fn run_agent_cli(args: &[String]) {
     };
 
     let mut runtime =
-        s3a_harness::AgentRuntime::new(config, model, escalation_model, store, sandbox);
+        s3a_harness::AgentRuntime::new(config, model, escalation_model, store, sandbox, profile);
     if let Some(ref sm_name) = shadow_model_name {
         let sm: Arc<dyn s3a_harness::Model> = if use_mock {
             Arc::new(
@@ -1075,7 +1075,7 @@ fn resume_agent_cli(args: &[String]) {
             .with_default_response("{\"answer\": \"preflight_check\", \"confidence\": 0.95, \"rationale\": \"Resuming preflight check\"}")
     );
 
-    let runtime = s3a_harness::AgentRuntime::new(config, model, None, store, sandbox);
+    let runtime = s3a_harness::AgentRuntime::new(config, model, None, store, sandbox, profile);
     println!(
         "Resuming Run {} with supervisor decision: '{}'...",
         run_id, decision_text
@@ -1658,7 +1658,7 @@ fn run_eval_cli(args: &[String]) {
         ))
     };
 
-    let runtime = s3a_harness::AgentRuntime::new(config, model, None, store, sandbox);
+    let runtime = s3a_harness::AgentRuntime::new(config, model, None, store, sandbox, profile);
 
     println!(
         "Running evaluation suite '{}' for agent '{}'...",

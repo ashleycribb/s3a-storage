@@ -76,7 +76,16 @@ fn test_trajectory_export_chatml_and_sharegpt_formats() {
     ));
     let model: Arc<dyn Model> = Arc::new(MockModel::new("mock-model"));
     let config = valid_test_config();
-    let runtime = AgentRuntime::new(config, model, None, store, sandbox.clone());
+    let runtime = AgentRuntime::new(
+        config,
+        model,
+        None,
+        store,
+        sandbox.clone(),
+        s3a_harness::profile_for(
+            s3a_harness::parse_profile_id(Some(s3a_harness::PROFILE_ID_SCHOLAR)).unwrap(),
+        ),
+    );
 
     // Create a run with tool provenance and persist to sandbox
     let mut run = RunState::with_base_snapshot(
@@ -164,7 +173,16 @@ fn test_trajectory_export_consent_filtering() {
     ));
     let model: Arc<dyn Model> = Arc::new(MockModel::new("mock-model"));
     let config = valid_test_config();
-    let runtime = AgentRuntime::new(config, model, None, store, sandbox.clone());
+    let runtime = AgentRuntime::new(
+        config,
+        model,
+        None,
+        store,
+        sandbox.clone(),
+        s3a_harness::profile_for(
+            s3a_harness::parse_profile_id(Some(s3a_harness::PROFILE_ID_SCHOLAR)).unwrap(),
+        ),
+    );
 
     // Run 1: Permitted for model_training
     let mut run_consented =
@@ -227,7 +245,16 @@ fn test_eval_runner_passes_action_assertions_and_tracks_metrics() {
             .with_default_response("{\"answer\": \"preflight_check\", \"confidence\": 0.95, \"rationale\": \"Safe preflight check\"}")
     );
     let config = valid_test_config();
-    let runtime = AgentRuntime::new(config, model, None, store, sandbox.clone());
+    let runtime = AgentRuntime::new(
+        config,
+        model,
+        None,
+        store,
+        sandbox.clone(),
+        s3a_harness::profile_for(
+            s3a_harness::parse_profile_id(Some(s3a_harness::PROFILE_ID_SCHOLAR)).unwrap(),
+        ),
+    );
 
     // Write a test eval suite with 2 passing cases and 1 failing expectation
     let eval_file = root.join("test_evals.jsonl");
@@ -287,7 +314,16 @@ fn export_one(run: RunState, tag: &str) -> (s3a_harness::TrajectoryExportSummary
         ),
     ));
     let model: Arc<dyn Model> = Arc::new(MockModel::new("mock-model"));
-    let runtime = AgentRuntime::new(valid_test_config(), model, None, store, sandbox.clone());
+    let runtime = AgentRuntime::new(
+        valid_test_config(),
+        model,
+        None,
+        store,
+        sandbox.clone(),
+        s3a_harness::profile_for(
+            s3a_harness::parse_profile_id(Some(s3a_harness::PROFILE_ID_SCHOLAR)).unwrap(),
+        ),
+    );
     runtime.persist_run(&run).unwrap();
     let out = root.join("out.jsonl");
     let summary =

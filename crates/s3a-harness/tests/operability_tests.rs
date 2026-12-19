@@ -255,7 +255,16 @@ fn test_run_snapshot_branch_forking() {
     );
 
     let config = valid_test_config();
-    let runtime = AgentRuntime::new(config, model, None, store, sandbox.clone());
+    let runtime = AgentRuntime::new(
+        config,
+        model,
+        None,
+        store,
+        sandbox.clone(),
+        s3a_harness::profile_for(
+            s3a_harness::parse_profile_id(Some(s3a_harness::PROFILE_ID_SCHOLAR)).unwrap(),
+        ),
+    );
 
     let initial_base_snapshot = "snap_sealed_root_genesis_42".to_string();
     let state = RunState::with_base_snapshot(
@@ -366,7 +375,16 @@ fn test_diff_saved_runs_from_sandbox() {
     let model: Arc<dyn Model> = Arc::new(MockModel::new("mock-model"));
 
     let config = valid_test_config();
-    let runtime = AgentRuntime::new(config, model, None, store, sandbox.clone());
+    let runtime = AgentRuntime::new(
+        config,
+        model,
+        None,
+        store,
+        sandbox.clone(),
+        s3a_harness::profile_for(
+            s3a_harness::parse_profile_id(Some(s3a_harness::PROFILE_ID_SCHOLAR)).unwrap(),
+        ),
+    );
 
     let mut run_1 = RunState::with_base_snapshot(
         "agent_1",

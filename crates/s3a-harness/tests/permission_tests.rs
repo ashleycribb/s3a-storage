@@ -418,7 +418,9 @@ fn builtin_tools_declare_side_effects_and_names_agree_or_are_listed() {
     // Lint: flag built-ins whose name heuristic disagrees with their declaration. The
     // declaration wins; disagreements must be listed here on purpose.
     let expected_disagreements: &[&str] = &["extract_pdf_text", "render_step_preview"];
-    let r = ToolRegistry::new_default();
+    let r = ToolRegistry::for_profile(s3a_harness::profile_for(
+        s3a_harness::parse_profile_id(Some(s3a_harness::PROFILE_ID_SCHOLAR)).unwrap(),
+    ));
     let mut disagreements = Vec::new();
     for info in r.list_tools(None) {
         let d = r

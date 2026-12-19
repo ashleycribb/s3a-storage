@@ -368,7 +368,9 @@ fn case10_control_query_is_read_only_and_goes_through_the_registry() {
     write(&ctx, "evidence.s3a", "claim", "AlphaFold convergence claim");
     let path = ctx.sandbox.exports_dir().join("evidence.s3a");
     let before = std::fs::read(&path).unwrap();
-    let registry = ToolRegistry::new_default();
+    let registry = ToolRegistry::for_profile(s3a_harness::profile_for(
+        s3a_harness::parse_profile_id(Some(s3a_harness::PROFILE_ID_SCHOLAR)).unwrap(),
+    ));
     assert_eq!(
         registry.side_effects("s3a_query"),
         Some(s3a_harness::permissions::SideEffects::ReadOnly)
