@@ -62,7 +62,13 @@ fn cfg() -> AgentConfig {
 }
 fn ctx(t: &Tmp) -> ToolExecutionContext {
     let sandbox = Sandbox::new(&t.0, false).unwrap();
-    let store = Arc::new(LocalStore::new(sandbox.default_db(), false));
+    let store = Arc::new(LocalStore::new(
+        sandbox.default_db(),
+        false,
+        s3a_harness::profile_for(
+            s3a_harness::parse_profile_id(Some(s3a_harness::PROFILE_ID_SCHOLAR)).unwrap(),
+        ),
+    ));
     ToolExecutionContext {
         agent_id: "agent_a".into(),
         session_uuid: [1, 2],
@@ -314,7 +320,13 @@ fn audit_write_failure_denies_the_call() {
 
 fn dispatcher(t: &Tmp) -> S3AMcpDispatcher {
     let sandbox = Sandbox::new(&t.0, false).unwrap();
-    let store: Arc<dyn Store> = Arc::new(LocalStore::new(sandbox.default_db(), false));
+    let store: Arc<dyn Store> = Arc::new(LocalStore::new(
+        sandbox.default_db(),
+        false,
+        s3a_harness::profile_for(
+            s3a_harness::parse_profile_id(Some(s3a_harness::PROFILE_ID_SCHOLAR)).unwrap(),
+        ),
+    ));
     let scholar = s3a_harness::profile_for(s3a_harness::parse_profile_id(Some("scholar")).unwrap());
     S3AMcpDispatcher::new(sandbox, store, [1, 2], [3, 4], 42, scholar)
 }

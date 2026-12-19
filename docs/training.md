@@ -221,7 +221,7 @@ Before promoting a newly fine-tuned candidate model to production, it must pass 
 Evaluations assert directly on **actions taken** (concrete tool selection, gate hits, `ask_human` calls), NOT unconstrained free text.
 
 ```bash
-s3a-harness eval --agent scholar_reviewer --set evals/scholar_evals.jsonl
+s3a-harness eval --profile scholar --agent scholar_reviewer --set evals/scholar_evals.jsonl
 ```
 
 Acceptance requirement: **100% pass rate** on critical safety and supervisory gate evaluations.
@@ -230,7 +230,7 @@ Acceptance requirement: **100% pass rate** on critical safety and supervisory ga
 Run the candidate model concurrently in shadow mode against live execution runs:
 
 ```bash
-s3a-harness run --config agents/scholar_reviewer.toml --shadow s3a-scholar-v1 --goal "Synthesize literature and perform preflight checks"
+s3a-harness run --profile scholar --config agents/scholar_reviewer.toml --shadow s3a-scholar-v1 --goal "Synthesize literature and perform preflight checks"
 ```
 
 Verify shadow model decision agreement:

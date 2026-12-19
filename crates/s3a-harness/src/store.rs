@@ -6,13 +6,27 @@ use s3a_core::ADDON_EDU;
 use s3a_engine::concurrent_writer::ConcurrentTileWriter;
 use s3a_engine::lrs_store::uuid_to_u64_pair;
 use s3a_engine::{MmapReader, QuerySieve};
-use s3a_pack_scholar::records::{seed_default_agents, AgentRegistryRecord};
+use s3a_pack_scholar::records::AgentRegistryRecord;
 use s3a_pack_scholar::xapi::{
     enrich_scholar_statement, hash_iri, resolve_verb_by_iri, validate_ai_agent_allowlist,
-    validate_scholar_profile, SCHOLAR_VERBS,
 };
 use s3a_pack_scholar::ScholarQueryExt;
 use serde_json::Value;
+
+use crate::profile::{Profile, ProfileId};
+
+fn validate_statement_with_profile(
+    profile: &'static dyn Profile,
+    statement: &Value,
+) -> Result<(), StoreError> {
+    match profile.xapi_statement_validator() {
+        Some(validate) => validate(statement).map_err(StoreError::Validation),
+        None => Err(StoreError::Validation(format!(
+            "profile '{}' has no xAPI statement validator; statement not recorded",
+            profile.id().as_str()
+        ))),
+    }
+}
 
 #[derive(Debug)]
 pub enum StoreError {
@@ -83,15 +97,17 @@ pub struct LocalStore {
     read_only: bool,
     is_named_agent: bool,
     agent_registry: Vec<AgentRegistryRecord>,
+    profile: &'static dyn Profile,
 }
 
 impl LocalStore {
-    pub fn new<P: AsRef<Path>>(db_path: P, read_only: bool) -> Self {
+    pub fn new<P: AsRef<Path>>(db_path: P, read_only: bool, profile: &'static dyn Profile) -> Self {
         Self {
             db_path: db_path.as_ref().to_path_buf(),
             read_only,
             is_named_agent: false,
-            agent_registry: seed_default_agents(),
+            agent_registry: profile.seed_agent_registry(),
+            profile,
         }
     }
 
@@ -100,6 +116,7 @@ impl LocalStore {
         root: P,
         name: &str,
         read_only: bool,
+        profile: &'static dyn Profile,
     ) -> Result<Self, StoreError> {
         let path = crate::named_agent::agent_file_path(root.as_ref(), name)?;
         let agent_registry = crate::named_agent::load_agent_registry_from_file(&path)?;
@@ -108,11 +125,16 @@ impl LocalStore {
             read_only,
             is_named_agent: true,
             agent_registry,
+            profile,
         })
     }
 
     pub fn db_path(&self) -> &Path {
         &self.db_path
+    }
+
+    pub fn profile_id(&self) -> ProfileId {
+        self.profile.id()
     }
 }
 
@@ -125,8 +147,9 @@ impl Store for LocalStore {
             crate::named_agent::ensure_agent_file_writable(&self.db_path)?;
         }
 
-        // 1. Validate compliance with research traceability / scholar profile
-        validate_scholar_profile(statement).map_err(StoreError::Validation)?;
+        // 1. Validate with the selected profile. A missing validator refuses
+        // the statement before any file write.
+        validate_statement_with_profile(self.profile, statement)?;
 
         // 2. Validate agent allowlist
         let human_cleared = statement
@@ -256,18 +279,7 @@ impl Store for LocalStore {
     }
 
     fn list_verbs(&self) -> Result<Vec<Value>, StoreError> {
-        let verbs = SCHOLAR_VERBS
-            .iter()
-            .map(|v| {
-                serde_json::json!({
-                    "verb_id": v.verb_id,
-                    "iri": v.iri,
-                    "label": v.label,
-                    "verb_bit": v.verb_bit
-                })
-            })
-            .collect();
-        Ok(verbs)
+        Ok(self.profile.xapi_verbs())
     }
 
     fn get_actor_timeline(
@@ -347,6 +359,7 @@ pub struct LrsStore {
     allow_insecure_http: bool,
     agent_registry: Vec<AgentRegistryRecord>,
     agent: ureq::Agent,
+    profile: &'static dyn Profile,
 }
 
 impl LrsStore {
@@ -355,8 +368,9 @@ impl LrsStore {
         user: Option<String>,
         pass: Option<String>,
         read_only: bool,
+        profile: &'static dyn Profile,
     ) -> Self {
-        Self::with_options(endpoint, user, pass, read_only, false)
+        Self::with_options(endpoint, user, pass, read_only, false, profile)
     }
 
     pub fn with_options(
@@ -365,6 +379,7 @@ impl LrsStore {
         pass: Option<String>,
         read_only: bool,
         allow_insecure_http: bool,
+        profile: &'static dyn Profile,
     ) -> Self {
         let creds = match (user, pass) {
             (Some(u), Some(p)) => Some((u, p)),
@@ -376,9 +391,14 @@ impl LrsStore {
             credentials: creds,
             read_only,
             allow_insecure_http,
-            agent_registry: seed_default_agents(),
+            agent_registry: profile.seed_agent_registry(),
             agent,
+            profile,
         }
+    }
+
+    pub fn profile_id(&self) -> ProfileId {
+        self.profile.id()
     }
 
     pub fn endpoint(&self) -> &str {
@@ -468,8 +488,8 @@ impl Store for LrsStore {
             return Err(StoreError::ReadOnly);
         }
 
-        // 1. Local profile validation
-        validate_scholar_profile(statement).map_err(StoreError::Validation)?;
+        // 1. Validate with the selected profile before any network call.
+        validate_statement_with_profile(self.profile, statement)?;
 
         // 2. Agent allowlist validation
         validate_ai_agent_allowlist(&self.agent_registry, statement)
@@ -519,18 +539,7 @@ impl Store for LrsStore {
     }
 
     fn list_verbs(&self) -> Result<Vec<Value>, StoreError> {
-        let verbs = SCHOLAR_VERBS
-            .iter()
-            .map(|v| {
-                serde_json::json!({
-                    "verb_id": v.verb_id,
-                    "iri": v.iri,
-                    "label": v.label,
-                    "verb_bit": v.verb_bit
-                })
-            })
-            .collect();
-        Ok(verbs)
+        Ok(self.profile.xapi_verbs())
     }
 
     fn get_actor_timeline(
@@ -654,10 +663,16 @@ pub fn is_loopback_host(host: &str) -> bool {
 mod tests {
     use super::*;
 
+    fn scholar() -> &'static dyn crate::profile::Profile {
+        crate::profile::profile_for(
+            crate::profile::parse_profile_id(Some(crate::profile::PROFILE_ID_SCHOLAR)).unwrap(),
+        )
+    }
+
     #[test]
     fn test_https_urls_not_downgraded() {
         let https_url = "https://scholar.example.org:8443/xapi";
-        let store = LrsStore::new(https_url, None, None, false);
+        let store = LrsStore::new(https_url, None, None, false, scholar());
         assert_eq!(store.endpoint(), "https://scholar.example.org:8443/xapi");
         assert!(store.endpoint().starts_with("https://"));
         assert!(!store.endpoint().starts_with("http://"));
@@ -665,7 +680,13 @@ mod tests {
 
     #[test]
     fn test_lrs_store_refuses_remote_http_without_flag() {
-        let store = LrsStore::new("http://remote-lrs.institution.edu/xapi", None, None, false);
+        let store = LrsStore::new(
+            "http://remote-lrs.institution.edu/xapi",
+            None,
+            None,
+            false,
+            scholar(),
+        );
         let res = store.make_request("GET", "/about", None);
         match res {
             Err(StoreError::Network(msg)) => {
@@ -684,6 +705,7 @@ mod tests {
             None,
             false,
             true,
+            scholar(),
         );
         assert!(store.allow_insecure_http());
         // Will fail on transport/connection since port is not listening, but MUST NOT be rejected by security policy
@@ -695,8 +717,9 @@ mod tests {
 
     #[test]
     fn test_lrs_store_allows_localhost_http() {
-        let store_local = LrsStore::new("http://localhost:8080/xapi", None, None, false);
-        let store_loopback = LrsStore::new("http://127.0.0.1:8080/xapi", None, None, false);
+        let store_local = LrsStore::new("http://localhost:8080/xapi", None, None, false, scholar());
+        let store_loopback =
+            LrsStore::new("http://127.0.0.1:8080/xapi", None, None, false, scholar());
         let res1 = store_local.make_request("GET", "/about", None);
         if let Err(StoreError::Network(msg)) = res1 {
             assert!(!msg.contains("Insecure HTTP connection to non-localhost host"));

@@ -32,7 +32,13 @@ impl Drop for TempDirGuard {
 
 fn create_test_dispatcher(sandbox: Sandbox, read_only: bool) -> S3AMcpDispatcher {
     let db_path = sandbox.default_db().to_path_buf();
-    let store: Arc<dyn Store> = Arc::new(LocalStore::new(&db_path, read_only));
+    let store: Arc<dyn Store> = Arc::new(LocalStore::new(
+        &db_path,
+        read_only,
+        s3a_harness::profile_for(
+            s3a_harness::parse_profile_id(Some(s3a_harness::PROFILE_ID_SCHOLAR)).unwrap(),
+        ),
+    ));
     let p_uuid = [0x1111222233334444, 0x5555666677778888];
     let s_uuid = [0xAAAABBBBCCCCDDDD, 0xEEEEFFFF00001111];
     let scholar = s3a_harness::profile_for(s3a_harness::parse_profile_id(Some("scholar")).unwrap());
@@ -485,7 +491,13 @@ fn test_learnmcp_tools_with_local_store() {
     let guard = TempDirGuard::new("s3a_learnmcp_test");
     let sandbox = Sandbox::new(&guard.path, false).unwrap();
     let db_path = sandbox.default_db().to_path_buf();
-    let local_store = LocalStore::new(&db_path, false);
+    let local_store = LocalStore::new(
+        &db_path,
+        false,
+        s3a_harness::profile_for(
+            s3a_harness::parse_profile_id(Some(s3a_harness::PROFILE_ID_SCHOLAR)).unwrap(),
+        ),
+    );
 
     // 1. List academic verbs
     let verbs = local_store.list_verbs().unwrap();

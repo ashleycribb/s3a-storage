@@ -512,7 +512,15 @@ fn case5_memory_grants_nothing_and_preserves_tile18_and_charter() {
     assert_eq!(tile18_before, tile18_after);
     assert_eq!(charter_before, charter_after);
 
-    let store = LocalStore::for_named_agent(root, "ResearchAssistant", false).unwrap();
+    let store = LocalStore::for_named_agent(
+        root,
+        "ResearchAssistant",
+        false,
+        s3a_harness::profile_for(
+            s3a_harness::parse_profile_id(Some(s3a_harness::PROFILE_ID_SCHOLAR)).unwrap(),
+        ),
+    )
+    .unwrap();
     let ai_stmt = json!({
         "id": "dddddddd-1111-4111-8111-111111111111",
         "actor": { "account": { "homePage": "https://s3a.dev/agents", "name": "ResearchAssistant" } },
@@ -887,7 +895,15 @@ fn case9_guard_covers_xapi_and_charter_on_sealed_file() {
     });
 
     // Unsealed: xAPI statement records and get_session_context counts it.
-    let unsealed_store = LocalStore::for_named_agent(root, "GuardAgent", false).unwrap();
+    let unsealed_store = LocalStore::for_named_agent(
+        root,
+        "GuardAgent",
+        false,
+        s3a_harness::profile_for(
+            s3a_harness::parse_profile_id(Some(s3a_harness::PROFILE_ID_SCHOLAR)).unwrap(),
+        ),
+    )
+    .unwrap();
     unsealed_store.record_xapi_statement(&ai_stmt).unwrap();
     let ctx = unsealed_store.get_session_context(session).unwrap();
     assert_eq!(ctx["ai_traces_count"], 1);
@@ -908,7 +924,15 @@ fn case9_guard_covers_xapi_and_charter_on_sealed_file() {
     assert!(verify_sealed_archive(&agent_path, None).unwrap().is_sealed);
     let sha_sealed = file_sha256(&agent_path);
 
-    let sealed_store = LocalStore::for_named_agent(root, "GuardAgent", false).unwrap();
+    let sealed_store = LocalStore::for_named_agent(
+        root,
+        "GuardAgent",
+        false,
+        s3a_harness::profile_for(
+            s3a_harness::parse_profile_id(Some(s3a_harness::PROFILE_ID_SCHOLAR)).unwrap(),
+        ),
+    )
+    .unwrap();
     let err = sealed_store.record_xapi_statement(&ai_stmt).unwrap_err();
     assert!(err.to_string().to_lowercase().contains("sealed"), "{}", err);
     assert_eq!(file_sha256(&agent_path), sha_sealed);

@@ -109,7 +109,13 @@ fn config() -> AgentConfig {
 fn ctx() -> (ToolExecutionContext, tempfile::TempDir) {
     let d = tempfile::tempdir().unwrap();
     let sandbox = Sandbox::new(d.path(), false).unwrap();
-    let store = Arc::new(LocalStore::new(sandbox.default_db(), false));
+    let store = Arc::new(LocalStore::new(
+        sandbox.default_db(),
+        false,
+        s3a_harness::profile_for(
+            s3a_harness::parse_profile_id(Some(s3a_harness::PROFILE_ID_SCHOLAR)).unwrap(),
+        ),
+    ));
     (
         ToolExecutionContext {
             agent_id: AGENT_ID.into(),

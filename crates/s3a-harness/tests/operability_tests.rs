@@ -81,7 +81,13 @@ fn test_doctor_diagnostics_all_healthy() {
     let root = create_temp_dir("doctor_healthy");
     let sandbox = Sandbox::new(&root, false).unwrap();
     let db_path = sandbox.root().join("test.s3a");
-    let store: Arc<dyn Store> = Arc::new(LocalStore::new(&db_path, false));
+    let store: Arc<dyn Store> = Arc::new(LocalStore::new(
+        &db_path,
+        false,
+        s3a_harness::profile_for(
+            s3a_harness::parse_profile_id(Some(s3a_harness::PROFILE_ID_SCHOLAR)).unwrap(),
+        ),
+    ));
     let model: Arc<dyn Model> =
         Arc::new(MockModel::new("mock-model").with_default_response("pong"));
 
@@ -138,7 +144,13 @@ fn test_doctor_detects_invalid_config() {
     let root = create_temp_dir("doctor_invalid_cfg");
     let sandbox = Sandbox::new(&root, false).unwrap();
     let db_path = sandbox.root().join("test.s3a");
-    let store: Arc<dyn Store> = Arc::new(LocalStore::new(&db_path, false));
+    let store: Arc<dyn Store> = Arc::new(LocalStore::new(
+        &db_path,
+        false,
+        s3a_harness::profile_for(
+            s3a_harness::parse_profile_id(Some(s3a_harness::PROFILE_ID_SCHOLAR)).unwrap(),
+        ),
+    ));
     let model: Arc<dyn Model> =
         Arc::new(MockModel::new("mock-model").with_default_response("pong"));
 
@@ -201,7 +213,13 @@ fn test_doctor_detects_unreachable_model() {
     let root = create_temp_dir("doctor_broken_model");
     let sandbox = Sandbox::new(&root, false).unwrap();
     let db_path = sandbox.root().join("test.s3a");
-    let store: Arc<dyn Store> = Arc::new(LocalStore::new(&db_path, false));
+    let store: Arc<dyn Store> = Arc::new(LocalStore::new(
+        &db_path,
+        false,
+        s3a_harness::profile_for(
+            s3a_harness::parse_profile_id(Some(s3a_harness::PROFILE_ID_SCHOLAR)).unwrap(),
+        ),
+    ));
     let model = FailingModel;
 
     let report = run_doctor(None, &model, store.as_ref(), &sandbox);
@@ -224,7 +242,13 @@ fn test_run_snapshot_branch_forking() {
     let root = create_temp_dir("snapshot_branch");
     let sandbox = Sandbox::new(&root, false).unwrap();
     let db_path = sandbox.root().join("test.s3a");
-    let store: Arc<dyn Store> = Arc::new(LocalStore::new(&db_path, false));
+    let store: Arc<dyn Store> = Arc::new(LocalStore::new(
+        &db_path,
+        false,
+        s3a_harness::profile_for(
+            s3a_harness::parse_profile_id(Some(s3a_harness::PROFILE_ID_SCHOLAR)).unwrap(),
+        ),
+    ));
     let model: Arc<dyn Model> = Arc::new(
         MockModel::new("mock-model")
             .with_default_response("{\"answer\": \"preflight_check\", \"confidence\": 0.95, \"rationale\": \"Safe preflight check\"}")
@@ -332,7 +356,13 @@ fn test_diff_saved_runs_from_sandbox() {
     let root = create_temp_dir("diff_saved_runs");
     let sandbox = Sandbox::new(&root, false).unwrap();
     let db_path = sandbox.root().join("test.s3a");
-    let store: Arc<dyn Store> = Arc::new(LocalStore::new(&db_path, false));
+    let store: Arc<dyn Store> = Arc::new(LocalStore::new(
+        &db_path,
+        false,
+        s3a_harness::profile_for(
+            s3a_harness::parse_profile_id(Some(s3a_harness::PROFILE_ID_SCHOLAR)).unwrap(),
+        ),
+    ));
     let model: Arc<dyn Model> = Arc::new(MockModel::new("mock-model"));
 
     let config = valid_test_config();

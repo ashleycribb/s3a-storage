@@ -1671,7 +1671,15 @@ fn case7_signatures_grant_nothing() {
         .unwrap()
         .unwrap();
 
-    let store = LocalStore::for_named_agent(root, "ResearchAssistant", false).unwrap();
+    let store = LocalStore::for_named_agent(
+        root,
+        "ResearchAssistant",
+        false,
+        s3a_harness::profile_for(
+            s3a_harness::parse_profile_id(Some(s3a_harness::PROFILE_ID_SCHOLAR)).unwrap(),
+        ),
+    )
+    .unwrap();
     let ctx_before = store.get_session_context(s1).unwrap();
     let rogue_stmt = json!({
         "id": "eeeeeeee-5555-4555-8555-555555555555",

@@ -129,7 +129,13 @@ mod tests {
         repo.commit("Claim B", "feature", &key, None).unwrap();
 
         let mock_model = Arc::new(MockModel::new("mock-v1"));
-        let store = Arc::new(LocalStore::new(path.clone(), false));
+        let store = Arc::new(LocalStore::new(
+            path.clone(),
+            false,
+            crate::profile::profile_for(
+                crate::profile::parse_profile_id(Some(crate::profile::PROFILE_ID_SCHOLAR)).unwrap(),
+            ),
+        ));
         let engine = DecisionEngine::new(
             mock_model,
             None,

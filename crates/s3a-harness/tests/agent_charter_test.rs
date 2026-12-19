@@ -361,7 +361,15 @@ fn case5_charter_does_not_grant_anything_and_leaves_tile18_unchanged() {
     );
 
     // 014 human-cleared AI statement still passes based on Tile 18 alone.
-    let store = LocalStore::for_named_agent(root, "ResearchAssistant", false).unwrap();
+    let store = LocalStore::for_named_agent(
+        root,
+        "ResearchAssistant",
+        false,
+        s3a_harness::profile_for(
+            s3a_harness::parse_profile_id(Some(s3a_harness::PROFILE_ID_SCHOLAR)).unwrap(),
+        ),
+    )
+    .unwrap();
     let ai_stmt = json!({
         "id": "cccccccc-3333-4333-8333-333333333333",
         "actor": {
