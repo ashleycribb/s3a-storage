@@ -6,7 +6,7 @@ authors.workspace = true
 license.workspace = true
 repository.workspace = true
 
-description = "Publishable research-agent harness and Model Context Protocol (MCP) server for S3A"
+description = "Profile-based agent harness and Model Context Protocol (MCP) server for S3A"
 readme = "README.md"
 keywords = ["mcp", "agent", "research", "xapi", "provenance"]
 categories = ["development-tools", "command-line-utilities"]

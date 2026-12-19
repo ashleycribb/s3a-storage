@@ -366,7 +366,7 @@ impl S3AMcpDispatcher {
                             "resources": {}
                         },
                         "serverInfo": {
-                            "name": "s3a-academic-harness",
+                            "name": "s3a-harness",
                             "version": "0.1.0"
                         }
                     }

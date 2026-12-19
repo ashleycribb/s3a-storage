@@ -47,13 +47,13 @@ Add `s3a-harness` to your Claude Desktop configuration file:
 ```json
 {
   "mcpServers": {
-    "s3a-academic-harness": {
+    "s3a-harness": {
       "command": "/absolute/path/to/s3a-storage/target/release/s3a-harness",
       "args": [
         "mcp",
         "--profile", "scholar",
         "--root", "/path/to/my/research/workspace",
-        "--db", "scholar_lab.s3a"
+        "--db", "harness.s3a"
       ]
     }
   }
@@ -94,7 +94,7 @@ Usage:
     --profile <id>                      Required domain profile (scholar, admin_office, bookkeeping, maintenance, reseller). No default
     --root <dir>                        Sandbox root directory (default: current directory)
     --read-only                         Enforce read-only mode (rejects writes)
-    --db <filename>                     Default S3A database filename inside root (default: scholar_lab.s3a)
+    --db <filename>                     Default S3A database filename inside root (default: harness.s3a)
     --lrs-endpoint <url>                Optional remote LRS HTTP endpoint (e.g. http://127.0.0.1:8080)
     --lrs-user <username>               LRS Basic auth username
     --lrs-pass <password>               LRS Basic auth password

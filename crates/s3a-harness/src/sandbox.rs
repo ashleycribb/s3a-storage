@@ -55,7 +55,7 @@ impl Sandbox {
             std::fs::create_dir_all(&exports_dir)?;
         }
         let canonical_exports = exports_dir.canonicalize()?;
-        let default_db_path = canonical_root.join("scholar_lab.s3a");
+        let default_db_path = canonical_root.join("harness.s3a");
 
         Ok(Self {
             root_dir: canonical_root,

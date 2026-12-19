@@ -21,7 +21,7 @@ High-dimensional states, spatiotemporal points, robotics kinematics, and continu
 | **[`s3a-engine`](crates/s3a-engine)** | — |
 | **[`s3a-cabi`](crates/s3a-cabi)** | — |
 | **[`s3a-cli`](crates/s3a-cli)** | Command-line interface and tools for S3A multidimensional hyper-tile spatial storage |
-| **[`s3a-harness`](crates/s3a-harness)** | Publishable research-agent harness and Model Context Protocol (MCP) server for S3A |
+| **[`s3a-harness`](crates/s3a-harness)** | Profile-based agent harness and Model Context Protocol (MCP) server for S3A |
 | **[`s3a-pack-scholar`](crates/s3a-pack-scholar)** | Scholar Explorer Domain Pack for S3A Database (Tiles 10-15: Literature, Cognitive Provenance, SRS/LRS) |
 | **[`s3a-pack-wearable`](crates/s3a-pack-wearable)** | Wearable Micro-Telemetry Domain Pack for S3A Database (Tile 3: Earbuds, Smart Rings, Wristbands) |
 | **[`s3a-pack-robotics`](crates/s3a-pack-robotics)** | Robotics Kinematic & IMU Trajectory Domain Pack for S3A Database (Tile 4: Humanoids, Drones, Manipulators) |

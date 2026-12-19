@@ -365,7 +365,7 @@ fn case2_scholar_profile_is_core_plus_scholar_and_byte_identical_to_main() {
     );
     assert_eq!(
         s.by_id(1)["result"]["serverInfo"]["name"],
-        "s3a-academic-harness",
+        "s3a-harness",
         "serverInfo.name is frozen"
     );
     assert_eq!(
@@ -439,12 +439,12 @@ fn case4_stub_session_creates_no_database_and_no_scholar_files() {
         assert!(
             created
                 .iter()
-                .all(|n| !n.ends_with(".s3a") && n != "scholar_lab.s3a"),
+                .all(|n| !n.ends_with(".s3a") && n != "harness.s3a"),
             "{id}: a stub MCP session must not create any .s3a database; created {created:?}"
         );
         assert!(
-            !root.path().join("scholar_lab.s3a").exists(),
-            "{id}: no scholar_lab.s3a may appear"
+            !root.path().join("harness.s3a").exists(),
+            "{id}: no harness.s3a may appear"
         );
     }
 }
@@ -557,7 +557,7 @@ fn case6_core_tools_fail_closed_without_a_file_and_invent_nothing() {
             assert_no_demo_strings(&text, &format!("{id}/call{call}"));
         }
         assert!(
-            !root.path().join("scholar_lab.s3a").exists(),
+            !root.path().join("harness.s3a").exists(),
             "{id}: a missing archive must not be created"
         );
     }
@@ -610,8 +610,8 @@ fn case7_request_human_gate_echoes_its_input_under_a_stub() {
 fn case8_scholar_search_reads_the_db_and_differs_between_dbs() {
     let one = tempdir().unwrap();
     let two = tempdir().unwrap();
-    scholar_db_with_paper(&one.path().join("scholar_lab.s3a"), 111_111, 2011, 10);
-    scholar_db_with_paper(&two.path().join("scholar_lab.s3a"), 222_222, 2022, 20);
+    scholar_db_with_paper(&one.path().join("harness.s3a"), 111_111, 2011, 10);
+    scholar_db_with_paper(&two.path().join("harness.s3a"), 222_222, 2022, 20);
     let reqs = vec![tool_call(1, "s3a_search_library", json!({}))];
     let a = run_profile("scholar", one.path(), &reqs);
     let b = run_profile("scholar", two.path(), &reqs);
