@@ -36,8 +36,8 @@ const SCHOLAR_TOOLS: [&str; 12] = [
     "s3a_intake_srs",
     "record_xapi_statement",
     "get_session_context",
-    "list_academic_verbs",
-    "get_researcher_timeline",
+    "list_verbs",
+    "get_actor_timeline",
     "preflight_check",
     "record_human_decision",
     "record_ai_step",
@@ -53,8 +53,8 @@ const SCHOLAR_LIST_ORDER_ON_MAIN: [&str; 19] = [
     "s3a_intake_srs",
     "record_xapi_statement",
     "get_session_context",
-    "list_academic_verbs",
-    "get_researcher_timeline",
+    "list_verbs",
+    "get_actor_timeline",
     "preflight_check",
     "request_human_gate",
     "record_human_decision",
@@ -641,7 +641,7 @@ fn case8_scholar_search_reads_the_db_and_differs_between_dbs() {
 fn case9_scholar_tools_keep_their_side_effect_gate_and_verbs() {
     let root = tempdir().unwrap();
     let reqs = vec![
-        tool_call(1, "list_academic_verbs", json!({})),
+        tool_call(1, "list_verbs", json!({})),
         tool_call(2, "record_human_decision", json!({})),
         tool_call(3, "record_xapi_statement", json!({"statement": {}})),
         tool_call(4, "no_such_tool_029", json!({})),
