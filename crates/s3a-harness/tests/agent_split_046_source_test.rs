@@ -5,9 +5,6 @@
 //!
 //! Reworked for #324 (`ResearchAction`, `TA_VERB_APPROVED_DRAFT`,
 //! `TA_VERB_ESCALATED`, and `GateRejectionLog` were removed on main in #324).
-//!
-//! Copy this file unchanged to
-//! `crates/s3a-harness/tests/agent_split_046_source_test.rs`.
 
 use std::fs;
 use std::path::PathBuf;

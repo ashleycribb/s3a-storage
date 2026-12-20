@@ -5,9 +5,6 @@
 //! The two MCP tool *names* (JSON strings served by `tools/list`) are out
 //! of scope here; prompt 044 renames them. This test therefore looks only
 //! for the method forms `<name>(`, which a string literal does not contain.
-//!
-//! Copy this file unchanged to
-//! `crates/s3a-harness/tests/store_verbs_042_no_alias_test.rs`.
 
 use std::fs;
 use std::path::{Path, PathBuf};

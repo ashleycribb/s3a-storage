@@ -3,9 +3,6 @@
 //! The core runtime tools are registered for every profile. The tool
 //! registry and the agent runtime take the profile explicitly; there is no
 //! default registry.
-//!
-//! Copy this file unchanged to
-//! `crates/s3a-harness/tests/tool_packs_045_test.rs`.
 
 use std::collections::BTreeSet;
 use std::sync::Arc;

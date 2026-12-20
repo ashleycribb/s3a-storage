@@ -64,7 +64,7 @@ fn create_test_config() -> AgentConfig {
         },
         allowed_tools: vec![
             "s3a_search_library".to_string(),
-            "get_synthesis_matrix".to_string(),
+            "s3a_get_synthesis_matrix".to_string(),
             "preflight_check".to_string(),
             "ask_human".to_string(),
         ],

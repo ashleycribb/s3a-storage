@@ -5,9 +5,6 @@
 //!
 //! Reworked for #324 (`ResearchAction`, `TA_VERB_APPROVED_DRAFT`, and
 //! `TA_VERB_ESCALATED` were removed on main in #324).
-//!
-//! Copy this file unchanged to
-//! `crates/s3a-harness/tests/agent_split_046_test.rs`.
 
 use s3a_engine::{MmapReader, QuerySieve, S3ACrudEngine};
 use s3a_harness::agent_scholar::{

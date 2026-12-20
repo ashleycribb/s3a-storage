@@ -73,7 +73,7 @@ fn main() {
 }
 
 fn print_usage() {
-    println!("S3A Standalone Research Agent Harness & MCP Server");
+    println!("Profile-based agent harness and MCP server for S3A");
     println!("Usage:");
     println!("  s3a-harness run [OPTIONS]             Run autonomous agent loop from config");
     println!(
@@ -189,10 +189,6 @@ fn parse_hex_uuid(s: &str) -> Option<[u64; 2]> {
     Some([high, low])
 }
 
-fn generate_random_uuid_pair() -> [u64; 2] {
-    s3a_harness::generate_uuid_v7_pair()
-}
-
 fn require_cli_profile(raw: Option<&str>) -> &'static dyn Profile {
     match parse_profile_id(raw) {
         Ok(id) => profile_for(id),
@@ -231,8 +227,8 @@ fn run_mcp_server(args: &[String]) {
     let mut lrs_user: Option<String> = None;
     let mut lrs_pass: Option<String> = None;
     let mut allow_insecure_http = false;
-    let mut session_uuid = generate_random_uuid_pair();
-    let mut project_uuid = generate_random_uuid_pair();
+    let mut session_uuid = s3a_harness::generate_uuid_v7_pair();
+    let mut project_uuid = s3a_harness::generate_uuid_v7_pair();
     let mut agent_id = 42u64;
     let mut http_port: Option<u16> = None;
 
@@ -580,8 +576,8 @@ fn run_harness_server(args: &[String]) {
 fn run_package(args: &[String]) {
     let mut live_db: Option<String> = None;
     let mut out_snapshot: Option<String> = None;
-    let mut session_uuid = generate_random_uuid_pair();
-    let mut project_uuid = generate_random_uuid_pair();
+    let mut session_uuid = s3a_harness::generate_uuid_v7_pair();
+    let mut project_uuid = s3a_harness::generate_uuid_v7_pair();
 
     let mut i = 0;
     while i < args.len() {
@@ -689,7 +685,7 @@ fn run_autonomous_loop_demo() {
     let temp_db = std::env::temp_dir().join(format!("s3a_loop_demo_{}.s3a", std::process::id()));
     let engine = S3ACrudEngine::open_or_create(&temp_db).unwrap();
 
-    let session_uuid = generate_random_uuid_pair();
+    let session_uuid = s3a_harness::generate_uuid_v7_pair();
     let agent_id = 9001;
     let research_loop = ResearchLoopEngine::new(session_uuid, agent_id);
 
@@ -757,8 +753,8 @@ fn run_agent_cli(args: &[String]) {
     let mut lrs_endpoint: Option<String> = None;
     let mut lrs_user: Option<String> = None;
     let mut lrs_pass: Option<String> = None;
-    let mut session_uuid = generate_random_uuid_pair();
-    let mut project_uuid = generate_random_uuid_pair();
+    let mut session_uuid = s3a_harness::generate_uuid_v7_pair();
+    let mut project_uuid = s3a_harness::generate_uuid_v7_pair();
     let mut base_snapshot_id: Option<String> = None;
     let mut verbose = false;
     let mut consent_purposes: Vec<String> = Vec::new();

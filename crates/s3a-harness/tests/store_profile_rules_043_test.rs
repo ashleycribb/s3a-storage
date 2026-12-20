@@ -1,9 +1,6 @@
 //! Prompt 043 acceptance tests: the store's domain rules (xAPI statement
 //! validator, seeded agent registry, verb list) come from the profile the
 //! caller selects. No default profile, no fallback to scholar.
-//!
-//! Copy this file unchanged to
-//! `crates/s3a-harness/tests/store_profile_rules_043_test.rs`.
 
 use s3a_harness::{
     known_profile_ids, parse_profile_id, profile_for, LocalStore, LrsStore, Profile, Store,

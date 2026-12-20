@@ -2,9 +2,6 @@
 //! store verbs are renamed to `list_verbs` and `get_actor_timeline`.
 //! Clean breaking rename: the old names are not served, not listed and not
 //! aliased. Every other tool name, order and schema text is unchanged.
-//!
-//! Copy this file unchanged to
-//! `crates/s3a-harness/tests/mcp_tool_rename_044_test.rs`.
 
 use std::io::Write;
 use std::path::Path;
