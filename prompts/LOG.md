@@ -1346,3 +1346,31 @@ Notes:
   - `err_seal_corrupt` flips the last byte of the sealed footer index (file length - 65, immediately before the 64-byte endcap), so `verify_sealed_archive` errors with a footer index hash mismatch. Verified empirically that flipping an endcap byte instead only rebuilds the directory by scanning and reads unsealed (not an error) — the spec §3.7 now says so explicitly.
   - The v2 `generate.sh` was run end to end twice from scratch (41 cases both times, identical logical size); the second run caught and fixed a stage-directory cleanup bug (`rm -rf "$STAGE"` before recreating it, so a reused scratch dir cannot leak stale stage roots).
   - The repo's `.gitignore` `*.s3a` rule required `git add -f` for the 84 vector files, as in NA-10.
+
+---
+
+### NA-17 — chunking-and-indexing
+
+- Status: pushed to `origin/feat/na-17-chunking-and-indexing` (rebased onto `origin/main` `166dc78`; awaiting PR/merge by Ashley).
+- Branch: `feat/na-17-chunking-and-indexing` from `origin/main` (`166dc78`).
+- Fail-first commit: `4912a00` (`NA-17: add prompt and fail-first chunking-and-indexing tests`) — 3/3 failed because `scripts/chunk.py` did not exist.
+- Compare URL (once pushed): `https://github.com/ashleycribb/s3a-storage/compare/main...feat/na-17-chunking-and-indexing`
+- Map version cited: `Version 0.1 draft — Dec 13, 2026` (from extracted `research-task-map-dec20.tar.gz` -> `research-task-map.md`, `task-framework.md`, `agent-templates.md`; not committed into `s3a-storage`).
+- Scope:
+  - Added `scripts/chunk.py` (`build_chunk_index`, `compact_chunk_index`, CLI `--input-dir` / `--output` / `--session` / `--max-chars` / `--compact`).
+  - Mechanism: `code` (zero model calls, `tokens_spent = 0`, deterministic single pass, suggestion-grade `sealed: false`).
+  - Boundary-aware segmentation preserving `source_id`, `start_offset`, `end_offset`, `parser_version`, `source_sha256`, `chunk_sha256`, and `source_links` across compaction; flags unparseable inputs with `source_id` and skips; emits Tile 11 `chunked`/`indexed` xAPI steps and `certificate_metrics`.
+  - Zero Dave files touched; zero Rust files modified.
+- Dependencies: none added (Python 3.12 stdlib only).
+- Conformance vectors: `git diff -- conformance/named-agent-v1 conformance/named-agent-v2` is empty (zero changes).
+- Checks after final change:
+  - `python -m pytest tests/test_chunking_and_indexing.py`: 3 passed, 0 failed.
+- Mutation checks (`python -m pytest tests/test_chunking_and_indexing.py`, each restored after):
+  - M1 (sever provenance link: `"source_id": ""` in `_make_chunk`): 0 passed, 3 failed. Killed.
+  - M2 (compaction drops `source_links`: `"source_links": []` in `compact_chunk_index`): 2 passed, 1 failed (`test_compaction_preserves_provenance_links`). Killed.
+  - Restored after each mutation: 3 passed, 0 failed.
+- Test changes:
+  - Added `tests/test_chunking_and_indexing.py` in fail-first commit `4912a00` (zero edits after `4912a00`; inline `tmp_path` fixtures only, zero repo fixture files added).
+  - Zero existing tests or fixtures edited.
+- Deviations / notes flagged:
+  - NA-16 (`feat/na-16-preflight-logic-test`) is still unmerged; NA-17 does not depend on NA-16 code and branched from `origin/main` (`166dc78`).
