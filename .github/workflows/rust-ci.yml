@@ -80,13 +80,13 @@ jobs:
           python3 -m pytest tests/test_fail_closed_scripts.py tests/test_lrs_sync_and_analytics.py tests/test_paper_registry.py tests/test_registry_server.py
 
   engine-windows:
-    name: "cargo test -p s3a-engine (windows)"
+    name: "cargo test Windows-portable crates"
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: cargo test -p s3a-engine --no-fail-fast
+      - run: cargo test --workspace --exclude s3a-ledger --exclude s3a-trace --exclude s3a-runledger --exclude s3a-harness --exclude s3a-cli --no-fail-fast
 
   spec-vectors:
     name: "spec-vectors conformance"
@@ -155,6 +155,8 @@ jobs:
           cd /tmp
           /tmp/venv/bin/python $GITHUB_WORKSPACE/conformance/run.py --impl /tmp/venv/bin/s3a-read --level reader $GITHUB_WORKSPACE/conformance/vectors-1.6
           /tmp/venv/bin/python $GITHUB_WORKSPACE/conformance/run.py --impl /tmp/venv/bin/s3a --level reader $GITHUB_WORKSPACE/conformance/vectors-1.6
+          /tmp/venv/bin/pip install pytest==9.2.0
+          /tmp/venv/bin/python -m pytest $GITHUB_WORKSPACE/bindings/python/tests
 
   edge-no-std:
     name: "s3a-edge no_std build (thumbv7em-none-eabihf)"
