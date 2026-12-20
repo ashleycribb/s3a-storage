@@ -285,6 +285,18 @@ summary with its first line; it is not part of the on-disk format.
 
 ---
 
+### Agent Certification (Pre-Flight Logic Test & Job-Time Scope Check)
+
+```bash
+s3a-harness agent certify <Name> --map <task_map.json> --scope <scope.json> --human <HumanId> --key <path.key> [--root <dir>] [--json]
+s3a-harness agent certifications <Name> [--root <dir>] [--map-version <ver>] [--json]
+s3a-harness agent contract add <Name> --from <contract.json> --human <HumanId> --key <path.key> [--task <task_id>] [--map-version <ver>] [--root <dir>]
+```
+
+Layer 1 (`agent certify`) validates the agent's job manual, Tile 18 tool masks, signed limits, rubric traceability, rule/IO consistency, and cheapest sufficient mechanism (`code` < `judgment` < `generation`; `human` forbidden in agent scope) against a versioned task map supplied as data. Pass or fail, an append-only, Ed25519-signed certification record is written to `<root>/certifications/<Name>.s3a` (preserving failed attempts as an ISO corrective-action trail). `agent certifications` checks surveillance currency against manual, limits, rubric, and map-version drift. Layer 2 (`agent contract add ... --task <task_id>`) refuses out-of-scope or stale certifications at contract signing and routes back to Layer 1.
+
+---
+
 ### Trace Analytics (Read-Only, In-Process)
 
 ```bash

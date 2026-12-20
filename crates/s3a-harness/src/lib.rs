@@ -2,6 +2,7 @@
 
 pub mod agent;
 pub mod agent_assessment;
+pub mod agent_certification;
 pub mod agent_charter;
 pub mod agent_install;
 pub mod agent_limits;
@@ -167,6 +168,13 @@ pub(crate) fn build_clearing_inputs(
         client_identity_sha256: pin_sha256,
     }
 }
+pub use agent_certification::{
+    add_certified_contract, certification_archive_path, certification_record_key,
+    certification_record_message, certify_agent, compare_budget_vs_spent,
+    load_agent_certifications, AgentCertificationsView, BudgetComparison, CertificationGap,
+    CertificationRecordEntry, CertificationRecordView, CertificationScopeInput, RubricTrace,
+    StepTokenCost, TaskMap, TaskMapEntry, TaskMechanism, TokenBudget, MAX_CERTIFICATION_SEQ,
+};
 pub(crate) use client_identity::load_client_identity as load_pinned_client;
 pub use client_identity::{
     client_identity_path, client_identity_record_key, load_client_identity, set_client_identity,
@@ -200,7 +208,6 @@ pub use job_certificate::{
     JOB_CERTIFICATE_SIGNATURE_PREFIX, JOB_CERTIFICATE_SIGNATURE_SCHEMA,
     JOB_CERTIFICATE_SIGNATURE_VERSION, JOB_CERTIFICATE_VERSION, MAX_CERTIFICATE_SEQ,
 };
-pub(crate) use job_contract::load_job_contracts as load_pinned_contracts;
 pub use job_contract::{
     add_job_contract, contract_signature_key, contract_signature_message, find_job_contract,
     job_contract_key, load_job_contracts, ContractClientPin, ContractSignatureEntry,
@@ -208,6 +215,9 @@ pub use job_contract::{
     JobContractsView, JOB_CONTRACT_PREFIX, JOB_CONTRACT_SCHEMA, JOB_CONTRACT_SIGNATURE_PREFIX,
     JOB_CONTRACT_SIGNATURE_SCHEMA, JOB_CONTRACT_SIGNATURE_VERSION, JOB_CONTRACT_VERSION,
     MAX_CONTRACT_SEQ,
+};
+pub(crate) use job_contract::{
+    add_job_contract as sign_pinned_contract, load_job_contracts as load_pinned_contracts,
 };
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]

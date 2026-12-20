@@ -1704,7 +1704,7 @@ fn run_eval_cli(args: &[String]) {
 fn run_agent_file_cli(args: &[String]) {
     if args.is_empty() {
         eprintln!(
-            "Usage: s3a-harness agent <init|list|seal|charter|memory|rubric|assess|human|limits|contract|certificate|clear|manifest|install|installs|trace> ..."
+            "Usage: s3a-harness agent <init|list|seal|charter|memory|rubric|assess|human|limits|contract|certificate|clear|manifest|install|installs|certify|certifications|trace> ..."
         );
         std::process::exit(1);
     }
@@ -1756,6 +1756,14 @@ fn run_agent_file_cli(args: &[String]) {
     }
     if sub == "installs" {
         run_agent_installs_cli(&args[1..]);
+        return;
+    }
+    if sub == "certify" {
+        run_agent_certify_cli(&args[1..]);
+        return;
+    }
+    if sub == "certifications" {
+        run_agent_certifications_cli(&args[1..]);
         return;
     }
     if sub == "trace" {
@@ -3697,6 +3705,8 @@ fn run_agent_contract_cli(args: &[String]) {
             let mut from_path: Option<PathBuf> = None;
             let mut human_id: Option<String> = None;
             let mut key_path: Option<PathBuf> = None;
+            let mut task_id: Option<String> = None;
+            let mut map_version: Option<String> = None;
             let mut positional: Vec<String> = Vec::new();
             let mut i = 1;
             while i < args.len() {
@@ -3715,6 +3725,14 @@ fn run_agent_contract_cli(args: &[String]) {
                     }
                     "--key" if i + 1 < args.len() => {
                         key_path = Some(PathBuf::from(&args[i + 1]));
+                        i += 2;
+                    }
+                    "--task" if i + 1 < args.len() => {
+                        task_id = Some(args[i + 1].clone());
+                        i += 2;
+                    }
+                    "--map-version" if i + 1 < args.len() => {
+                        map_version = Some(args[i + 1].clone());
                         i += 2;
                     }
                     other if other.starts_with("--") => {
@@ -3759,7 +3777,19 @@ fn run_agent_contract_cli(args: &[String]) {
                 eprintln!("Failed to load signing key '{}': {}", key_path.display(), e);
                 std::process::exit(1);
             });
-            match s3a_harness::add_job_contract(&root, name, &input, &human_id, &signing_key) {
+            let result = match task_id.as_deref() {
+                Some(tid) => s3a_harness::add_certified_contract(
+                    &root,
+                    name,
+                    &input,
+                    tid,
+                    map_version.as_deref(),
+                    &human_id,
+                    &signing_key,
+                ),
+                None => s3a_harness::add_job_contract(&root, name, &input, &human_id, &signing_key),
+            };
+            match result {
                 Ok((contract, sig)) => {
                     println!(
                         "Recorded contract seq {} job_id {} (signature: verified, key_seq={})",
@@ -4432,6 +4462,208 @@ fn run_agent_manifest_cli(args: &[String]) {
         }
         other => {
             eprintln!("Unknown agent manifest subcommand: '{}'", other);
+            std::process::exit(1);
+        }
+    }
+}
+
+fn run_agent_certify_cli(args: &[String]) {
+    let mut root = PathBuf::from(".");
+    let mut map_path: Option<PathBuf> = None;
+    let mut scope_path: Option<PathBuf> = None;
+    let mut human_id: Option<String> = None;
+    let mut key_path: Option<PathBuf> = None;
+    let mut json_out = false;
+    let mut positional: Vec<String> = Vec::new();
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--root" if i + 1 < args.len() => {
+                root = PathBuf::from(&args[i + 1]);
+                i += 2;
+            }
+            "--map" if i + 1 < args.len() => {
+                map_path = Some(PathBuf::from(&args[i + 1]));
+                i += 2;
+            }
+            "--scope" if i + 1 < args.len() => {
+                scope_path = Some(PathBuf::from(&args[i + 1]));
+                i += 2;
+            }
+            "--human" if i + 1 < args.len() => {
+                human_id = Some(args[i + 1].clone());
+                i += 2;
+            }
+            "--key" if i + 1 < args.len() => {
+                key_path = Some(PathBuf::from(&args[i + 1]));
+                i += 2;
+            }
+            "--json" => {
+                json_out = true;
+                i += 1;
+            }
+            other if other.starts_with("--") => {
+                eprintln!("Unknown flag: '{}'", other);
+                std::process::exit(1);
+            }
+            other => {
+                positional.push(other.to_string());
+                i += 1;
+            }
+        }
+    }
+    if positional.len() != 1 {
+        eprintln!(
+            "Usage: s3a-harness agent certify <Name> --map <task_map.json> --scope <scope.json> --human <HumanId> --key <path.key> [--root <dir>] [--json]"
+        );
+        std::process::exit(1);
+    }
+    let name = &positional[0];
+    let map_path = map_path.unwrap_or_else(|| {
+        eprintln!("Missing required --map <task_map.json>");
+        std::process::exit(1);
+    });
+    let scope_path = scope_path.unwrap_or_else(|| {
+        eprintln!("Missing required --scope <scope.json>");
+        std::process::exit(1);
+    });
+    let human_id = human_id.unwrap_or_else(|| {
+        eprintln!("Missing required --human <HumanId>");
+        std::process::exit(1);
+    });
+    let key_path = key_path.unwrap_or_else(|| {
+        eprintln!("Missing required --key <path.key>");
+        std::process::exit(1);
+    });
+
+    let map_raw = std::fs::read(&map_path).unwrap_or_else(|e| {
+        eprintln!("Failed to read '{}': {}", map_path.display(), e);
+        std::process::exit(1);
+    });
+    let map: s3a_harness::TaskMap = serde_json::from_slice(&map_raw).unwrap_or_else(|e| {
+        eprintln!("Invalid task map JSON '{}': {}", map_path.display(), e);
+        std::process::exit(1);
+    });
+    let scope_raw = std::fs::read(&scope_path).unwrap_or_else(|e| {
+        eprintln!("Failed to read '{}': {}", scope_path.display(), e);
+        std::process::exit(1);
+    });
+    let scope: s3a_harness::CertificationScopeInput = serde_json::from_slice(&scope_raw)
+        .unwrap_or_else(|e| {
+            eprintln!("Invalid scope JSON '{}': {}", scope_path.display(), e);
+            std::process::exit(1);
+        });
+    let signing_key = s3a_harness::load_signing_key_file(&key_path).unwrap_or_else(|e| {
+        eprintln!("Failed to load signing key '{}': {}", key_path.display(), e);
+        std::process::exit(1);
+    });
+
+    match s3a_harness::certify_agent(&root, name, &map, &scope, &human_id, &signing_key) {
+        Ok(rec) => {
+            if json_out {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&rec).unwrap_or_else(|e| e.to_string())
+                );
+            } else if rec.passed {
+                println!(
+                    "Certified agent '{}' (seq={}, map_version={}, tasks={:?})",
+                    rec.agent_name, rec.seq, rec.map_version, rec.certified_task_ids
+                );
+            } else {
+                eprintln!(
+                    "Certification failed for '{}' (seq={}, gaps={}):",
+                    rec.agent_name,
+                    rec.seq,
+                    rec.gaps.len()
+                );
+                for g in &rec.gaps {
+                    eprintln!("  - [{}] {}", g.kind, g.detail);
+                }
+            }
+            if !rec.passed {
+                std::process::exit(1);
+            }
+        }
+        Err(e) => {
+            eprintln!("Error running certification: {}", e);
+            std::process::exit(1);
+        }
+    }
+}
+
+fn run_agent_certifications_cli(args: &[String]) {
+    let mut root = PathBuf::from(".");
+    let mut map_version: Option<String> = None;
+    let mut json_out = false;
+    let mut positional: Vec<String> = Vec::new();
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--root" if i + 1 < args.len() => {
+                root = PathBuf::from(&args[i + 1]);
+                i += 2;
+            }
+            "--map-version" if i + 1 < args.len() => {
+                map_version = Some(args[i + 1].clone());
+                i += 2;
+            }
+            "--json" => {
+                json_out = true;
+                i += 1;
+            }
+            other if other.starts_with("--") => {
+                eprintln!("Unknown flag: '{}'", other);
+                std::process::exit(1);
+            }
+            other => {
+                positional.push(other.to_string());
+                i += 1;
+            }
+        }
+    }
+    if positional.len() != 1 {
+        eprintln!(
+            "Usage: s3a-harness agent certifications <Name> [--root <dir>] [--map-version <ver>] [--json]"
+        );
+        std::process::exit(1);
+    }
+    let name = &positional[0];
+    match s3a_harness::load_agent_certifications(&root, name, map_version.as_deref()) {
+        Ok(view) => {
+            if json_out {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&view).unwrap_or_else(|e| e.to_string())
+                );
+            } else {
+                println!(
+                    "Certifications for '{}' ({}): currently_certified={}, records={}",
+                    view.agent_name,
+                    view.agent_id,
+                    view.currently_certified,
+                    view.records.len()
+                );
+                if !view.surveillance_triggers.is_empty() {
+                    println!("  Surveillance triggers: {:?}", view.surveillance_triggers);
+                }
+                for rec in &view.records {
+                    println!(
+                        "  seq={} passed={} map_version={} tasks={:?} human={} sig={}",
+                        rec.entry.seq,
+                        rec.entry.passed,
+                        rec.entry.map_version,
+                        rec.entry.certified_task_ids,
+                        rec.entry.certifying_human_id,
+                        rec.signature_status
+                    );
+                }
+            }
+        }
+        Err(e) => {
+            eprintln!("Error loading certifications: {}", e);
             std::process::exit(1);
         }
     }
