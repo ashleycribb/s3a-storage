@@ -1,9 +1,6 @@
 //! Prompt 045 acceptance test: there is no default tool registry. Every
 //! registry is built for an explicit profile, so no caller can get the
 //! scholar literature tools without selecting the scholar profile.
-//!
-//! Copy this file unchanged to
-//! `crates/s3a-harness/tests/tool_packs_045_source_test.rs`.
 
 use std::fs;
 use std::path::{Path, PathBuf};

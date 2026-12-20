@@ -1,4 +1,4 @@
-# S3A Research Agent Harness (`s3a-harness`)
+# Profile-based agent harness for S3A (`s3a-harness`)
 
 An open-source, publishable research-agent harness and high-performance **Model Context Protocol (MCP)** server for autonomous AI agents, literature synthesis, and cognitive dual-actor provenance.
 

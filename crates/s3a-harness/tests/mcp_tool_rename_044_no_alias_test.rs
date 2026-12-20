@@ -2,9 +2,6 @@
 //! Rust argument types named after them, are gone from the workspace source,
 //! fixtures and current docs. No alias entry, no second match arm, no
 //! forwarding shim. `CHANGELOG.md` files are history and are not scanned.
-//!
-//! Copy this file unchanged to
-//! `crates/s3a-harness/tests/mcp_tool_rename_044_no_alias_test.rs`.
 
 use std::fs;
 use std::path::{Path, PathBuf};
