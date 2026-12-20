@@ -1346,3 +1346,36 @@ Notes:
   - `err_seal_corrupt` flips the last byte of the sealed footer index (file length - 65, immediately before the 64-byte endcap), so `verify_sealed_archive` errors with a footer index hash mismatch. Verified empirically that flipping an endcap byte instead only rebuilds the directory by scanning and reads unsealed (not an error) — the spec §3.7 now says so explicitly.
   - The v2 `generate.sh` was run end to end twice from scratch (41 cases both times, identical logical size); the second run caught and fixed a stage-directory cleanup bug (`rm -rf "$STAGE"` before recreating it, so a reused scratch dir cannot leak stale stage roots).
   - The repo's `.gitignore` `*.s3a` rule required `git add -f` for the 84 vector files, as in NA-10.
+
+---
+
+### NA-16 — Agent certification: pre-flight logic test long before use
+
+- Status: pushed to `origin/feat/na-16-preflight-logic-test` (rebased onto `origin/main` `166dc78`; awaiting PR/merge by Ashley).
+- Branch: `feat/na-16-preflight-logic-test` from `origin/main` (`166dc78`).
+- Fail-first commit: `c234bac` (`NA-16: add prompt and fail-first certification tests`) — 8/8 failed because `agent certify` did not exist.
+- Compare URL (once pushed): `https://github.com/ashleycribb/s3a-storage/compare/main...feat/na-16-preflight-logic-test`
+- Scope:
+  - Added `crates/s3a-harness/src/agent_certification.rs` (Layer 1 pre-flight logic test `certify_agent`, surveillance & loader `load_agent_certifications`, Layer 2 job-time scope check `add_certified_contract`, and `compare_budget_vs_spent`).
+  - Small edits to `crates/s3a-harness/src/lib.rs` (re-exports + `sign_pinned_contract` alias), `crates/s3a-harness/src/main.rs` (`agent certify`, `agent certifications`, `--task` / `--map-version` on `agent contract add`), and `crates/s3a-harness/README.md`.
+  - Zero Dave files touched (`mcp.rs`, `mcp_scholar.rs`, `tools.rs`, `store.rs`, `agent.rs`, `profile.rs`, `enforcement.rs`, `permissions.rs`, `named_agent.rs`, `viewer.rs`, `sandbox.rs`, `proxy.rs`, `runtime.rs`, `config.rs`, `registry`/`scholar`/`core`/`engine` crates).
+- Dependencies: none added (uses existing `crates/s3a-harness/Cargo.toml` dependencies).
+- Conformance vectors: `git diff -- conformance/named-agent-v1 conformance/named-agent-v2` is empty (zero changes).
+- Checks after final change:
+  - `cargo test -p s3a-harness --test agent_certification_test`: 8 passed, 0 failed.
+  - `cargo test -p s3a-harness --test job_contract_test`: 10 passed, 0 failed.
+  - `cargo test -p s3a-harness --test agent_assessment_test --test agent_charter_test --test agent_file_conformance_harness_test --test agent_limits_test --test clearing_report_test`: 42 passed, 0 failed (11 + 11 + 2 + 10 + 8).
+  - `cargo test -p s3a-agentfile-verify`: 5 passed, 0 failed (including `spec_covers_harness_constants`).
+  - `cargo clippy --no-deps -p s3a-harness --lib --bins --test agent_certification_test -- -D warnings`: exit 0.
+  - `cargo fmt -p s3a-harness --check`: exit 0.
+- Mutation checks (`cargo test -p s3a-harness --test agent_certification_test`, each restored after):
+  - M1 (required — make pre-flight always pass: `let passed = true;`): 1 passed, 7 failed (`case2_missing_verb_fails_certification_and_blocks_contract` failed, along with `case3`..`case8`). Killed.
+  - M2 (required — disable cheapest-sufficient mechanism check): 7 passed, 1 failed (`case7_cheapest_sufficient_mechanism_enforced`). Killed.
+  - M3 (disable Layer 2 out-of-scope task check in `add_certified_contract`): 7 passed, 1 failed (`case1_fitting_manual_certifies_and_allows_in_scope_contract`). Killed.
+  - Restored after each mutation: 8 passed, 0 failed.
+- Test changes:
+  - Added `crates/s3a-harness/tests/agent_certification_test.rs` in fail-first commit `c234bac` (zero fixtures added).
+  - Only edit to `agent_certification_test.rs` after `c234bac`: `cargo fmt -p s3a-harness` reflowed multi-line formatting in `setup_agent_base` and assertion macros; zero assertions, cases, or expectations changed.
+  - Zero existing tests or fixtures edited.
+- Deviations flagged:
+  - `clippy` was run with the scoped `--lib --bins --test agent_certification_test` form (same as NA-07/NA-08/NA-09) rather than `--tests` due to a pre-existing clippy error in `crates/s3a-harness/tests/agent_registry_crate_test.rs`.
