@@ -2,9 +2,6 @@
 //! from workspace source, tests, fixtures, configs and current docs. No
 //! alias server name, no fallback db file name. `CHANGELOG.md` files are
 //! history and are not scanned.
-//!
-//! Copy this file unchanged to
-//! `crates/s3a-harness/tests/harness_identity_047_no_alias_test.rs`.
 
 use std::fs;
 use std::path::{Path, PathBuf};

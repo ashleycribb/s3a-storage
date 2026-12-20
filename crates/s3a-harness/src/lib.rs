@@ -1,4 +1,4 @@
-//! S3A Standalone Research Agent Harness & Autonomous Execution Engine.
+//! Profile-based agent harness and Model Context Protocol (MCP) server for S3A.
 
 pub mod agent;
 pub mod agent_assessment;

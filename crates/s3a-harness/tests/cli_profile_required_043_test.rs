@@ -1,9 +1,6 @@
 //! Prompt 043 acceptance tests: every CLI command that builds a store
 //! (`run`, `resume`, `doctor`, `eval`) requires an explicit `--profile`,
 //! checked before any other work. No default, no fallback.
-//!
-//! Copy this file unchanged to
-//! `crates/s3a-harness/tests/cli_profile_required_043_test.rs`.
 
 use std::path::PathBuf;
 use std::process::{Command, Stdio};

@@ -1,9 +1,6 @@
 //! Prompt 042 acceptance tests: the `Store` API uses the domain-neutral
 //! names `list_verbs` and `get_actor_timeline`. Breaking rename: no
 //! aliases, no wrappers that keep the old names.
-//!
-//! Copy this file unchanged to
-//! `crates/s3a-harness/tests/store_verbs_042_test.rs`.
 
 use s3a_harness::{LocalStore, LrsStore, Store};
 use s3a_pack_scholar::xapi::SCHOLAR_VERBS;

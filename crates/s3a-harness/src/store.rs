@@ -71,7 +71,7 @@ impl From<serde_json::Error> for StoreError {
     }
 }
 
-/// Abstract Store interface backing the research agent harness learnmcp tools.
+/// Abstract Store interface backing the harness LearnMCP tools.
 pub trait Store: Send + Sync {
     /// Validates and records an xAPI statement into persistent store.
     fn record_xapi_statement(&self, statement: &Value) -> Result<String, StoreError>;
@@ -79,10 +79,10 @@ pub trait Store: Send + Sync {
     /// Retrieves contextual research activity and progress for a session.
     fn get_session_context(&self, session_id: &str) -> Result<Value, StoreError>;
 
-    /// Lists all registered academic/research verbs supported by the profile.
+    /// Lists all registered verbs supported by the profile.
     fn list_verbs(&self) -> Result<Vec<Value>, StoreError>;
 
-    /// Retrieves an ordered timeline of researcher decisions and AI reasoning steps.
+    /// Retrieves an ordered timeline of actor decisions and AI reasoning steps.
     fn get_actor_timeline(
         &self,
         agent_id: Option<&str>,

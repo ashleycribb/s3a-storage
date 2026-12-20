@@ -3,12 +3,6 @@
 //! default database file is `harness.s3a`, and the crate description no
 //! longer calls the harness a research-agent harness. Clean breaking rename:
 //! no alias server name and no fallback to the old file name.
-//!
-//! PROPOSED NAMES (need Ashley's pick before this prompt runs):
-//! `s3a-harness`, `harness.s3a`, and the description string below.
-//!
-//! Copy this file unchanged to
-//! `crates/s3a-harness/tests/harness_identity_047_test.rs`.
 
 use std::io::Write;
 use std::path::Path;

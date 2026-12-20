@@ -4,7 +4,7 @@
 //! plus profile-gated domain tool packs.
 
 use std::path::PathBuf;
-use std::sync::{Arc, RwLock};
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -210,7 +210,6 @@ pub struct S3AMcpDispatcher {
     pub(crate) loop_engine: Arc<ResearchLoopEngine>,
     pub(crate) project_uuid: [u64; 2],
     pub(crate) session_uuid: [u64; 2],
-    negotiated_version: RwLock<String>,
     agent_id: u64,
     gate: Arc<crate::enforcement::EnforcementGate>,
     profile: &'static dyn Profile,
@@ -232,7 +231,6 @@ impl S3AMcpDispatcher {
             loop_engine,
             project_uuid,
             session_uuid,
-            negotiated_version: RwLock::new(MCP_PROTOCOL_VERSION.to_string()),
             agent_id,
             gate: Arc::new(crate::enforcement::EnforcementGate::new()),
             profile,
@@ -354,7 +352,6 @@ impl S3AMcpDispatcher {
                     Some(other) if other.starts_with("2024-") => MCP_PROTOCOL_VERSION,
                     _ => MCP_PROTOCOL_VERSION,
                 };
-                *self.negotiated_version.write().unwrap() = negotiated.to_string();
 
                 let resp = json!({
                     "jsonrpc": "2.0",
@@ -367,7 +364,7 @@ impl S3AMcpDispatcher {
                         },
                         "serverInfo": {
                             "name": "s3a-harness",
-                            "version": "0.1.0"
+                            "version": env!("CARGO_PKG_VERSION")
                         }
                     }
                 });

@@ -1,9 +1,6 @@
 //! Prompt 043 acceptance test: `store.rs` no longer hardwires the scholar
 //! rules. The scholar validator, seeded agents and verb list are reached
 //! only through the selected profile.
-//!
-//! Copy this file unchanged to
-//! `crates/s3a-harness/tests/store_profile_rules_043_source_test.rs`.
 
 use std::fs;
 use std::path::PathBuf;
