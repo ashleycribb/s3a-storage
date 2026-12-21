@@ -1441,7 +1441,7 @@ Notes:
 
 ### NA-19 — Alternating manifest slots
 
-- Status: branch `feat/na-19-alternating-manifest-slots` created from `origin/main` (`af0c54b`); PR not opened by agent (compare URL below; Ashley merges).
+- Status: pushed to `origin/feat/na-19-alternating-manifest-slots` (`7395743` implementation; compare URL ready for Ashley; PR not opened by agent, Ashley merges).
 - Prompt saved: `prompts/na-19-alternating-manifest-slots.md`
 - Fail-first commit: `abfd84e` (`NA-19: add prompt and fail-first alternating manifest slots tests`) — failed to compile with 36 errors because `FLAG_MANIFEST_SLOTS`, `ManifestSlot`, `ManifestSlotPointer`, `S3AError::ManifestSlotsCorrupted`, `TileWriter::create_with_manifest_slots`, `resolve_manifest_slots`, `ManifestRecoveryStatus`, `MmapReader::{has_manifest_slots,manifest_status,recovered_generation,manifest_seal_state}`, and `document::list_all_documents_with_status` did not exist.
 - Compare URL: `https://github.com/ashleycribb/s3a-storage/compare/main...feat/na-19-alternating-manifest-slots`
