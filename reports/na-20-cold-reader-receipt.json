@@ -1,0 +1,1775 @@
+{
+  "schema": "s3a.cold-reader-benchmark/v1",
+  "schema_version": 1,
+  "generated_utc": "2026-12-21T19:13:28Z",
+  "machine": {
+    "os": "linux",
+    "arch": "x86_64",
+    "cpu_model": "INTEL(R) XEON(R) PLATINUM 8581C CPU @ 2.10GHz",
+    "cpu_cores": 4,
+    "filesystem": "overlay",
+    "storage_note": "virtualized devbox volume (underlying NVMe/SSD model unknown)",
+    "build_profile": "release",
+    "rustc_version": "rustc 1.100.0 (0ef1bc386 2026-11-09)"
+  },
+  "cache_state": {
+    "label": "cold process, warm-or-unknown OS cache",
+    "drop_caches_available": false,
+    "note": "/proc/sys/vm/drop_caches is not writable by non-root; each cold trial spawns a fresh OS process"
+  },
+  "sqlite_baseline_note": "measured via native sqlite3 CLI `/opt/android-sdk/platform-tools/sqlite3` (3.50.6 2025-09-22 18:50:24 9cc554372371e07bf01d8070a64d461ac85b91be6eef0e642ed129a0c7fa8105 (64-bit)); zero new Cargo dependencies",
+  "entries": [
+    {
+      "name": "s3a_packed_sealed_v2_key_mid_100",
+      "category": "s3a",
+      "layout": "packed_sealed_v2",
+      "access_path": "range_sim",
+      "lookup_by": "key",
+      "position": "middle",
+      "verify": true,
+      "cache_mode": "cold_process_unknown_os_cache",
+      "record_count": 100,
+      "archive_bytes": 46640,
+      "trials": 25,
+      "failed_trials": 0,
+      "bytes_read": 9784,
+      "range_requests": 6,
+      "slabs_total": 10,
+      "slabs_touched": 1,
+      "slabs_skipped": 9,
+      "wall_process_us": {
+        "trials": 25,
+        "min_us": 1293,
+        "median_us": 1552,
+        "p90_us": 1663,
+        "p99_us": 1792,
+        "max_us": 1792
+      },
+      "internal_total_us": {
+        "trials": 25,
+        "min_us": 88,
+        "median_us": 105,
+        "p90_us": 123,
+        "p99_us": 137,
+        "max_us": 137
+      },
+      "open_us": {
+        "trials": 25,
+        "min_us": 57,
+        "median_us": 68,
+        "p90_us": 77,
+        "p99_us": 103,
+        "max_us": 103
+      },
+      "skip_us": {
+        "trials": 25,
+        "min_us": 21,
+        "median_us": 27,
+        "p90_us": 29,
+        "p99_us": 34,
+        "max_us": 34
+      },
+      "extract_us": {
+        "trials": 25,
+        "min_us": 4,
+        "median_us": 5,
+        "p90_us": 8,
+        "p99_us": 24,
+        "max_us": 24
+      },
+      "verify_us": {
+        "trials": 25,
+        "min_us": 1,
+        "median_us": 1,
+        "p90_us": 4,
+        "p99_us": 6,
+        "max_us": 6
+      },
+      "note": "range_sim counts logical byte-range requests/bytes, not network latency"
+    },
+    {
+      "name": "s3a_packed_sealed_v2_doi_mid_100",
+      "category": "s3a",
+      "layout": "packed_sealed_v2",
+      "access_path": "range_sim",
+      "lookup_by": "doi",
+      "position": "middle",
+      "verify": true,
+      "cache_mode": "cold_process_unknown_os_cache",
+      "record_count": 100,
+      "archive_bytes": 46640,
+      "trials": 25,
+      "failed_trials": 0,
+      "bytes_read": 14904,
+      "range_requests": 16,
+      "slabs_total": 10,
+      "slabs_touched": 1,
+      "slabs_skipped": 9,
+      "wall_process_us": {
+        "trials": 25,
+        "min_us": 1291,
+        "median_us": 1555,
+        "p90_us": 1741,
+        "p99_us": 1892,
+        "max_us": 1892
+      },
+      "internal_total_us": {
+        "trials": 25,
+        "min_us": 91,
+        "median_us": 109,
+        "p90_us": 151,
+        "p99_us": 151,
+        "max_us": 151
+      },
+      "open_us": {
+        "trials": 25,
+        "min_us": 56,
+        "median_us": 68,
+        "p90_us": 76,
+        "p99_us": 108,
+        "max_us": 108
+      },
+      "skip_us": {
+        "trials": 25,
+        "min_us": 27,
+        "median_us": 34,
+        "p90_us": 45,
+        "p99_us": 79,
+        "max_us": 79
+      },
+      "extract_us": {
+        "trials": 25,
+        "min_us": 2,
+        "median_us": 2,
+        "p90_us": 4,
+        "p99_us": 5,
+        "max_us": 5
+      },
+      "verify_us": {
+        "trials": 25,
+        "min_us": 1,
+        "median_us": 1,
+        "p90_us": 3,
+        "p99_us": 5,
+        "max_us": 5
+      },
+      "note": "DOI lookup skips slabs via 960-bit blocked-Bloom filter after reading 512B tile headers"
+    },
+    {
+      "name": "baseline_full_unpack_key_mid_100",
+      "category": "baseline",
+      "layout": "packed_sealed_v2",
+      "access_path": "full_unpack",
+      "lookup_by": "key",
+      "position": "middle",
+      "verify": true,
+      "cache_mode": "cold_process_unknown_os_cache",
+      "record_count": 100,
+      "archive_bytes": 46640,
+      "trials": 25,
+      "failed_trials": 0,
+      "bytes_read": 46640,
+      "range_requests": 1,
+      "slabs_total": 11,
+      "slabs_touched": 11,
+      "slabs_skipped": 0,
+      "wall_process_us": {
+        "trials": 25,
+        "min_us": 1279,
+        "median_us": 1496,
+        "p90_us": 1588,
+        "p99_us": 1673,
+        "max_us": 1673
+      },
+      "internal_total_us": {
+        "trials": 25,
+        "min_us": 79,
+        "median_us": 97,
+        "p90_us": 109,
+        "p99_us": 116,
+        "max_us": 116
+      },
+      "open_us": {
+        "trials": 25,
+        "min_us": 73,
+        "median_us": 88,
+        "p90_us": 98,
+        "p99_us": 110,
+        "max_us": 110
+      },
+      "skip_us": {
+        "trials": 25,
+        "min_us": 0,
+        "median_us": 0,
+        "p90_us": 0,
+        "p99_us": 0,
+        "max_us": 0
+      },
+      "extract_us": {
+        "trials": 25,
+        "min_us": 5,
+        "median_us": 7,
+        "p90_us": 9,
+        "p99_us": 9,
+        "max_us": 9
+      },
+      "verify_us": {
+        "trials": 25,
+        "min_us": 2,
+        "median_us": 3,
+        "p90_us": 3,
+        "p99_us": 3,
+        "max_us": 3
+      },
+      "note": "full-archive read baseline (copying world)"
+    },
+    {
+      "name": "baseline_jsonl_scan_key_mid_100",
+      "category": "baseline",
+      "layout": "jsonl",
+      "access_path": "jsonl_scan",
+      "lookup_by": "key",
+      "position": "middle",
+      "verify": false,
+      "cache_mode": "cold_process_unknown_os_cache",
+      "record_count": 100,
+      "archive_bytes": 20999,
+      "trials": 25,
+      "failed_trials": 0,
+      "bytes_read": 10709,
+      "range_requests": 1,
+      "slabs_total": 1,
+      "slabs_touched": 1,
+      "slabs_skipped": 0,
+      "wall_process_us": {
+        "trials": 25,
+        "min_us": 1211,
+        "median_us": 1451,
+        "p90_us": 1554,
+        "p99_us": 2360,
+        "max_us": 2360
+      },
+      "internal_total_us": {
+        "trials": 25,
+        "min_us": 22,
+        "median_us": 28,
+        "p90_us": 35,
+        "p99_us": 42,
+        "max_us": 42
+      },
+      "open_us": {
+        "trials": 25,
+        "min_us": 0,
+        "median_us": 0,
+        "p90_us": 0,
+        "p99_us": 0,
+        "max_us": 0
+      },
+      "skip_us": {
+        "trials": 25,
+        "min_us": 0,
+        "median_us": 0,
+        "p90_us": 0,
+        "p99_us": 0,
+        "max_us": 0
+      },
+      "extract_us": {
+        "trials": 25,
+        "min_us": 22,
+        "median_us": 28,
+        "p90_us": 35,
+        "p99_us": 42,
+        "max_us": 42
+      },
+      "verify_us": {
+        "trials": 25,
+        "min_us": 0,
+        "median_us": 0,
+        "p90_us": 0,
+        "p99_us": 0,
+        "max_us": 0
+      },
+      "note": "linear JSONL scan baseline (no-format world)"
+    },
+    {
+      "name": "baseline_sqlite_key_mid_100",
+      "category": "baseline",
+      "layout": "sqlite_indexed",
+      "access_path": "local_file",
+      "lookup_by": "key",
+      "position": "middle",
+      "verify": false,
+      "cache_mode": "cold_process_unknown_os_cache",
+      "record_count": 100,
+      "archive_bytes": 28672,
+      "trials": 25,
+      "failed_trials": 0,
+      "bytes_read": 0,
+      "range_requests": 0,
+      "slabs_total": 0,
+      "slabs_touched": 0,
+      "slabs_skipped": 0,
+      "wall_process_us": {
+        "trials": 25,
+        "min_us": 2333,
+        "median_us": 2484,
+        "p90_us": 2720,
+        "p99_us": 3008,
+        "max_us": 3008
+      },
+      "internal_total_us": {
+        "trials": 25,
+        "min_us": 2333,
+        "median_us": 2484,
+        "p90_us": 2720,
+        "p99_us": 3008,
+        "max_us": 3008
+      },
+      "open_us": null,
+      "skip_us": null,
+      "extract_us": null,
+      "verify_us": null,
+      "note": "native sqlite3 CLI subprocess (zero new Cargo deps); internal bytes/pages not exposed by CLI"
+    },
+    {
+      "name": "s3a_packed_sealed_v2_key_mid_10000",
+      "category": "s3a",
+      "layout": "packed_sealed_v2",
+      "access_path": "range_sim",
+      "lookup_by": "key",
+      "position": "middle",
+      "verify": true,
+      "cache_mode": "cold_process_unknown_os_cache",
+      "record_count": 10000,
+      "archive_bytes": 1241680,
+      "trials": 25,
+      "failed_trials": 0,
+      "bytes_read": 25176,
+      "range_requests": 6,
+      "slabs_total": 100,
+      "slabs_touched": 1,
+      "slabs_skipped": 99,
+      "wall_process_us": {
+        "trials": 25,
+        "min_us": 1309,
+        "median_us": 1518,
+        "p90_us": 1753,
+        "p99_us": 2017,
+        "max_us": 2017
+      },
+      "internal_total_us": {
+        "trials": 25,
+        "min_us": 101,
+        "median_us": 117,
+        "p90_us": 147,
+        "p99_us": 179,
+        "max_us": 179
+      },
+      "open_us": {
+        "trials": 25,
+        "min_us": 57,
+        "median_us": 62,
+        "p90_us": 84,
+        "p99_us": 121,
+        "max_us": 121
+      },
+      "skip_us": {
+        "trials": 25,
+        "min_us": 34,
+        "median_us": 41,
+        "p90_us": 47,
+        "p99_us": 52,
+        "max_us": 52
+      },
+      "extract_us": {
+        "trials": 25,
+        "min_us": 2,
+        "median_us": 2,
+        "p90_us": 3,
+        "p99_us": 4,
+        "max_us": 4
+      },
+      "verify_us": {
+        "trials": 25,
+        "min_us": 6,
+        "median_us": 7,
+        "p90_us": 11,
+        "p99_us": 12,
+        "max_us": 12
+      },
+      "note": "range_sim counts logical byte-range requests/bytes, not network latency"
+    },
+    {
+      "name": "s3a_packed_sealed_v2_doi_mid_10000",
+      "category": "s3a",
+      "layout": "packed_sealed_v2",
+      "access_path": "range_sim",
+      "lookup_by": "doi",
+      "position": "middle",
+      "verify": true,
+      "cache_mode": "cold_process_unknown_os_cache",
+      "record_count": 10000,
+      "archive_bytes": 1241680,
+      "trials": 25,
+      "failed_trials": 0,
+      "bytes_read": 125528,
+      "range_requests": 110,
+      "slabs_total": 100,
+      "slabs_touched": 5,
+      "slabs_skipped": 93,
+      "wall_process_us": {
+        "trials": 25,
+        "min_us": 1396,
+        "median_us": 1537,
+        "p90_us": 1700,
+        "p99_us": 1779,
+        "max_us": 1779
+      },
+      "internal_total_us": {
+        "trials": 25,
+        "min_us": 179,
+        "median_us": 193,
+        "p90_us": 227,
+        "p99_us": 259,
+        "max_us": 259
+      },
+      "open_us": {
+        "trials": 25,
+        "min_us": 57,
+        "median_us": 62,
+        "p90_us": 90,
+        "p99_us": 101,
+        "max_us": 101
+      },
+      "skip_us": {
+        "trials": 25,
+        "min_us": 77,
+        "median_us": 86,
+        "p90_us": 114,
+        "p99_us": 120,
+        "max_us": 120
+      },
+      "extract_us": {
+        "trials": 25,
+        "min_us": 2,
+        "median_us": 3,
+        "p90_us": 6,
+        "p99_us": 77,
+        "max_us": 77
+      },
+      "verify_us": {
+        "trials": 25,
+        "min_us": 26,
+        "median_us": 28,
+        "p90_us": 30,
+        "p99_us": 31,
+        "max_us": 31
+      },
+      "note": "DOI lookup skips slabs via 960-bit blocked-Bloom filter after reading 512B tile headers"
+    },
+    {
+      "name": "baseline_full_unpack_key_mid_10000",
+      "category": "baseline",
+      "layout": "packed_sealed_v2",
+      "access_path": "full_unpack",
+      "lookup_by": "key",
+      "position": "middle",
+      "verify": true,
+      "cache_mode": "cold_process_unknown_os_cache",
+      "record_count": 10000,
+      "archive_bytes": 1241680,
+      "trials": 25,
+      "failed_trials": 0,
+      "bytes_read": 1241680,
+      "range_requests": 1,
+      "slabs_total": 101,
+      "slabs_touched": 101,
+      "slabs_skipped": 0,
+      "wall_process_us": {
+        "trials": 25,
+        "min_us": 1762,
+        "median_us": 2072,
+        "p90_us": 2300,
+        "p99_us": 2483,
+        "max_us": 2483
+      },
+      "internal_total_us": {
+        "trials": 25,
+        "min_us": 466,
+        "median_us": 636,
+        "p90_us": 809,
+        "p99_us": 870,
+        "max_us": 870
+      },
+      "open_us": {
+        "trials": 25,
+        "min_us": 401,
+        "median_us": 537,
+        "p90_us": 678,
+        "p99_us": 729,
+        "max_us": 729
+      },
+      "skip_us": {
+        "trials": 25,
+        "min_us": 0,
+        "median_us": 0,
+        "p90_us": 0,
+        "p99_us": 0,
+        "max_us": 0
+      },
+      "extract_us": {
+        "trials": 25,
+        "min_us": 64,
+        "median_us": 94,
+        "p90_us": 130,
+        "p99_us": 148,
+        "max_us": 148
+      },
+      "verify_us": {
+        "trials": 25,
+        "min_us": 3,
+        "median_us": 14,
+        "p90_us": 70,
+        "p99_us": 77,
+        "max_us": 77
+      },
+      "note": "full-archive read baseline (copying world)"
+    },
+    {
+      "name": "baseline_jsonl_scan_key_mid_10000",
+      "category": "baseline",
+      "layout": "jsonl",
+      "access_path": "jsonl_scan",
+      "lookup_by": "key",
+      "position": "middle",
+      "verify": false,
+      "cache_mode": "cold_process_unknown_os_cache",
+      "record_count": 10000,
+      "archive_bytes": 2102999,
+      "trials": 25,
+      "failed_trials": 0,
+      "bytes_read": 1050609,
+      "range_requests": 1,
+      "slabs_total": 1,
+      "slabs_touched": 1,
+      "slabs_skipped": 0,
+      "wall_process_us": {
+        "trials": 25,
+        "min_us": 2190,
+        "median_us": 2495,
+        "p90_us": 2678,
+        "p99_us": 2909,
+        "max_us": 2909
+      },
+      "internal_total_us": {
+        "trials": 25,
+        "min_us": 940,
+        "median_us": 1080,
+        "p90_us": 1189,
+        "p99_us": 1280,
+        "max_us": 1280
+      },
+      "open_us": {
+        "trials": 25,
+        "min_us": 0,
+        "median_us": 0,
+        "p90_us": 0,
+        "p99_us": 0,
+        "max_us": 0
+      },
+      "skip_us": {
+        "trials": 25,
+        "min_us": 0,
+        "median_us": 0,
+        "p90_us": 0,
+        "p99_us": 0,
+        "max_us": 0
+      },
+      "extract_us": {
+        "trials": 25,
+        "min_us": 940,
+        "median_us": 1080,
+        "p90_us": 1188,
+        "p99_us": 1279,
+        "max_us": 1279
+      },
+      "verify_us": {
+        "trials": 25,
+        "min_us": 0,
+        "median_us": 0,
+        "p90_us": 0,
+        "p99_us": 0,
+        "max_us": 0
+      },
+      "note": "linear JSONL scan baseline (no-format world)"
+    },
+    {
+      "name": "baseline_sqlite_key_mid_10000",
+      "category": "baseline",
+      "layout": "sqlite_indexed",
+      "access_path": "local_file",
+      "lookup_by": "key",
+      "position": "middle",
+      "verify": false,
+      "cache_mode": "cold_process_unknown_os_cache",
+      "record_count": 10000,
+      "archive_bytes": 1540096,
+      "trials": 25,
+      "failed_trials": 0,
+      "bytes_read": 0,
+      "range_requests": 0,
+      "slabs_total": 0,
+      "slabs_touched": 0,
+      "slabs_skipped": 0,
+      "wall_process_us": {
+        "trials": 25,
+        "min_us": 1972,
+        "median_us": 2170,
+        "p90_us": 2507,
+        "p99_us": 2704,
+        "max_us": 2704
+      },
+      "internal_total_us": {
+        "trials": 25,
+        "min_us": 1972,
+        "median_us": 2170,
+        "p90_us": 2507,
+        "p99_us": 2704,
+        "max_us": 2704
+      },
+      "open_us": null,
+      "skip_us": null,
+      "extract_us": null,
+      "verify_us": null,
+      "note": "native sqlite3 CLI subprocess (zero new Cargo deps); internal bytes/pages not exposed by CLI"
+    },
+    {
+      "name": "s3a_packed_sealed_v2_key_first_10000",
+      "category": "s3a_pos",
+      "layout": "packed_sealed_v2",
+      "access_path": "range_sim",
+      "lookup_by": "key",
+      "position": "first",
+      "verify": true,
+      "cache_mode": "cold_process_unknown_os_cache",
+      "record_count": 10000,
+      "archive_bytes": 1241680,
+      "trials": 25,
+      "failed_trials": 0,
+      "bytes_read": 25176,
+      "range_requests": 6,
+      "slabs_total": 100,
+      "slabs_touched": 1,
+      "slabs_skipped": 99,
+      "wall_process_us": {
+        "trials": 25,
+        "min_us": 1368,
+        "median_us": 1490,
+        "p90_us": 1634,
+        "p99_us": 1732,
+        "max_us": 1732
+      },
+      "internal_total_us": {
+        "trials": 25,
+        "min_us": 109,
+        "median_us": 117,
+        "p90_us": 167,
+        "p99_us": 182,
+        "max_us": 182
+      },
+      "open_us": {
+        "trials": 25,
+        "min_us": 59,
+        "median_us": 66,
+        "p90_us": 85,
+        "p99_us": 108,
+        "max_us": 108
+      },
+      "skip_us": {
+        "trials": 25,
+        "min_us": 35,
+        "median_us": 39,
+        "p90_us": 61,
+        "p99_us": 93,
+        "max_us": 93
+      },
+      "extract_us": {
+        "trials": 25,
+        "min_us": 2,
+        "median_us": 2,
+        "p90_us": 2,
+        "p99_us": 3,
+        "max_us": 3
+      },
+      "verify_us": {
+        "trials": 25,
+        "min_us": 6,
+        "median_us": 7,
+        "p90_us": 11,
+        "p99_us": 17,
+        "max_us": 17
+      },
+      "note": "range_sim simulation"
+    },
+    {
+      "name": "s3a_packed_sealed_v2_key_last_10000",
+      "category": "s3a_pos",
+      "layout": "packed_sealed_v2",
+      "access_path": "range_sim",
+      "lookup_by": "key",
+      "position": "last",
+      "verify": true,
+      "cache_mode": "cold_process_unknown_os_cache",
+      "record_count": 10000,
+      "archive_bytes": 1241680,
+      "trials": 25,
+      "failed_trials": 0,
+      "bytes_read": 25176,
+      "range_requests": 6,
+      "slabs_total": 100,
+      "slabs_touched": 1,
+      "slabs_skipped": 99,
+      "wall_process_us": {
+        "trials": 25,
+        "min_us": 1272,
+        "median_us": 1424,
+        "p90_us": 1527,
+        "p99_us": 1578,
+        "max_us": 1578
+      },
+      "internal_total_us": {
+        "trials": 25,
+        "min_us": 101,
+        "median_us": 114,
+        "p90_us": 121,
+        "p99_us": 124,
+        "max_us": 124
+      },
+      "open_us": {
+        "trials": 25,
+        "min_us": 56,
+        "median_us": 62,
+        "p90_us": 68,
+        "p99_us": 70,
+        "max_us": 70
+      },
+      "skip_us": {
+        "trials": 25,
+        "min_us": 33,
+        "median_us": 38,
+        "p90_us": 41,
+        "p99_us": 53,
+        "max_us": 53
+      },
+      "extract_us": {
+        "trials": 25,
+        "min_us": 2,
+        "median_us": 2,
+        "p90_us": 3,
+        "p99_us": 3,
+        "max_us": 3
+      },
+      "verify_us": {
+        "trials": 25,
+        "min_us": 6,
+        "median_us": 7,
+        "p90_us": 10,
+        "p99_us": 11,
+        "max_us": 11
+      },
+      "note": "range_sim simulation"
+    },
+    {
+      "name": "s3a_packed_sealed_v2_key_miss_10000",
+      "category": "s3a_pos",
+      "layout": "packed_sealed_v2",
+      "access_path": "range_sim",
+      "lookup_by": "key",
+      "position": "miss",
+      "verify": true,
+      "cache_mode": "cold_process_unknown_os_cache",
+      "record_count": 10000,
+      "archive_bytes": 1241680,
+      "trials": 25,
+      "failed_trials": 0,
+      "bytes_read": 8792,
+      "range_requests": 4,
+      "slabs_total": 100,
+      "slabs_touched": 0,
+      "slabs_skipped": 100,
+      "wall_process_us": {
+        "trials": 25,
+        "min_us": 1268,
+        "median_us": 1396,
+        "p90_us": 1535,
+        "p99_us": 1570,
+        "max_us": 1570
+      },
+      "internal_total_us": {
+        "trials": 25,
+        "min_us": 94,
+        "median_us": 103,
+        "p90_us": 118,
+        "p99_us": 130,
+        "max_us": 130
+      },
+      "open_us": {
+        "trials": 25,
+        "min_us": 56,
+        "median_us": 63,
+        "p90_us": 71,
+        "p99_us": 83,
+        "max_us": 83
+      },
+      "skip_us": {
+        "trials": 25,
+        "min_us": 36,
+        "median_us": 39,
+        "p90_us": 41,
+        "p99_us": 67,
+        "max_us": 67
+      },
+      "extract_us": {
+        "trials": 25,
+        "min_us": 0,
+        "median_us": 0,
+        "p90_us": 0,
+        "p99_us": 0,
+        "max_us": 0
+      },
+      "verify_us": {
+        "trials": 25,
+        "min_us": 0,
+        "median_us": 0,
+        "p90_us": 0,
+        "p99_us": 0,
+        "max_us": 0
+      },
+      "note": "range_sim simulation"
+    },
+    {
+      "name": "s3a_packed_sealed_v2_key_withheld_10000",
+      "category": "s3a_consent",
+      "layout": "packed_sealed_v2",
+      "access_path": "range_sim",
+      "lookup_by": "key",
+      "position": "withheld",
+      "verify": true,
+      "cache_mode": "cold_process_unknown_os_cache",
+      "record_count": 10000,
+      "archive_bytes": 1241680,
+      "trials": 25,
+      "failed_trials": 0,
+      "bytes_read": 25176,
+      "range_requests": 6,
+      "slabs_total": 100,
+      "slabs_touched": 1,
+      "slabs_skipped": 99,
+      "wall_process_us": {
+        "trials": 25,
+        "min_us": 1296,
+        "median_us": 1426,
+        "p90_us": 1495,
+        "p99_us": 1608,
+        "max_us": 1608
+      },
+      "internal_total_us": {
+        "trials": 25,
+        "min_us": 104,
+        "median_us": 112,
+        "p90_us": 124,
+        "p99_us": 149,
+        "max_us": 149
+      },
+      "open_us": {
+        "trials": 25,
+        "min_us": 56,
+        "median_us": 62,
+        "p90_us": 67,
+        "p99_us": 97,
+        "max_us": 97
+      },
+      "skip_us": {
+        "trials": 25,
+        "min_us": 34,
+        "median_us": 37,
+        "p90_us": 42,
+        "p99_us": 51,
+        "max_us": 51
+      },
+      "extract_us": {
+        "trials": 25,
+        "min_us": 2,
+        "median_us": 2,
+        "p90_us": 2,
+        "p99_us": 3,
+        "max_us": 3
+      },
+      "verify_us": {
+        "trials": 25,
+        "min_us": 6,
+        "median_us": 7,
+        "p90_us": 10,
+        "p99_us": 11,
+        "max_us": 11
+      },
+      "note": "consent-withheld record stays withheld; no payload returned"
+    },
+    {
+      "name": "s3a_packed_sealed_v2_local_key_mid_10000",
+      "category": "s3a_access",
+      "layout": "packed_sealed_v2",
+      "access_path": "local_file",
+      "lookup_by": "key",
+      "position": "middle",
+      "verify": true,
+      "cache_mode": "cold_process_unknown_os_cache",
+      "record_count": 10000,
+      "archive_bytes": 1241680,
+      "trials": 25,
+      "failed_trials": 0,
+      "bytes_read": 25176,
+      "range_requests": 6,
+      "slabs_total": 100,
+      "slabs_touched": 1,
+      "slabs_skipped": 99,
+      "wall_process_us": {
+        "trials": 25,
+        "min_us": 1318,
+        "median_us": 1430,
+        "p90_us": 1617,
+        "p99_us": 1646,
+        "max_us": 1646
+      },
+      "internal_total_us": {
+        "trials": 25,
+        "min_us": 104,
+        "median_us": 113,
+        "p90_us": 122,
+        "p99_us": 127,
+        "max_us": 127
+      },
+      "open_us": {
+        "trials": 25,
+        "min_us": 59,
+        "median_us": 61,
+        "p90_us": 66,
+        "p99_us": 78,
+        "max_us": 78
+      },
+      "skip_us": {
+        "trials": 25,
+        "min_us": 33,
+        "median_us": 38,
+        "p90_us": 45,
+        "p99_us": 46,
+        "max_us": 46
+      },
+      "extract_us": {
+        "trials": 25,
+        "min_us": 2,
+        "median_us": 2,
+        "p90_us": 3,
+        "p99_us": 8,
+        "max_us": 8
+      },
+      "verify_us": {
+        "trials": 25,
+        "min_us": 6,
+        "median_us": 7,
+        "p90_us": 9,
+        "p99_us": 11,
+        "max_us": 11
+      },
+      "note": "local file selective read with full verification"
+    },
+    {
+      "name": "s3a_packed_sealed_v2_noverify_key_mid_10000",
+      "category": "s3a_noverify",
+      "layout": "packed_sealed_v2",
+      "access_path": "range_sim",
+      "lookup_by": "key",
+      "position": "middle",
+      "verify": false,
+      "cache_mode": "cold_process_unknown_os_cache",
+      "record_count": 10000,
+      "archive_bytes": 1241680,
+      "trials": 25,
+      "failed_trials": 0,
+      "bytes_read": 25176,
+      "range_requests": 6,
+      "slabs_total": 100,
+      "slabs_touched": 1,
+      "slabs_skipped": 99,
+      "wall_process_us": {
+        "trials": 25,
+        "min_us": 1307,
+        "median_us": 1530,
+        "p90_us": 1658,
+        "p99_us": 3994,
+        "max_us": 3994
+      },
+      "internal_total_us": {
+        "trials": 25,
+        "min_us": 96,
+        "median_us": 115,
+        "p90_us": 138,
+        "p99_us": 210,
+        "max_us": 210
+      },
+      "open_us": {
+        "trials": 25,
+        "min_us": 56,
+        "median_us": 67,
+        "p90_us": 93,
+        "p99_us": 96,
+        "max_us": 96
+      },
+      "skip_us": {
+        "trials": 25,
+        "min_us": 35,
+        "median_us": 41,
+        "p90_us": 44,
+        "p99_us": 110,
+        "max_us": 110
+      },
+      "extract_us": {
+        "trials": 25,
+        "min_us": 2,
+        "median_us": 2,
+        "p90_us": 2,
+        "p99_us": 20,
+        "max_us": 20
+      },
+      "verify_us": {
+        "trials": 25,
+        "min_us": 0,
+        "median_us": 0,
+        "p90_us": 0,
+        "p99_us": 0,
+        "max_us": 0
+      },
+      "note": "no-verify variant (labeled contrast only; NOT the headline)"
+    },
+    {
+      "name": "s3a_warm_packed_sealed_v2_key_mid_10000",
+      "category": "s3a_warm",
+      "layout": "packed_sealed_v2",
+      "access_path": "local_file",
+      "lookup_by": "key",
+      "position": "middle",
+      "verify": true,
+      "cache_mode": "warm_in_process",
+      "record_count": 10000,
+      "archive_bytes": 1241680,
+      "trials": 25,
+      "failed_trials": 0,
+      "bytes_read": 25176,
+      "range_requests": 6,
+      "slabs_total": 100,
+      "slabs_touched": 1,
+      "slabs_skipped": 99,
+      "wall_process_us": {
+        "trials": 25,
+        "min_us": 17,
+        "median_us": 17,
+        "p90_us": 17,
+        "p99_us": 19,
+        "max_us": 19
+      },
+      "internal_total_us": {
+        "trials": 25,
+        "min_us": 17,
+        "median_us": 17,
+        "p90_us": 17,
+        "p99_us": 19,
+        "max_us": 19
+      },
+      "open_us": {
+        "trials": 25,
+        "min_us": 1,
+        "median_us": 1,
+        "p90_us": 1,
+        "p99_us": 2,
+        "max_us": 2
+      },
+      "skip_us": {
+        "trials": 25,
+        "min_us": 9,
+        "median_us": 9,
+        "p90_us": 9,
+        "p99_us": 9,
+        "max_us": 9
+      },
+      "extract_us": {
+        "trials": 25,
+        "min_us": 0,
+        "median_us": 0,
+        "p90_us": 0,
+        "p99_us": 0,
+        "max_us": 0
+      },
+      "verify_us": {
+        "trials": 25,
+        "min_us": 5,
+        "median_us": 5,
+        "p90_us": 5,
+        "p99_us": 5,
+        "max_us": 5
+      },
+      "note": "same-process repeated lookup (warm contrast, not cold-process headline)"
+    },
+    {
+      "name": "s3a_stride_unsealed_key_mid_10000",
+      "category": "s3a_layout",
+      "layout": "stride_unsealed",
+      "access_path": "range_sim",
+      "lookup_by": "key",
+      "position": "middle",
+      "verify": true,
+      "cache_mode": "cold_process_unknown_os_cache",
+      "record_count": 10000,
+      "archive_bytes": 13238784,
+      "trials": 25,
+      "failed_trials": 0,
+      "bytes_read": 314376,
+      "range_requests": 105,
+      "slabs_total": 100,
+      "slabs_touched": 1,
+      "slabs_skipped": 99,
+      "wall_process_us": {
+        "trials": 25,
+        "min_us": 1566,
+        "median_us": 1841,
+        "p90_us": 2114,
+        "p99_us": 2278,
+        "max_us": 2278
+      },
+      "internal_total_us": {
+        "trials": 25,
+        "min_us": 196,
+        "median_us": 258,
+        "p90_us": 311,
+        "p99_us": 341,
+        "max_us": 341
+      },
+      "open_us": {
+        "trials": 25,
+        "min_us": 57,
+        "median_us": 71,
+        "p90_us": 80,
+        "p99_us": 85,
+        "max_us": 85
+      },
+      "skip_us": {
+        "trials": 25,
+        "min_us": 42,
+        "median_us": 56,
+        "p90_us": 72,
+        "p99_us": 128,
+        "max_us": 128
+      },
+      "extract_us": {
+        "trials": 25,
+        "min_us": 76,
+        "median_us": 104,
+        "p90_us": 147,
+        "p99_us": 155,
+        "max_us": 155
+      },
+      "verify_us": {
+        "trials": 25,
+        "min_us": 3,
+        "median_us": 4,
+        "p90_us": 7,
+        "p99_us": 11,
+        "max_us": 11
+      },
+      "note": "layout comparison (range_sim simulation)"
+    },
+    {
+      "name": "s3a_stride_sealed_v2_key_mid_10000",
+      "category": "s3a_layout",
+      "layout": "stride_sealed_v2",
+      "access_path": "range_sim",
+      "lookup_by": "key",
+      "position": "middle",
+      "verify": true,
+      "cache_mode": "cold_process_unknown_os_cache",
+      "record_count": 10000,
+      "archive_bytes": 13247056,
+      "trials": 25,
+      "failed_trials": 0,
+      "bytes_read": 270936,
+      "range_requests": 6,
+      "slabs_total": 100,
+      "slabs_touched": 1,
+      "slabs_skipped": 99,
+      "wall_process_us": {
+        "trials": 25,
+        "min_us": 1447,
+        "median_us": 1753,
+        "p90_us": 1919,
+        "p99_us": 2402,
+        "max_us": 2402
+      },
+      "internal_total_us": {
+        "trials": 25,
+        "min_us": 191,
+        "median_us": 237,
+        "p90_us": 287,
+        "p99_us": 328,
+        "max_us": 328
+      },
+      "open_us": {
+        "trials": 25,
+        "min_us": 57,
+        "median_us": 72,
+        "p90_us": 84,
+        "p99_us": 110,
+        "max_us": 110
+      },
+      "skip_us": {
+        "trials": 25,
+        "min_us": 34,
+        "median_us": 42,
+        "p90_us": 46,
+        "p99_us": 61,
+        "max_us": 61
+      },
+      "extract_us": {
+        "trials": 25,
+        "min_us": 79,
+        "median_us": 93,
+        "p90_us": 118,
+        "p99_us": 138,
+        "max_us": 138
+      },
+      "verify_us": {
+        "trials": 25,
+        "min_us": 6,
+        "median_us": 10,
+        "p90_us": 12,
+        "p99_us": 13,
+        "max_us": 13
+      },
+      "note": "layout comparison (range_sim simulation)"
+    },
+    {
+      "name": "s3a_packed_unsealed_key_mid_10000",
+      "category": "s3a_layout",
+      "layout": "packed_unsealed",
+      "access_path": "range_sim",
+      "lookup_by": "key",
+      "position": "middle",
+      "verify": true,
+      "cache_mode": "cold_process_unknown_os_cache",
+      "record_count": 10000,
+      "archive_bytes": 1233408,
+      "trials": 25,
+      "failed_trials": 0,
+      "bytes_read": 68616,
+      "range_requests": 105,
+      "slabs_total": 100,
+      "slabs_touched": 1,
+      "slabs_skipped": 99,
+      "wall_process_us": {
+        "trials": 25,
+        "min_us": 1571,
+        "median_us": 1690,
+        "p90_us": 2077,
+        "p99_us": 4050,
+        "max_us": 4050
+      },
+      "internal_total_us": {
+        "trials": 25,
+        "min_us": 132,
+        "median_us": 145,
+        "p90_us": 216,
+        "p99_us": 304,
+        "max_us": 304
+      },
+      "open_us": {
+        "trials": 25,
+        "min_us": 69,
+        "median_us": 73,
+        "p90_us": 101,
+        "p99_us": 147,
+        "max_us": 147
+      },
+      "skip_us": {
+        "trials": 25,
+        "min_us": 50,
+        "median_us": 56,
+        "p90_us": 85,
+        "p99_us": 210,
+        "max_us": 210
+      },
+      "extract_us": {
+        "trials": 25,
+        "min_us": 5,
+        "median_us": 6,
+        "p90_us": 10,
+        "p99_us": 12,
+        "max_us": 12
+      },
+      "verify_us": {
+        "trials": 25,
+        "min_us": 3,
+        "median_us": 4,
+        "p90_us": 6,
+        "p99_us": 7,
+        "max_us": 7
+      },
+      "note": "layout comparison (range_sim simulation)"
+    },
+    {
+      "name": "s3a_manifest_slots_unsealed_key_mid_10000",
+      "category": "s3a_layout",
+      "layout": "manifest_slots_unsealed",
+      "access_path": "range_sim",
+      "lookup_by": "key",
+      "position": "middle",
+      "verify": true,
+      "cache_mode": "cold_process_unknown_os_cache",
+      "record_count": 10000,
+      "archive_bytes": 13238784,
+      "trials": 25,
+      "failed_trials": 0,
+      "bytes_read": 314376,
+      "range_requests": 105,
+      "slabs_total": 100,
+      "slabs_touched": 1,
+      "slabs_skipped": 99,
+      "wall_process_us": {
+        "trials": 25,
+        "min_us": 1442,
+        "median_us": 1744,
+        "p90_us": 1915,
+        "p99_us": 2138,
+        "max_us": 2138
+      },
+      "internal_total_us": {
+        "trials": 25,
+        "min_us": 194,
+        "median_us": 243,
+        "p90_us": 293,
+        "p99_us": 339,
+        "max_us": 339
+      },
+      "open_us": {
+        "trials": 25,
+        "min_us": 59,
+        "median_us": 75,
+        "p90_us": 82,
+        "p99_us": 98,
+        "max_us": 98
+      },
+      "skip_us": {
+        "trials": 25,
+        "min_us": 42,
+        "median_us": 55,
+        "p90_us": 70,
+        "p99_us": 103,
+        "max_us": 103
+      },
+      "extract_us": {
+        "trials": 25,
+        "min_us": 75,
+        "median_us": 95,
+        "p90_us": 133,
+        "p99_us": 134,
+        "max_us": 134
+      },
+      "verify_us": {
+        "trials": 25,
+        "min_us": 1,
+        "median_us": 1,
+        "p90_us": 3,
+        "p99_us": 4,
+        "max_us": 4
+      },
+      "note": "layout comparison (range_sim simulation)"
+    },
+    {
+      "name": "s3a_manifest_slots_packed_sealed_v2_key_mid_10000",
+      "category": "s3a_layout",
+      "layout": "manifest_slots_packed_sealed_v2",
+      "access_path": "range_sim",
+      "lookup_by": "key",
+      "position": "middle",
+      "verify": true,
+      "cache_mode": "cold_process_unknown_os_cache",
+      "record_count": 10000,
+      "archive_bytes": 1241680,
+      "trials": 25,
+      "failed_trials": 0,
+      "bytes_read": 25176,
+      "range_requests": 6,
+      "slabs_total": 100,
+      "slabs_touched": 1,
+      "slabs_skipped": 99,
+      "wall_process_us": {
+        "trials": 25,
+        "min_us": 1492,
+        "median_us": 1608,
+        "p90_us": 1760,
+        "p99_us": 2109,
+        "max_us": 2109
+      },
+      "internal_total_us": {
+        "trials": 25,
+        "min_us": 117,
+        "median_us": 125,
+        "p90_us": 138,
+        "p99_us": 153,
+        "max_us": 153
+      },
+      "open_us": {
+        "trials": 25,
+        "min_us": 67,
+        "median_us": 70,
+        "p90_us": 81,
+        "p99_us": 99,
+        "max_us": 99
+      },
+      "skip_us": {
+        "trials": 25,
+        "min_us": 36,
+        "median_us": 40,
+        "p90_us": 49,
+        "p99_us": 52,
+        "max_us": 52
+      },
+      "extract_us": {
+        "trials": 25,
+        "min_us": 2,
+        "median_us": 2,
+        "p90_us": 3,
+        "p99_us": 4,
+        "max_us": 4
+      },
+      "verify_us": {
+        "trials": 25,
+        "min_us": 6,
+        "median_us": 7,
+        "p90_us": 10,
+        "p99_us": 11,
+        "max_us": 11
+      },
+      "note": "layout comparison (range_sim simulation)"
+    },
+    {
+      "name": "s3a_packed_sealed_v2_key_mid_100000",
+      "category": "s3a",
+      "layout": "packed_sealed_v2",
+      "access_path": "range_sim",
+      "lookup_by": "key",
+      "position": "middle",
+      "verify": true,
+      "cache_mode": "cold_process_unknown_os_cache",
+      "record_count": 100000,
+      "archive_bytes": 9851280,
+      "trials": 25,
+      "failed_trials": 0,
+      "bytes_read": 70040,
+      "range_requests": 6,
+      "slabs_total": 200,
+      "slabs_touched": 1,
+      "slabs_skipped": 199,
+      "wall_process_us": {
+        "trials": 25,
+        "min_us": 1425,
+        "median_us": 1626,
+        "p90_us": 1779,
+        "p99_us": 2051,
+        "max_us": 2051
+      },
+      "internal_total_us": {
+        "trials": 25,
+        "min_us": 150,
+        "median_us": 173,
+        "p90_us": 199,
+        "p99_us": 230,
+        "max_us": 230
+      },
+      "open_us": {
+        "trials": 25,
+        "min_us": 57,
+        "median_us": 68,
+        "p90_us": 77,
+        "p99_us": 81,
+        "max_us": 81
+      },
+      "skip_us": {
+        "trials": 25,
+        "min_us": 49,
+        "median_us": 57,
+        "p90_us": 68,
+        "p99_us": 108,
+        "max_us": 108
+      },
+      "extract_us": {
+        "trials": 25,
+        "min_us": 8,
+        "median_us": 9,
+        "p90_us": 14,
+        "p99_us": 16,
+        "max_us": 16
+      },
+      "verify_us": {
+        "trials": 25,
+        "min_us": 26,
+        "median_us": 32,
+        "p90_us": 45,
+        "p99_us": 61,
+        "max_us": 61
+      },
+      "note": "range_sim counts logical byte-range requests/bytes, not network latency"
+    },
+    {
+      "name": "s3a_packed_sealed_v2_doi_mid_100000",
+      "category": "s3a",
+      "layout": "packed_sealed_v2",
+      "access_path": "range_sim",
+      "lookup_by": "doi",
+      "position": "middle",
+      "verify": true,
+      "cache_mode": "cold_process_unknown_os_cache",
+      "record_count": 100000,
+      "archive_bytes": 9851280,
+      "trials": 25,
+      "failed_trials": 0,
+      "bytes_read": 2580888,
+      "range_requests": 255,
+      "slabs_total": 200,
+      "slabs_touched": 50,
+      "slabs_skipped": 102,
+      "wall_process_us": {
+        "trials": 25,
+        "min_us": 3244,
+        "median_us": 3759,
+        "p90_us": 3901,
+        "p99_us": 4023,
+        "max_us": 4023
+      },
+      "internal_total_us": {
+        "trials": 25,
+        "min_us": 1918,
+        "median_us": 2244,
+        "p90_us": 2423,
+        "p99_us": 2522,
+        "max_us": 2522
+      },
+      "open_us": {
+        "trials": 25,
+        "min_us": 58,
+        "median_us": 68,
+        "p90_us": 84,
+        "p99_us": 95,
+        "max_us": 95
+      },
+      "skip_us": {
+        "trials": 25,
+        "min_us": 149,
+        "median_us": 164,
+        "p90_us": 198,
+        "p99_us": 211,
+        "max_us": 211
+      },
+      "extract_us": {
+        "trials": 25,
+        "min_us": 142,
+        "median_us": 181,
+        "p90_us": 248,
+        "p99_us": 328,
+        "max_us": 328
+      },
+      "verify_us": {
+        "trials": 25,
+        "min_us": 1282,
+        "median_us": 1515,
+        "p90_us": 1637,
+        "p99_us": 1732,
+        "max_us": 1732
+      },
+      "note": "DOI lookup skips slabs via 960-bit blocked-Bloom filter after reading 512B tile headers"
+    },
+    {
+      "name": "baseline_full_unpack_key_mid_100000",
+      "category": "baseline",
+      "layout": "packed_sealed_v2",
+      "access_path": "full_unpack",
+      "lookup_by": "key",
+      "position": "middle",
+      "verify": true,
+      "cache_mode": "cold_process_unknown_os_cache",
+      "record_count": 100000,
+      "archive_bytes": 9851280,
+      "trials": 25,
+      "failed_trials": 0,
+      "bytes_read": 9851280,
+      "range_requests": 1,
+      "slabs_total": 201,
+      "slabs_touched": 201,
+      "slabs_skipped": 0,
+      "wall_process_us": {
+        "trials": 25,
+        "min_us": 4897,
+        "median_us": 5976,
+        "p90_us": 8161,
+        "p99_us": 9262,
+        "max_us": 9262
+      },
+      "internal_total_us": {
+        "trials": 25,
+        "min_us": 3277,
+        "median_us": 4114,
+        "p90_us": 6149,
+        "p99_us": 7291,
+        "max_us": 7291
+      },
+      "open_us": {
+        "trials": 25,
+        "min_us": 2754,
+        "median_us": 3383,
+        "p90_us": 5132,
+        "p99_us": 6004,
+        "max_us": 6004
+      },
+      "skip_us": {
+        "trials": 25,
+        "min_us": 0,
+        "median_us": 0,
+        "p90_us": 0,
+        "p99_us": 0,
+        "max_us": 0
+      },
+      "extract_us": {
+        "trials": 25,
+        "min_us": 522,
+        "median_us": 717,
+        "p90_us": 1142,
+        "p99_us": 1286,
+        "max_us": 1286
+      },
+      "verify_us": {
+        "trials": 25,
+        "min_us": 415,
+        "median_us": 557,
+        "p90_us": 967,
+        "p99_us": 1097,
+        "max_us": 1097
+      },
+      "note": "full-archive read baseline (copying world)"
+    },
+    {
+      "name": "baseline_jsonl_scan_key_mid_100000",
+      "category": "baseline",
+      "layout": "jsonl",
+      "access_path": "jsonl_scan",
+      "lookup_by": "key",
+      "position": "middle",
+      "verify": false,
+      "cache_mode": "cold_process_unknown_os_cache",
+      "record_count": 100000,
+      "archive_bytes": 21129419,
+      "trials": 25,
+      "failed_trials": 0,
+      "bytes_read": 10558680,
+      "range_requests": 1,
+      "slabs_total": 1,
+      "slabs_touched": 1,
+      "slabs_skipped": 0,
+      "wall_process_us": {
+        "trials": 25,
+        "min_us": 10690,
+        "median_us": 12661,
+        "p90_us": 13943,
+        "p99_us": 15434,
+        "max_us": 15434
+      },
+      "internal_total_us": {
+        "trials": 25,
+        "min_us": 9405,
+        "median_us": 11156,
+        "p90_us": 12332,
+        "p99_us": 13873,
+        "max_us": 13873
+      },
+      "open_us": {
+        "trials": 25,
+        "min_us": 0,
+        "median_us": 0,
+        "p90_us": 0,
+        "p99_us": 0,
+        "max_us": 0
+      },
+      "skip_us": {
+        "trials": 25,
+        "min_us": 0,
+        "median_us": 0,
+        "p90_us": 0,
+        "p99_us": 0,
+        "max_us": 0
+      },
+      "extract_us": {
+        "trials": 25,
+        "min_us": 9405,
+        "median_us": 11156,
+        "p90_us": 12332,
+        "p99_us": 13873,
+        "max_us": 13873
+      },
+      "verify_us": {
+        "trials": 25,
+        "min_us": 0,
+        "median_us": 0,
+        "p90_us": 0,
+        "p99_us": 0,
+        "max_us": 0
+      },
+      "note": "linear JSONL scan baseline (no-format world)"
+    },
+    {
+      "name": "baseline_sqlite_key_mid_100000",
+      "category": "baseline",
+      "layout": "sqlite_indexed",
+      "access_path": "local_file",
+      "lookup_by": "key",
+      "position": "middle",
+      "verify": false,
+      "cache_mode": "cold_process_unknown_os_cache",
+      "record_count": 100000,
+      "archive_bytes": 15663104,
+      "trials": 25,
+      "failed_trials": 0,
+      "bytes_read": 0,
+      "range_requests": 0,
+      "slabs_total": 0,
+      "slabs_touched": 0,
+      "slabs_skipped": 0,
+      "wall_process_us": {
+        "trials": 25,
+        "min_us": 2117,
+        "median_us": 2441,
+        "p90_us": 2609,
+        "p99_us": 2893,
+        "max_us": 2893
+      },
+      "internal_total_us": {
+        "trials": 25,
+        "min_us": 2117,
+        "median_us": 2441,
+        "p90_us": 2609,
+        "p99_us": 2893,
+        "max_us": 2893
+      },
+      "open_us": null,
+      "skip_us": null,
+      "extract_us": null,
+      "verify_us": null,
+      "note": "native sqlite3 CLI subprocess (zero new Cargo deps); internal bytes/pages not exposed by CLI"
+    }
+  ]
+}
