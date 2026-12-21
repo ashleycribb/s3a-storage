@@ -380,6 +380,377 @@ pub fn resolve_active_header(
     Ok(picked)
 }
 
+/// Seal-chain head reference committed inside an alternating manifest slot.
+///
+/// Integrity note: hash/CRC integrity only — NOT cryptographic authenticity or a signature.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ManifestSealState {
+    pub is_sealed: bool,
+    pub seal_generation: u64,
+    pub seal_hash: [u8; 32],
+    pub prev_seal_hash: [u8; 32],
+}
+
+impl ManifestSealState {
+    pub fn from_slot(slot: &s3a_core::ManifestSlot) -> Self {
+        Self {
+            is_sealed: slot.is_sealed(),
+            seal_generation: slot.seal_generation,
+            seal_hash: slot.seal_hash,
+            prev_seal_hash: slot.prev_seal_hash,
+        }
+    }
+}
+
+/// Recovery state produced when opening an archive with alternating A/B manifest slots.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ManifestRecoveryStatus {
+    /// Archive does not opt into `FLAG_MANIFEST_SLOTS` (legacy header family).
+    NotEnabled,
+    /// Active slot pointed to by the active-slot indicator is CRC-valid.
+    /// `inactive_slot_torn` is `Some(slot_idx)` when the inactive slot holds non-zero invalid bytes.
+    Active {
+        active_slot: usize,
+        generation: u64,
+        seal_state: ManifestSealState,
+        inactive_slot_torn: Option<usize>,
+    },
+    /// Active slot or active-slot indicator failed validation; reader recovered to a CRC-valid
+    /// slot and explicitly reports the recovered generation and its seal state. Never silent.
+    RecoveredToPreviousGeneration {
+        recovered_slot: usize,
+        recovered_generation: u64,
+        torn_slot: Option<usize>,
+        pointer_invalid: bool,
+        reason: String,
+        seal_state: ManifestSealState,
+    },
+}
+
+impl ManifestRecoveryStatus {
+    /// Returns the recovered generation when the reader fell back from a torn active slot or
+    /// invalid active-slot indicator; `None` when healthy or not enabled.
+    pub fn recovered_generation(&self) -> Option<u64> {
+        match self {
+            ManifestRecoveryStatus::RecoveredToPreviousGeneration {
+                recovered_generation,
+                ..
+            } => Some(*recovered_generation),
+            ManifestRecoveryStatus::NotEnabled | ManifestRecoveryStatus::Active { .. } => None,
+        }
+    }
+
+    pub fn is_recovered(&self) -> bool {
+        matches!(
+            self,
+            ManifestRecoveryStatus::RecoveredToPreviousGeneration { .. }
+        )
+    }
+
+    pub fn seal_state(&self) -> Option<ManifestSealState> {
+        match self {
+            ManifestRecoveryStatus::NotEnabled => None,
+            ManifestRecoveryStatus::Active { seal_state, .. }
+            | ManifestRecoveryStatus::RecoveredToPreviousGeneration { seal_state, .. } => {
+                Some(*seal_state)
+            }
+        }
+    }
+}
+
+/// Computes CRC32C of a `ManifestSlot` excluding `slot_crc32`.
+pub fn compute_manifest_slot_crc32(slot: &s3a_core::ManifestSlot) -> u32 {
+    let bytes = bytes_of(slot);
+    let crc_offset = std::mem::offset_of!(s3a_core::ManifestSlot, slot_crc32);
+    let mut crc = crc32c::crc32c(&bytes[..crc_offset]);
+    crc = crc32c::crc32c_append(crc, &bytes[crc_offset + 4..]);
+    crc
+}
+
+/// Computes CRC32C of a `ManifestSlotPointer` excluding `pointer_crc32`.
+pub fn compute_manifest_pointer_crc32(ptr: &s3a_core::ManifestSlotPointer) -> u32 {
+    let bytes = bytes_of(ptr);
+    let crc_offset = std::mem::offset_of!(s3a_core::ManifestSlotPointer, pointer_crc32);
+    let mut crc = crc32c::crc32c(&bytes[..crc_offset]);
+    crc = crc32c::crc32c_append(crc, &bytes[crc_offset + 4..]);
+    crc
+}
+
+/// Verifies a `ManifestSlot`'s magic, version, known flags, bounds, and CRC32C.
+pub fn verify_manifest_slot(slot: &s3a_core::ManifestSlot) -> bool {
+    slot.magic == s3a_core::MANIFEST_SLOT_MAGIC
+        && slot.version == s3a_core::MANIFEST_SLOT_VERSION
+        && (slot.flags & !s3a_core::MANIFEST_KNOWN_FLAGS) == 0
+        && slot.data_end >= FILE_HEADER_SIZE as u64
+        && slot.slot_crc32 != 0
+        && slot.slot_crc32 == compute_manifest_slot_crc32(slot)
+}
+
+/// Verifies a `ManifestSlotPointer`'s magic, slot index, and CRC32C.
+pub fn verify_manifest_pointer(ptr: &s3a_core::ManifestSlotPointer) -> bool {
+    ptr.magic == s3a_core::MANIFEST_POINTER_MAGIC
+        && ptr.active_slot <= 1
+        && ptr.pointer_crc32 != 0
+        && ptr.pointer_crc32 == compute_manifest_pointer_crc32(ptr)
+}
+
+fn manifest_slot_label(idx: usize) -> &'static str {
+    if idx == 0 {
+        "A"
+    } else {
+        "B"
+    }
+}
+
+fn manifest_slot_is_nonzero(slot: &s3a_core::ManifestSlot) -> bool {
+    bytes_of(slot).iter().any(|&b| b != 0)
+}
+
+/// Returns true if the 512-byte file header opts into the alternating manifest-slot family.
+pub(crate) fn is_manifest_slots_header(header_buf: &[u8]) -> bool {
+    if header_buf.len() < FILE_HEADER_SIZE {
+        return false;
+    }
+    let slot_a: FileHeader = bytemuck::pod_read_unaligned(
+        &header_buf[FILE_HEADER_SLOT_A_OFFSET..FILE_HEADER_SLOT_A_OFFSET + FILE_HEADER_SLOT_SIZE],
+    );
+    let slot_b: FileHeader = bytemuck::pod_read_unaligned(
+        &header_buf[FILE_HEADER_SLOT_B_OFFSET..FILE_HEADER_SLOT_B_OFFSET + FILE_HEADER_SLOT_SIZE],
+    );
+    let flag_a = verify_header_slot(&slot_a) && slot_a.has_manifest_slots();
+    let flag_b = verify_header_slot(&slot_b) && slot_b.has_manifest_slots();
+    let mnf_a_magic = &header_buf
+        [s3a_core::MANIFEST_SLOT_A_OFFSET..s3a_core::MANIFEST_SLOT_A_OFFSET + 8]
+        == s3a_core::MANIFEST_SLOT_MAGIC.as_slice();
+    let mnf_b_magic = &header_buf
+        [s3a_core::MANIFEST_SLOT_B_OFFSET..s3a_core::MANIFEST_SLOT_B_OFFSET + 8]
+        == s3a_core::MANIFEST_SLOT_MAGIC.as_slice();
+    let ptr_magic = &header_buf
+        [s3a_core::MANIFEST_POINTER_OFFSET..s3a_core::MANIFEST_POINTER_OFFSET + 8]
+        == s3a_core::MANIFEST_POINTER_MAGIC.as_slice();
+    flag_a || flag_b || mnf_a_magic || mnf_b_magic || ptr_magic
+}
+
+/// Resolves alternating A/B manifest slots from a 512-byte header region.
+///
+/// Rules (NA-19):
+/// - If both slots A and B are invalid, returns `Err(S3AError::ManifestSlotsCorrupted)`.
+/// - If the active-slot indicator is CRC-valid and points to a CRC-valid slot with matching
+///   generation, trusts that slot and reports `Active` (noting if the inactive slot is torn).
+/// - If the active slot is torn/CRC-invalid but the other slot is CRC-valid, recovers to the
+///   other slot and reports `RecoveredToPreviousGeneration` naming its generation and seal state.
+/// - If the active-slot indicator is torn/CRC-invalid (or disagrees with the slot generation),
+///   never trusts it silently: reports `RecoveredToPreviousGeneration` with `pointer_invalid: true`
+///   selecting the valid slot (highest generation if both are valid).
+pub fn resolve_manifest_slots(
+    header_buf: &[u8],
+) -> Result<(s3a_core::ManifestSlot, ManifestRecoveryStatus), S3AError> {
+    if header_buf.len() < FILE_HEADER_SIZE {
+        return Err(S3AError::BufferTooSmall {
+            required: FILE_HEADER_SIZE,
+            provided: header_buf.len(),
+        });
+    }
+    let slot_a: s3a_core::ManifestSlot = bytemuck::pod_read_unaligned(
+        &header_buf[s3a_core::MANIFEST_SLOT_A_OFFSET
+            ..s3a_core::MANIFEST_SLOT_A_OFFSET + s3a_core::MANIFEST_SLOT_SIZE],
+    );
+    let slot_b: s3a_core::ManifestSlot = bytemuck::pod_read_unaligned(
+        &header_buf[s3a_core::MANIFEST_SLOT_B_OFFSET
+            ..s3a_core::MANIFEST_SLOT_B_OFFSET + s3a_core::MANIFEST_SLOT_SIZE],
+    );
+    let ptr: s3a_core::ManifestSlotPointer = bytemuck::pod_read_unaligned(
+        &header_buf[s3a_core::MANIFEST_POINTER_OFFSET
+            ..s3a_core::MANIFEST_POINTER_OFFSET + s3a_core::MANIFEST_POINTER_SIZE],
+    );
+
+    let valid_a = verify_manifest_slot(&slot_a);
+    let valid_b = verify_manifest_slot(&slot_b);
+    if !valid_a && !valid_b {
+        return Err(S3AError::ManifestSlotsCorrupted);
+    }
+
+    let slots = [slot_a, slot_b];
+    let valids = [valid_a, valid_b];
+    let ptr_valid = verify_manifest_pointer(&ptr);
+
+    if ptr_valid {
+        let active_idx = ptr.active_slot as usize;
+        let other_idx = 1 - active_idx;
+        if valids[active_idx] && ptr.generation == slots[active_idx].generation {
+            let picked = slots[active_idx];
+            let inactive_slot_torn = (!valids[other_idx]
+                && manifest_slot_is_nonzero(&slots[other_idx]))
+            .then_some(other_idx);
+            return Ok((
+                picked,
+                ManifestRecoveryStatus::Active {
+                    active_slot: active_idx,
+                    generation: picked.generation,
+                    seal_state: ManifestSealState::from_slot(&picked),
+                    inactive_slot_torn,
+                },
+            ));
+        }
+
+        if !valids[active_idx] && valids[other_idx] {
+            let picked = slots[other_idx];
+            let seal_state = ManifestSealState::from_slot(&picked);
+            let reason = format!(
+                "active manifest slot {} failed CRC/header validation; recovered to slot {} (generation {}, sealed={})",
+                manifest_slot_label(active_idx),
+                manifest_slot_label(other_idx),
+                picked.generation,
+                seal_state.is_sealed
+            );
+            return Ok((
+                picked,
+                ManifestRecoveryStatus::RecoveredToPreviousGeneration {
+                    recovered_slot: other_idx,
+                    recovered_generation: picked.generation,
+                    torn_slot: Some(active_idx),
+                    pointer_invalid: false,
+                    reason,
+                    seal_state,
+                },
+            ));
+        }
+
+        // Pointer is CRC-valid and active slot is CRC-valid, but their generations disagree.
+        let picked_idx = if valids[other_idx] && ptr.generation == slots[other_idx].generation {
+            other_idx
+        } else {
+            active_idx
+        };
+        let picked = slots[picked_idx];
+        let other_for_picked = 1 - picked_idx;
+        let torn_slot = (!valids[other_for_picked]
+            && manifest_slot_is_nonzero(&slots[other_for_picked]))
+        .then_some(other_for_picked);
+        let seal_state = ManifestSealState::from_slot(&picked);
+        let reason = format!(
+            "active-slot indicator generation ({}) disagreed with slot {} generation ({}); recovered to slot {} (generation {}, sealed={})",
+            ptr.generation,
+            manifest_slot_label(active_idx),
+            slots[active_idx].generation,
+            manifest_slot_label(picked_idx),
+            picked.generation,
+            seal_state.is_sealed
+        );
+        return Ok((
+            picked,
+            ManifestRecoveryStatus::RecoveredToPreviousGeneration {
+                recovered_slot: picked_idx,
+                recovered_generation: picked.generation,
+                torn_slot,
+                pointer_invalid: true,
+                reason,
+                seal_state,
+            },
+        ));
+    }
+
+    // Active-slot indicator is invalid/torn. Never trust ptr.active_slot silently.
+    let (picked_idx, torn_slot) = match (valid_a, valid_b) {
+        (true, false) => (0, manifest_slot_is_nonzero(&slot_b).then_some(1)),
+        (false, true) => (1, manifest_slot_is_nonzero(&slot_a).then_some(0)),
+        (true, true) => {
+            if slot_b.generation > slot_a.generation {
+                (1, None)
+            } else {
+                (0, None)
+            }
+        }
+        (false, false) => unreachable!("checked above"),
+    };
+    let picked = slots[picked_idx];
+    let seal_state = ManifestSealState::from_slot(&picked);
+    let reason = format!(
+        "active-slot indicator failed CRC/header validation; recovered to valid slot {} (generation {}, sealed={})",
+        manifest_slot_label(picked_idx),
+        picked.generation,
+        seal_state.is_sealed
+    );
+    Ok((
+        picked,
+        ManifestRecoveryStatus::RecoveredToPreviousGeneration {
+            recovered_slot: picked_idx,
+            recovered_generation: picked.generation,
+            torn_slot,
+            pointer_invalid: true,
+            reason,
+            seal_state,
+        },
+    ))
+}
+
+/// Resolves the active header and optional NA-19 manifest status from a 512-byte header region.
+///
+/// Legacy archives (without `FLAG_MANIFEST_SLOTS` and without manifest magics) take the exact
+/// existing `resolve_active_header` path and return `ManifestRecoveryStatus::NotEnabled`.
+pub(crate) fn resolve_header_and_manifest(
+    header_buf: &[u8],
+) -> Result<(FileHeader, usize, ManifestRecoveryStatus), S3AError> {
+    let slot_a: FileHeader = bytemuck::pod_read_unaligned(
+        &header_buf[FILE_HEADER_SLOT_A_OFFSET..FILE_HEADER_SLOT_A_OFFSET + FILE_HEADER_SLOT_SIZE],
+    );
+    let slot_b: FileHeader = bytemuck::pod_read_unaligned(
+        &header_buf[FILE_HEADER_SLOT_B_OFFSET..FILE_HEADER_SLOT_B_OFFSET + FILE_HEADER_SLOT_SIZE],
+    );
+    if !is_manifest_slots_header(header_buf) {
+        let (hdr, idx) = resolve_active_header(&slot_a, &slot_b)?;
+        return Ok((hdr, idx, ManifestRecoveryStatus::NotEnabled));
+    }
+
+    let (ms, status) = resolve_manifest_slots(header_buf)?;
+    let recovered_idx = match &status {
+        ManifestRecoveryStatus::Active { active_slot, .. } => *active_slot,
+        ManifestRecoveryStatus::RecoveredToPreviousGeneration { recovered_slot, .. } => {
+            *recovered_slot
+        }
+        ManifestRecoveryStatus::NotEnabled => 0,
+    };
+
+    // Derive base FileHeader metadata from a valid legacy slot (preferring the matching slot).
+    let mut base = if verify_header_slot(&slot_a) && verify_header_slot(&slot_b) {
+        if recovered_idx == 0 {
+            slot_a
+        } else {
+            slot_b
+        }
+    } else if verify_header_slot(&slot_a) {
+        slot_a
+    } else if verify_header_slot(&slot_b) {
+        slot_b
+    } else {
+        // Both legacy slots were torn/corrupt, but a CRC-valid manifest slot survived.
+        let mut h = FileHeader::with_commit(
+            ms.tile_count,
+            ms.generation,
+            ms.commit_timestamp,
+            ms.commit_timestamp,
+        );
+        h.flags = s3a_core::FLAG_MANIFEST_SLOTS
+            | if ms.is_packed() {
+                s3a_core::FLAG_PACKED_SLOTS
+            } else {
+                0
+            };
+        h
+    };
+    base.generation = ms.generation;
+    base.tile_count = ms.tile_count;
+    base.commit_timestamp = ms.commit_timestamp;
+    base.flags |= s3a_core::FLAG_MANIFEST_SLOTS;
+    if ms.is_packed() {
+        base.flags |= s3a_core::FLAG_PACKED_SLOTS;
+    } else {
+        base.flags &= !s3a_core::FLAG_PACKED_SLOTS;
+    }
+    base.check_layout_fields()?;
+    Ok((base, recovered_idx, status))
+}
+
 /// Returns the current Unix timestamp in seconds across native and WebAssembly platforms without trapping.
 #[inline]
 pub fn current_time_secs() -> u64 {
@@ -458,6 +829,8 @@ pub struct TileWriter {
     packed: bool,
     /// Byte offset just past the last committed tile's slot (packed only).
     packed_data_end: u64,
+    /// NA-19: explicit writer opt-in for alternating A/B manifest slots in header bytes 128..448.
+    manifest_slots: bool,
 }
 
 impl TileWriter {
@@ -497,7 +870,28 @@ impl TileWriter {
             .create(true)
             .truncate(true)
             .open(path)?;
-        Self::init_created_file(file, file_uuid)
+        Self::init_created_file(file, file_uuid, false)
+    }
+
+    /// NA-19: creates a new archive opting into alternating A/B manifest slots
+    /// (`FLAG_MANIFEST_SLOTS = 0x0080`). Pre-NA-19 readers refuse this archive with
+    /// `UnsupportedHeaderFlags` instead of misreading the header region.
+    pub fn create_with_manifest_slots<P: AsRef<Path>>(path: P) -> io::Result<Self> {
+        Self::create_with_manifest_slots_and_uuid(path, generate_file_uuid())
+    }
+
+    /// Same as [`Self::create_with_manifest_slots`], with an explicit file UUID.
+    pub fn create_with_manifest_slots_and_uuid<P: AsRef<Path>>(
+        path: P,
+        file_uuid: [u64; 2],
+    ) -> io::Result<Self> {
+        let file = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .open(path)?;
+        Self::init_created_file(file, file_uuid, true)
     }
 
     /// Create a new archive on an already-open file description or handle.
@@ -517,10 +911,14 @@ impl TileWriter {
     /// Same as [`Self::create_from_file`], with an explicit file UUID.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn create_from_file_with_uuid(file: File, file_uuid: [u64; 2]) -> io::Result<Self> {
-        Self::init_created_file(file, file_uuid)
+        Self::init_created_file(file, file_uuid, false)
     }
 
-    fn init_created_file(mut file: File, file_uuid: [u64; 2]) -> io::Result<Self> {
+    fn init_created_file(
+        mut file: File,
+        file_uuid: [u64; 2],
+        manifest_slots: bool,
+    ) -> io::Result<Self> {
         file.set_len(0)?;
         file.seek(SeekFrom::Start(0))?;
 
@@ -528,10 +926,30 @@ impl TileWriter {
 
         let mut slot_a = FileHeader::new(0, now).with_file_uuid(file_uuid);
         slot_a.generation = 1;
+        if manifest_slots {
+            slot_a.flags |= s3a_core::FLAG_MANIFEST_SLOTS;
+        }
         slot_a.header_crc32 = compute_header_crc32(&slot_a);
 
         let dual_header = DualFileHeader::new(slot_a);
-        file.write_all(bytes_of(&dual_header))?;
+        let mut header_buf = [0u8; FILE_HEADER_SIZE];
+        header_buf.copy_from_slice(bytes_of(&dual_header));
+
+        if manifest_slots {
+            let mut mnf_a = s3a_core::ManifestSlot::new(1, 0, FILE_HEADER_SIZE as u64, now, 0);
+            mnf_a.slot_crc32 = compute_manifest_slot_crc32(&mnf_a);
+            header_buf[s3a_core::MANIFEST_SLOT_A_OFFSET
+                ..s3a_core::MANIFEST_SLOT_A_OFFSET + s3a_core::MANIFEST_SLOT_SIZE]
+                .copy_from_slice(bytes_of(&mnf_a));
+
+            let mut ptr = s3a_core::ManifestSlotPointer::new(0, 1, now);
+            ptr.pointer_crc32 = compute_manifest_pointer_crc32(&ptr);
+            header_buf[s3a_core::MANIFEST_POINTER_OFFSET
+                ..s3a_core::MANIFEST_POINTER_OFFSET + s3a_core::MANIFEST_POINTER_SIZE]
+                .copy_from_slice(bytes_of(&ptr));
+        }
+
+        file.write_all(&header_buf)?;
         file.flush()?;
         file.sync_all()?;
 
@@ -549,6 +967,7 @@ impl TileWriter {
             unseal_on_write: None,
             packed: false,
             packed_data_end: FILE_HEADER_SIZE as u64,
+            manifest_slots,
         })
     }
 
@@ -587,17 +1006,10 @@ impl TileWriter {
         file.seek(SeekFrom::Start(0))?;
         file.read_exact(&mut header_buf)?;
 
-        let slot_a: &FileHeader = &bytemuck::pod_read_unaligned::<FileHeader>(
-            &header_buf
-                [FILE_HEADER_SLOT_A_OFFSET..FILE_HEADER_SLOT_A_OFFSET + FILE_HEADER_SLOT_SIZE],
-        );
-        let slot_b: &FileHeader = &bytemuck::pod_read_unaligned::<FileHeader>(
-            &header_buf
-                [FILE_HEADER_SLOT_B_OFFSET..FILE_HEADER_SLOT_B_OFFSET + FILE_HEADER_SLOT_SIZE],
-        );
-
-        let (active_header, active_slot) = resolve_active_header(slot_a, slot_b)
-            .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, format!("{}", e)))?;
+        let (active_header, active_slot, manifest_status) =
+            resolve_header_and_manifest(&header_buf)
+                .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, format!("{}", e)))?;
+        let manifest_slots = !matches!(manifest_status, ManifestRecoveryStatus::NotEnabled);
 
         let committed_tile_count = active_header.tile_count;
         // A packed archive stores tiles back-to-back at their
@@ -702,6 +1114,7 @@ impl TileWriter {
             unseal_on_write: sealed.then_some(expected_size),
             packed,
             packed_data_end,
+            manifest_slots,
         })
     }
 
@@ -753,7 +1166,12 @@ impl TileWriter {
         Ok(buf)
     }
 
-    fn commit_header_slot(&mut self, next_tile_count: u32, addon_mask: u32) -> io::Result<()> {
+    fn commit_header_slot(
+        &mut self,
+        next_tile_count: u32,
+        addon_mask: u32,
+        next_data_end: u64,
+    ) -> io::Result<()> {
         let next_generation = self.generation + 1;
         let now = current_time_secs();
 
@@ -764,13 +1182,16 @@ impl TileWriter {
             self.created_timestamp,
             now,
         );
-        // with_commit starts from flags=0; carry the packed-slots
-        // layout bit forward so a packed archive stays packed across commits.
+        // with_commit starts from flags=0; carry layout opt-in bits forward
+        // so packed and manifest-slots archives stay in their family across commits.
         new_slot.flags = if self.packed {
             s3a_core::FLAG_PACKED_SLOTS
         } else {
             0
         };
+        if self.manifest_slots {
+            new_slot.flags |= s3a_core::FLAG_MANIFEST_SLOTS;
+        }
         new_slot.addon_mask = addon_mask;
         new_slot.file_uuid = self.file_uuid;
         new_slot.header_crc32 = compute_header_crc32(&new_slot);
@@ -781,10 +1202,53 @@ impl TileWriter {
             FILE_HEADER_SLOT_B_OFFSET
         } as u64;
 
-        self.file.seek(SeekFrom::Start(slot_offset))?;
-        self.file.write_all(bytes_of(&new_slot))?;
-        self.file.flush()?;
-        self.file.sync_all()?;
+        if self.manifest_slots {
+            // NA-19 commit ordering:
+            // 1. Write the inactive manifest slot and sync data.
+            let mnf_flags = if self.packed {
+                s3a_core::MANIFEST_FLAG_PACKED_SLOTS
+            } else {
+                0
+            };
+            let mut mnf = s3a_core::ManifestSlot::new(
+                next_generation,
+                next_tile_count,
+                next_data_end,
+                now,
+                mnf_flags,
+            );
+            mnf.slot_crc32 = compute_manifest_slot_crc32(&mnf);
+            let mnf_offset = if target_slot == 0 {
+                s3a_core::MANIFEST_SLOT_A_OFFSET
+            } else {
+                s3a_core::MANIFEST_SLOT_B_OFFSET
+            } as u64;
+            self.file.seek(SeekFrom::Start(mnf_offset))?;
+            self.file.write_all(bytes_of(&mnf))?;
+            self.file.flush()?;
+            self.file.sync_data()?;
+
+            // 2. Write the inactive legacy FileHeader slot (carries FLAG_MANIFEST_SLOTS).
+            self.file.seek(SeekFrom::Start(slot_offset))?;
+            self.file.write_all(bytes_of(&new_slot))?;
+            self.file.flush()?;
+            self.file.sync_data()?;
+
+            // 3. Final single write: flip the active-slot indicator and fsync.
+            let mut ptr =
+                s3a_core::ManifestSlotPointer::new(target_slot as u8, next_generation, now);
+            ptr.pointer_crc32 = compute_manifest_pointer_crc32(&ptr);
+            self.file
+                .seek(SeekFrom::Start(s3a_core::MANIFEST_POINTER_OFFSET as u64))?;
+            self.file.write_all(bytes_of(&ptr))?;
+            self.file.flush()?;
+            self.file.sync_all()?;
+        } else {
+            self.file.seek(SeekFrom::Start(slot_offset))?;
+            self.file.write_all(bytes_of(&new_slot))?;
+            self.file.flush()?;
+            self.file.sync_all()?;
+        }
 
         self.active_slot = target_slot;
         self.generation = next_generation;
@@ -885,9 +1349,10 @@ impl TileWriter {
             ));
         }
 
-        self.commit_header_slot(self.tile_count + 1, self.addon_mask)?;
+        let next_data_end = tile_offset + slot_size as u64;
+        self.commit_header_slot(self.tile_count + 1, self.addon_mask, next_data_end)?;
         if self.packed {
-            self.packed_data_end = tile_offset + slot_size as u64;
+            self.packed_data_end = next_data_end;
         }
         Ok(())
     }
@@ -1203,7 +1668,7 @@ impl TileWriter {
     pub fn enable_addon(&mut self, mask: u32) -> io::Result<()> {
         self.ensure_writable()?;
         let new_mask = self.addon_mask | mask;
-        self.commit_header_slot(self.tile_count, new_mask)
+        self.commit_header_slot(self.tile_count, new_mask, self.data_end())
     }
 }
 
@@ -1270,6 +1735,20 @@ pub struct MmapReader {
     /// `(offset, slot_len)` per tile, walked from the tile headers at open
     /// (lenient: a truncated file still opens with the spans it could walk).
     packed_spans: Vec<(usize, usize)>,
+    /// NA-19 alternating manifest-slot resolution status (`NotEnabled` for legacy archives).
+    manifest_status: ManifestRecoveryStatus,
+}
+
+impl std::fmt::Debug for MmapReader {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MmapReader")
+            .field("active_slot", &self.active_slot)
+            .field("generation", &self.active_header.generation)
+            .field("tile_count", &self.active_header.tile_count)
+            .field("packed", &self.packed)
+            .field("manifest_status", &self.manifest_status)
+            .finish()
+    }
 }
 
 /// Where a reader's bytes live: a memory-mapped file, or an owned in-memory copy.
@@ -1328,15 +1807,9 @@ impl MmapReader {
             ));
         }
 
-        let slot_a: &FileHeader = &bytemuck::pod_read_unaligned::<FileHeader>(
-            &mmap[FILE_HEADER_SLOT_A_OFFSET..FILE_HEADER_SLOT_A_OFFSET + FILE_HEADER_SLOT_SIZE],
-        );
-        let slot_b: &FileHeader = &bytemuck::pod_read_unaligned::<FileHeader>(
-            &mmap[FILE_HEADER_SLOT_B_OFFSET..FILE_HEADER_SLOT_B_OFFSET + FILE_HEADER_SLOT_SIZE],
-        );
-
-        let (active_header, active_slot) = resolve_active_header(slot_a, slot_b)
-            .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, format!("{}", e)))?;
+        let (active_header, active_slot, manifest_status) =
+            resolve_header_and_manifest(&mmap[..FILE_HEADER_SIZE])
+                .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, format!("{}", e)))?;
 
         // A3: the file must be large enough to hold every tile the header claims.
         let (base, stride, min_hdr) = if active_header.is_edge_profile() {
@@ -1381,6 +1854,7 @@ impl MmapReader {
             active_slot,
             packed,
             packed_spans,
+            manifest_status,
         })
     }
 
@@ -1454,6 +1928,28 @@ impl MmapReader {
 
     pub fn active_slot(&self) -> usize {
         self.active_slot
+    }
+
+    /// True when this archive uses NA-19 alternating A/B manifest slots.
+    pub fn has_manifest_slots(&self) -> bool {
+        !matches!(self.manifest_status, ManifestRecoveryStatus::NotEnabled)
+    }
+
+    /// Resolution and recovery status for NA-19 alternating A/B manifest slots.
+    pub fn manifest_status(&self) -> &ManifestRecoveryStatus {
+        &self.manifest_status
+    }
+
+    /// Recovered generation when a torn active slot or invalid active-slot indicator forced
+    /// fallback to a previous valid manifest slot; `None` otherwise.
+    pub fn recovered_generation(&self) -> Option<u64> {
+        self.manifest_status.recovered_generation()
+    }
+
+    /// Seal-chain head reference recorded in the active/recovered manifest slot, if enabled.
+    /// Hash/CRC integrity only — NOT cryptographic authenticity or a signature.
+    pub fn manifest_seal_state(&self) -> Option<ManifestSealState> {
+        self.manifest_status.seal_state()
     }
 
     pub fn tile_stride(&self) -> usize {
@@ -2012,14 +2508,7 @@ pub fn recover_archive<P: AsRef<Path>>(path: P) -> io::Result<FileHeader> {
     file.seek(SeekFrom::Start(0))?;
     file.read_exact(&mut header_buf)?;
 
-    let slot_a: &FileHeader = &bytemuck::pod_read_unaligned::<FileHeader>(
-        &header_buf[FILE_HEADER_SLOT_A_OFFSET..FILE_HEADER_SLOT_A_OFFSET + FILE_HEADER_SLOT_SIZE],
-    );
-    let slot_b: &FileHeader = &bytemuck::pod_read_unaligned::<FileHeader>(
-        &header_buf[FILE_HEADER_SLOT_B_OFFSET..FILE_HEADER_SLOT_B_OFFSET + FILE_HEADER_SLOT_SIZE],
-    );
-
-    let (active_header, _) = resolve_active_header(slot_a, slot_b)
+    let (active_header, _, _) = resolve_header_and_manifest(&header_buf)
         .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, format!("{}", e)))?;
 
     let committed_tile_count = active_header.tile_count;

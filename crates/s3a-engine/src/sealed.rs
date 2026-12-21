@@ -22,8 +22,9 @@ use s3a_core::{
 
 use crate::erasure::{invert_matrix, ReedSolomonCodec, GF};
 use crate::{
-    compute_header_crc32, compute_tile_header_crc32, current_time_secs, generate_file_uuid,
-    resolve_active_header,
+    compute_header_crc32, compute_manifest_pointer_crc32, compute_manifest_slot_crc32,
+    compute_tile_header_crc32, current_time_secs, generate_file_uuid, is_manifest_slots_header,
+    resolve_header_and_manifest, ManifestRecoveryStatus,
 };
 
 /// Canonical Markdown specification embedded in sealed archives on request (`--embed-spec`).
@@ -671,15 +672,19 @@ pub fn seal_buffer_v1(in_bytes: &[u8], k: u16, m: u16) -> io::Result<Vec<u8>> {
         ));
     }
 
-    let slot_a: &FileHeader = &bytemuck::pod_read_unaligned::<FileHeader>(
-        &in_bytes[FILE_HEADER_SLOT_A_OFFSET..FILE_HEADER_SLOT_A_OFFSET + FILE_HEADER_SLOT_SIZE],
-    );
-    let slot_b: &FileHeader = &bytemuck::pod_read_unaligned::<FileHeader>(
-        &in_bytes[FILE_HEADER_SLOT_B_OFFSET..FILE_HEADER_SLOT_B_OFFSET + FILE_HEADER_SLOT_SIZE],
-    );
+    let (active_header, _, manifest_status) =
+        resolve_header_and_manifest(&in_bytes[..FILE_HEADER_SIZE])
+            .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, format!("{}", e)))?;
 
-    let (active_header, _) = resolve_active_header(slot_a, slot_b)
-        .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, format!("{}", e)))?;
+    // v1 seals the legacy 128 KiB-stride layout only.
+    if !matches!(manifest_status, ManifestRecoveryStatus::NotEnabled)
+        || active_header.has_manifest_slots()
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "cannot seal an alternating manifest-slots archive with seal v1; use seal v2",
+        ));
+    }
 
     // v1 seals the legacy 128 KiB-stride layout only. Packed
     // archives must use v2.
@@ -854,6 +859,11 @@ pub fn seal_archive_v1<P: AsRef<Path>, Q: AsRef<Path>>(
 
 /// Seals an in-memory S3A archive byte buffer according to v2 format.
 pub(crate) fn set_tile_count(out_data: &mut [u8], tile_count: u32, file_uuid: [u64; 2]) {
+    if is_manifest_slots_header(out_data) {
+        // NA-19: preserve the previous active slot intact; seal_buffer_v2_signed commits
+        // the updated tile count and seal-chain head into the alternate slot and flips once.
+        return;
+    }
     for off in [FILE_HEADER_SLOT_A_OFFSET, FILE_HEADER_SLOT_B_OFFSET] {
         let slot: &mut FileHeader =
             bytemuck::from_bytes_mut(&mut out_data[off..off + FILE_HEADER_SLOT_SIZE]);
@@ -887,14 +897,16 @@ impl SealInput {
         let tile_count = active_header.tile_count;
         let packed = active_header.is_packed_slots() && !active_header.is_edge_profile();
         let mut header = in_bytes[..FILE_HEADER_SIZE].to_vec();
-        // Ensure the active slot in the working header has file_uuid stamped.
-        let slot_a_mut: &mut FileHeader = bytemuck::from_bytes_mut(
-            &mut header
-                [FILE_HEADER_SLOT_A_OFFSET..FILE_HEADER_SLOT_A_OFFSET + FILE_HEADER_SLOT_SIZE],
-        );
-        if slot_a_mut.file_uuid == [0, 0] {
-            slot_a_mut.file_uuid = file_uuid;
-            slot_a_mut.header_crc32 = compute_header_crc32(slot_a_mut);
+        if !is_manifest_slots_header(&header) {
+            // Ensure the active slot in the working header has file_uuid stamped.
+            let slot_a_mut: &mut FileHeader = bytemuck::from_bytes_mut(
+                &mut header
+                    [FILE_HEADER_SLOT_A_OFFSET..FILE_HEADER_SLOT_A_OFFSET + FILE_HEADER_SLOT_SIZE],
+            );
+            if slot_a_mut.file_uuid == [0, 0] {
+                slot_a_mut.file_uuid = file_uuid;
+                slot_a_mut.header_crc32 = compute_header_crc32(slot_a_mut);
+            }
         }
         let mut tiles = Vec::with_capacity(tile_count as usize);
         if packed {
@@ -1099,15 +1111,10 @@ pub fn seal_buffer_v2_signed(
         ));
     }
 
-    let slot_a: &FileHeader = &bytemuck::pod_read_unaligned::<FileHeader>(
-        &in_bytes[FILE_HEADER_SLOT_A_OFFSET..FILE_HEADER_SLOT_A_OFFSET + FILE_HEADER_SLOT_SIZE],
-    );
-    let slot_b: &FileHeader = &bytemuck::pod_read_unaligned::<FileHeader>(
-        &in_bytes[FILE_HEADER_SLOT_B_OFFSET..FILE_HEADER_SLOT_B_OFFSET + FILE_HEADER_SLOT_SIZE],
-    );
-
-    let (active_header, _) = resolve_active_header(slot_a, slot_b)
-        .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, format!("{}", e)))?;
+    let (active_header, active_slot_idx, manifest_status) =
+        resolve_header_and_manifest(&in_bytes[..FILE_HEADER_SIZE])
+            .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, format!("{}", e)))?;
+    let has_manifest_slots = !matches!(manifest_status, ManifestRecoveryStatus::NotEnabled);
 
     let file_uuid = if active_header.file_uuid != [0, 0] {
         active_header.file_uuid
@@ -1574,6 +1581,7 @@ pub fn seal_buffer_v2_signed(
     // form (header + tiles at their stored lengths); parity, index, and
     // end cap follow it exactly as before.
     let mut out_data = seal.flatten();
+    let sealed_data_end = out_data.len() as u64;
 
     let seal_hash = compute_seal_hash_v2(
         &options.prev_seal_hash,
@@ -1584,6 +1592,70 @@ pub fn seal_buffer_v2_signed(
     );
 
     let sealed_timestamp = current_time_secs();
+
+    if has_manifest_slots {
+        // NA-19: write the inactive manifest slot carrying the seal-chain head reference
+        // (hash/CRC integrity only — NOT authenticity), then the inactive legacy header
+        // slot, and finally flip the active-slot indicator.
+        let target_slot = 1 - active_slot_idx;
+        let next_generation = active_header.generation + 1;
+        let mut mnf_flags = s3a_core::MANIFEST_FLAG_SEALED;
+        if seal.packed {
+            mnf_flags |= s3a_core::MANIFEST_FLAG_PACKED_SLOTS;
+        }
+        let mut mnf = s3a_core::ManifestSlot::new(
+            next_generation,
+            tile_count,
+            sealed_data_end,
+            sealed_timestamp,
+            mnf_flags,
+        );
+        mnf.seal_generation = options.seal_generation;
+        mnf.seal_hash = seal_hash;
+        mnf.prev_seal_hash = options.prev_seal_hash;
+        mnf.slot_crc32 = compute_manifest_slot_crc32(&mnf);
+
+        let mnf_offset = if target_slot == 0 {
+            s3a_core::MANIFEST_SLOT_A_OFFSET
+        } else {
+            s3a_core::MANIFEST_SLOT_B_OFFSET
+        };
+        out_data[mnf_offset..mnf_offset + s3a_core::MANIFEST_SLOT_SIZE]
+            .copy_from_slice(bytes_of(&mnf));
+
+        let mut next_legacy = FileHeader::with_commit(
+            tile_count,
+            next_generation,
+            active_header.created_timestamp,
+            sealed_timestamp,
+        );
+        next_legacy.flags = s3a_core::FLAG_MANIFEST_SLOTS
+            | if seal.packed {
+                s3a_core::FLAG_PACKED_SLOTS
+            } else {
+                0
+            };
+        next_legacy.addon_mask = active_header.addon_mask;
+        next_legacy.file_uuid = file_uuid;
+        next_legacy.header_crc32 = compute_header_crc32(&next_legacy);
+        let legacy_offset = if target_slot == 0 {
+            FILE_HEADER_SLOT_A_OFFSET
+        } else {
+            FILE_HEADER_SLOT_B_OFFSET
+        };
+        out_data[legacy_offset..legacy_offset + FILE_HEADER_SLOT_SIZE]
+            .copy_from_slice(bytes_of(&next_legacy));
+
+        let mut ptr = s3a_core::ManifestSlotPointer::new(
+            target_slot as u8,
+            next_generation,
+            sealed_timestamp,
+        );
+        ptr.pointer_crc32 = compute_manifest_pointer_crc32(&ptr);
+        out_data[s3a_core::MANIFEST_POINTER_OFFSET
+            ..s3a_core::MANIFEST_POINTER_OFFSET + s3a_core::MANIFEST_POINTER_SIZE]
+            .copy_from_slice(bytes_of(&ptr));
+    }
 
     let flags = if options.enable_parity {
         SEALED_FLAG_PARITY_ENABLED
@@ -1842,13 +1914,7 @@ fn verify_sealed_impl(
         });
     }
 
-    let slot_a: &FileHeader = &bytemuck::pod_read_unaligned::<FileHeader>(
-        &file_bytes[FILE_HEADER_SLOT_A_OFFSET..FILE_HEADER_SLOT_A_OFFSET + FILE_HEADER_SLOT_SIZE],
-    );
-    let slot_b: &FileHeader = &bytemuck::pod_read_unaligned::<FileHeader>(
-        &file_bytes[FILE_HEADER_SLOT_B_OFFSET..FILE_HEADER_SLOT_B_OFFSET + FILE_HEADER_SLOT_SIZE],
-    );
-    let (active_header, _) = resolve_active_header(slot_a, slot_b)?;
+    let (active_header, _, _) = resolve_header_and_manifest(&file_bytes[..FILE_HEADER_SIZE])?;
 
     let mut warnings = Vec::new();
     let mut rebuilt_directory = false;

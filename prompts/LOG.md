@@ -1436,3 +1436,54 @@ Notes:
   - Zero existing tests or fixtures edited.
 - Deviations flagged:
   - `clippy` was run with the scoped `--lib --bins --test trace_analytics_test` form (same as NA-07/NA-08/NA-09/NA-16) due to a pre-existing clippy error in `crates/s3a-harness/tests/agent_registry_crate_test.rs`.
+
+---
+
+### NA-19 — Alternating manifest slots
+
+- Status: pushed to `origin/feat/na-19-alternating-manifest-slots` (`7395743` implementation; compare URL ready for Ashley; PR not opened by agent, Ashley merges).
+- Prompt saved: `prompts/na-19-alternating-manifest-slots.md`
+- Fail-first commit: `abfd84e` (`NA-19: add prompt and fail-first alternating manifest slots tests`) — failed to compile with 36 errors because `FLAG_MANIFEST_SLOTS`, `ManifestSlot`, `ManifestSlotPointer`, `S3AError::ManifestSlotsCorrupted`, `TileWriter::create_with_manifest_slots`, `resolve_manifest_slots`, `ManifestRecoveryStatus`, `MmapReader::{has_manifest_slots,manifest_status,recovered_generation,manifest_seal_state}`, and `document::list_all_documents_with_status` did not exist.
+- Compare URL: `https://github.com/ashleycribb/s3a-storage/compare/main...feat/na-19-alternating-manifest-slots`
+- Scope:
+  - `crates/s3a-core/src/lib.rs`: added opt-in header flag `FLAG_MANIFEST_SLOTS = 1 << 7` (`0x0080`), updated `KNOWN_HEADER_FLAGS`, added `FileHeader::has_manifest_slots()`, added `ManifestSlot` (128 B at offsets `128..256` and `256..384`), `ManifestSlotPointer` (64 B at offset `384..448`), associated magic/version/flag/offset constants, and `S3AError::ManifestSlotsCorrupted`. `FILE_HEADER_SIZE` remains 512 bytes; `DualFileHeader` struct fields and existing offsets are unchanged.
+  - `crates/s3a-engine/src/lib.rs`: added `ManifestSealState`, `ManifestRecoveryStatus`, `compute_manifest_slot_crc32`, `compute_manifest_pointer_crc32`, `verify_manifest_slot`, `verify_manifest_pointer`, `is_manifest_slots_header`, `resolve_manifest_slots`, `resolve_header_and_manifest`; added opt-in `TileWriter::create_with_manifest_slots` / `create_with_manifest_slots_and_uuid`; updated `TileWriter::commit_header_slot` (write inactive `ManifestSlot` + `sync_data`, inactive legacy `FileHeader` + `sync_data`, then single final `ManifestSlotPointer` flip + `sync_all`); updated `TileWriter::open_append_opened`, `write_tile_slot`, `enable_addon`, `recover_archive`, and `MmapReader` (with `Debug` impl and `has_manifest_slots()`, `manifest_status()`, `recovered_generation()`, `manifest_seal_state()`). Supports both stride and `FLAG_PACKED_SLOTS` (`0x0040`).
+  - `crates/s3a-engine/src/sealed.rs`: `seal_buffer_v1` refuses `FLAG_MANIFEST_SLOTS` archives with `InvalidInput` (directing callers to seal v2); `SealInput` preserves the active slot untouched when `FLAG_MANIFEST_SLOTS` is set; `seal_buffer_v2_signed` commits the seal-chain head reference (`seal_generation`, `seal_hash`, `prev_seal_hash`, `MANIFEST_FLAG_SEALED`) into the inactive manifest slot, writes the inactive legacy slot, and flips `ManifestSlotPointer`; `verify_sealed_impl` uses `resolve_header_and_manifest`.
+  - `crates/s3a-engine/src/document.rs`: added `DocumentListing` and `list_all_documents_with_status` (reporting `manifest_status`, `recovered_generation`, and `seal_state`); delegated existing `list_all_documents` to it with unchanged signature; derived `Debug, Clone, PartialEq, Eq` on `ChunkMeta` and `StoredDocumentMeta`.
+  - `docs/durability.md`: added §7 documenting the alternating manifest slots layout, opt-in/backward compatibility, commit ordering, recovery rules, and explicit integrity-not-authenticity note.
+- Dave's fence / ownership note:
+  - No `s3a-harness` files (`mcp.rs`, `mcp_scholar.rs`, `tools.rs`, `store.rs`, `agent.rs`, `profile.rs`, `enforcement.rs`, `permissions.rs`, `named_agent.rs`, `viewer.rs`, `sandbox.rs`, `proxy.rs`, `runtime.rs`, `config.rs`), `s3a-agent-registry`, `s3a-pack-scholar`, or `crates/s3a-engine/src/ql/` files were touched.
+  - Because NA-19 is explicitly an s3a-storage header/seal format change (and no open PRs exist on `ashleycribb/s3a-storage`), `crates/s3a-core/src/lib.rs`, `crates/s3a-engine/src/lib.rs`, `crates/s3a-engine/src/sealed.rs`, and `crates/s3a-engine/src/document.rs` were edited directly. Zero `s3a-pack-*` crates needed changes because document descriptor listing lives in `s3a-engine::document`.
+- Dependencies: none added (zero new dependencies).
+- Fixtures / logical size:
+  - Zero new binary fixture files or conformance vectors added. All NA-19 test archives are built inline in temp dirs (cleaned on drop).
+  - Test file `crates/s3a-engine/tests/alternating_manifest_slots_test.rs`: 25,747 bytes logical.
+  - Existing fixture/vector check walks `crates/s3a-engine/tests/fixtures` and `conformance/vectors-1.6` at runtime (no hardcoded filename list).
+- Conformance vectors: `git diff -- conformance/named-agent-v1 conformance/named-agent-v2 conformance/vectors-1.6` is empty (0 bytes).
+- Checks after final change:
+  - `RUSTUP_TOOLCHAIN=stable cargo test -p s3a-core`: 33 passed, 0 failed (0 doc-tests).
+  - `RUSTUP_TOOLCHAIN=stable cargo test -p s3a-engine --lib --quiet`: 92 passed, 0 failed, 2 ignored.
+  - `RUSTUP_TOOLCHAIN=stable cargo test -p s3a-engine --test alternating_manifest_slots_test`: 8 passed, 0 failed.
+  - `RUSTUP_TOOLCHAIN=stable cargo test -p s3a-engine --test compaction_conservation --test durability_crash_harness --test header_layout --test manifest_tile --test read_crc_fail_closed --test repo_rules_test --test sealed_footer_v2 --test unknown_tile_copy_through`: 53 passed, 0 failed (7 + 7 + 3 + 5 + 15 + 7 + 6 + 3).
+  - `RUSTUP_TOOLCHAIN=stable cargo test -p s3a-engine --test crash_harness_kill`: 5 passed, 1 failed on first run due to a pre-existing timing race in `kill_child_at_random_points_keeps_committed_tiles` (`round 0: 2 tiles > acked 0 + 1`); re-running `--exact kill_child_at_random_points_keeps_committed_tiles` passed (1 passed, 0 failed).
+  - `RUSTUP_TOOLCHAIN=stable cargo check -p s3a-cli -p s3a-agentfile-verify -p s3a-pack-clean -p s3a-pack-tdp -p s3a-wasm-snapshot`: exit 0 (pre-existing unused-dependency warning in `s3a-wasm-snapshot/Cargo.toml` for `console_error_panic_hook`).
+  - `RUSTUP_TOOLCHAIN=stable cargo fmt -p s3a-core -p s3a-engine -- --check`: exit 0 after `cargo fmt`.
+  - Clippy: `RUSTUP_TOOLCHAIN=stable cargo clippy -p s3a-core --lib --no-deps -- -D warnings` hit 8 pre-existing errors in untouched code; `RUSTUP_TOOLCHAIN=stable cargo clippy -p s3a-engine --lib --no-deps` hit 32 pre-existing errors in untouched code (0 hits in any NA-19 lines or `document.rs`).
+- Mutation checks (`cargo test -p s3a-engine --test alternating_manifest_slots_test -- --test-threads=1`, each restored after):
+  - M1a (skip pointer CRC check only, leaving `ptr.generation == slots[active_idx].generation` cross-check active): 8 passed, 0 failed. Survived due to defense in depth — the generation cross-check independently rejected the flipped `active_slot` byte.
+  - M1b (skip pointer CRC check AND generation cross-check — blindly trust `ptr.active_slot`): 7 passed, 1 failed (`flipped_active_indicator_without_crc_is_rejected_and_reported`). Killed.
+  - M2 (trust active slot without slot CRC validation): 6 passed, 2 failed (`packed_slots_with_manifest_slots_supports_seal_and_descriptor_recovery_reporting`, `torn_active_slot_recovers_to_previous_sealed_generation_and_reports_state`). Killed.
+  - M3 (return `Ok` instead of `Err(S3AError::ManifestSlotsCorrupted)` when both slots are invalid): 7 passed, 1 failed (`both_manifest_slots_invalid_refuses_with_named_error`). Killed.
+  - Restored after all mutations: 8 passed, 0 failed.
+- Test changes (every edit to `crates/s3a-engine/tests/alternating_manifest_slots_test.rs` after fail-first commit `abfd84e`):
+  1. Removed unused `HYPER_TILE_HEADER_SIZE` import (compiler warning cleanup; no behavior or assertion change).
+  2. In `crash_point_matrix_stride_sealed_archive` mid-slot-write loop (`for cut in 1..MANIFEST_SLOT_SIZE`), updated the `inactive_slot_torn` expectation to `expected_torn = (cur != old && cur != next_slot_bytes).then_some(inactive_idx)` because cuts `1..=12` match the identical leading `magic`/`version`/`flags` bytes of the previous valid slot and cuts `116..=127` differ only in already-zero `_reserved` bytes past `slot_crc32` (making the pre-flip slot already complete and CRC-valid). All cuts `13..=115` still strictly assert `inactive_slot_torn == Some(inactive_idx)`.
+  3. `cargo fmt -p s3a-engine` wrapped the import block across fewer lines (formatting only; zero assertion or logic changes).
+  - Zero existing tests or fixtures edited.
+- Deviations / places the design met the existing code:
+  1. Existing `DualFileHeader` already provided two 64-byte A/B `FileHeader` slots (bytes `0..128`) and CRC-validated highest-generation arbitration (`resolve_active_header`), without a separate single-write active-slot indicator, seal-chain head reference, or `RecoveredToPreviousGeneration` reporting. NA-19 placed the alternating 128-byte `ManifestSlot` A/B and 64-byte `ManifestSlotPointer` inside the existing 384-byte zero `_padding` (`128..448`), preserving `FILE_HEADER_SIZE = 512` and all tile offsets while gating the new family on `FLAG_MANIFEST_SLOTS = 0x0080`.
+  2. Descriptor listing lives in `s3a-engine::document` (`list_all_documents`), not in an `s3a-pack-*` crate; added `DocumentListing` and `list_all_documents_with_status` without changing `list_all_documents`'s signature.
+  3. `seal_buffer_v1` refuses `FLAG_MANIFEST_SLOTS` archives with `InvalidInput` (same pattern as `FLAG_PACKED_SLOTS`); seal v2 is supported for both stride and packed layouts.
+  4. When the active-slot indicator itself is torn/CRC-invalid while both manifest slots A and B are valid, `resolve_manifest_slots` selects the higher-generation valid slot and explicitly reports `RecoveredToPreviousGeneration` with `pointer_invalid: true` (matching `resolve_active_header`'s convention rather than silently picking).
+  5. M1a survived because the generation cross-check provides defense in depth alongside `pointer_crc32`; adding a test that mutates a non-`active_slot` pointer byte (e.g. `commit_timestamp`) without updating CRC is a small follow-up that would kill M1a independently.
+  6. `RUSTUP_TOOLCHAIN=stable` was used locally because `rust-toolchain.toml` auto-sync failed with `os error 18` (cross-device rename) in `/opt/rustup`.

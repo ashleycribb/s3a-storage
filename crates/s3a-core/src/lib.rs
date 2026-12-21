@@ -107,6 +107,10 @@ pub const FLAG_ED25519_SIGNED: u16 = 1 << 5; // 0x0020
 /// Set on the file header by the first packed write; readers walk the slots
 /// via each tile header's `payload_bytes`.
 pub const FLAG_PACKED_SLOTS: u16 = 1 << 6; // 0x0040
+/// NA-19: explicit writer opt-in for alternating A/B manifest slots in bytes
+/// 128..448 of the 512-byte header region. Pre-NA-19 readers reject this bit
+/// with `UnsupportedHeaderFlags` instead of misreading the header.
+pub const FLAG_MANIFEST_SLOTS: u16 = 1 << 7; // 0x0080
 /// All file-header flag bits defined by this version. Any other set bit is a
 /// "critical" unknown: readers MUST reject the file (TILE-SPEC §2.1, ADR-0013).
 pub const KNOWN_HEADER_FLAGS: u16 = FLAG_PROFILE_EDGE
@@ -115,9 +119,35 @@ pub const KNOWN_HEADER_FLAGS: u16 = FLAG_PROFILE_EDGE
     | FLAG_COMPACT_HEADER
     | FLAG_SEAL_CHAIN_ACTIVE
     | FLAG_ED25519_SIGNED
-    | FLAG_PACKED_SLOTS;
+    | FLAG_PACKED_SLOTS
+    | FLAG_MANIFEST_SLOTS;
 /// Tile strides a reader accepts in `FileHeader._reserved1` (0 means 128 KiB).
 pub const VALID_TILE_STRIDES: [u32; 3] = [0, 4096, 8192];
+
+/// Magic bytes identifying a valid NA-19 alternating manifest slot (`S3AMNF01`).
+pub const MANIFEST_SLOT_MAGIC: [u8; 8] = *b"S3AMNF01";
+/// Current format version of `ManifestSlot`.
+pub const MANIFEST_SLOT_VERSION: u16 = 1;
+/// Byte offset of Manifest Slot A inside the 512-byte file header region.
+pub const MANIFEST_SLOT_A_OFFSET: usize = 128;
+/// Byte offset of Manifest Slot B inside the 512-byte file header region.
+pub const MANIFEST_SLOT_B_OFFSET: usize = 256;
+/// Size in bytes of a single `ManifestSlot`.
+pub const MANIFEST_SLOT_SIZE: usize = 128;
+/// `ManifestSlot.flags` bit indicating the slot commits to a seal-chain head reference.
+/// Hash/CRC integrity only — NOT cryptographic authenticity or a signature.
+pub const MANIFEST_FLAG_SEALED: u16 = 1 << 0;
+/// `ManifestSlot.flags` bit indicating packed slab-sized tile layout (`FLAG_PACKED_SLOTS`).
+pub const MANIFEST_FLAG_PACKED_SLOTS: u16 = 1 << 1;
+/// Known `ManifestSlot.flags` bits defined by format version 1.
+pub const MANIFEST_KNOWN_FLAGS: u16 = MANIFEST_FLAG_SEALED | MANIFEST_FLAG_PACKED_SLOTS;
+
+/// Magic bytes identifying a valid NA-19 active-slot indicator (`S3AACT01`).
+pub const MANIFEST_POINTER_MAGIC: [u8; 8] = *b"S3AACT01";
+/// Byte offset of `ManifestSlotPointer` inside the 512-byte file header region.
+pub const MANIFEST_POINTER_OFFSET: usize = 384;
+/// Size in bytes of `ManifestSlotPointer`.
+pub const MANIFEST_POINTER_SIZE: usize = 64;
 
 /// Error types returned by S3A core functions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -157,6 +187,8 @@ pub enum S3AError {
     SealedSwappedGeneration,
     /// File header `flags` has bits this reader does not define (ADR-0013).
     UnsupportedHeaderFlags(u16),
+    /// Both alternating manifest slots (A and B) are invalid or corrupted (NA-19).
+    ManifestSlotsCorrupted,
 }
 
 impl fmt::Display for S3AError {
@@ -168,6 +200,10 @@ impl fmt::Display for S3AError {
                 f,
                 "Unsupported file header flags 0x{:04x} (known: 0x{:04x})",
                 v, KNOWN_HEADER_FLAGS
+            ),
+            S3AError::ManifestSlotsCorrupted => write!(
+                f,
+                "Both alternating manifest slots (A and B) are invalid or corrupted"
             ),
             S3AError::UnsupportedLayoutVersion(v) => {
                 write!(f, "Unsupported record layout version: {}", v)
@@ -431,6 +467,11 @@ impl FileHeader {
         (self.flags & FLAG_PACKED_SLOTS) != 0
     }
 
+    /// NA-19: the archive opts into alternating A/B manifest slots in header bytes 128..448.
+    pub fn has_manifest_slots(&self) -> bool {
+        (self.flags & FLAG_MANIFEST_SLOTS) != 0
+    }
+
     pub fn verify(&self) -> Result<(), S3AError> {
         if self.magic != S3A_MAGIC {
             return Err(S3AError::InvalidMagic);
@@ -472,6 +513,94 @@ impl DualFileHeader {
             slot_a,
             slot_b: FileHeader::zeroed(),
             _padding: [[0u64; 16]; 3],
+        }
+    }
+}
+
+/// One alternating manifest slot (A or B) in bytes 128..384 of the 512-byte header region (128 bytes).
+///
+/// Carries generation counter, tile count, committed byte end, and the seal-chain head reference
+/// (`seal_generation`, `seal_hash`, `prev_seal_hash`), protected by CRC32C (`slot_crc32`).
+///
+/// Integrity note: `slot_crc32`, `seal_hash`, and `prev_seal_hash` provide hash/CRC integrity
+/// only — NOT cryptographic authenticity or authorship. The manifest slot commits to the seal
+/// chain head; it does not become a signature.
+#[repr(C, align(8))]
+#[derive(Debug, Clone, Copy, Pod, Zeroable, PartialEq, Eq)]
+pub struct ManifestSlot {
+    pub magic: [u8; 8],
+    pub version: u16,
+    pub flags: u16,
+    pub tile_count: u32,
+    pub generation: u64,
+    pub data_end: u64,
+    pub commit_timestamp: u64,
+    pub seal_generation: u64,
+    pub seal_hash: [u8; 32],
+    pub prev_seal_hash: [u8; 32],
+    pub slot_crc32: u32,
+    pub _reserved: [u32; 3],
+}
+
+impl ManifestSlot {
+    pub fn new(
+        generation: u64,
+        tile_count: u32,
+        data_end: u64,
+        commit_timestamp: u64,
+        flags: u16,
+    ) -> Self {
+        Self {
+            magic: MANIFEST_SLOT_MAGIC,
+            version: MANIFEST_SLOT_VERSION,
+            flags,
+            tile_count,
+            generation,
+            data_end,
+            commit_timestamp,
+            seal_generation: 0,
+            seal_hash: [0u8; 32],
+            prev_seal_hash: [0u8; 32],
+            slot_crc32: 0,
+            _reserved: [0u32; 3],
+        }
+    }
+
+    pub fn is_sealed(&self) -> bool {
+        (self.flags & MANIFEST_FLAG_SEALED) != 0
+    }
+
+    pub fn is_packed(&self) -> bool {
+        (self.flags & MANIFEST_FLAG_PACKED_SLOTS) != 0
+    }
+}
+
+/// Single-write active-slot indicator for alternating manifest slots (bytes 384..448, 64 bytes).
+///
+/// Written as the final single commit write after the inactive `ManifestSlot` is persisted and
+/// synced. Protected by CRC32C (`pointer_crc32`).
+#[repr(C, align(8))]
+#[derive(Debug, Clone, Copy, Pod, Zeroable, PartialEq, Eq)]
+pub struct ManifestSlotPointer {
+    pub magic: [u8; 8],
+    pub active_slot: u8,
+    pub _pad: [u8; 3],
+    pub pointer_crc32: u32,
+    pub generation: u64,
+    pub commit_timestamp: u64,
+    pub _reserved: [u8; 32],
+}
+
+impl ManifestSlotPointer {
+    pub fn new(active_slot: u8, generation: u64, commit_timestamp: u64) -> Self {
+        Self {
+            magic: MANIFEST_POINTER_MAGIC,
+            active_slot,
+            _pad: [0u8; 3],
+            pointer_crc32: 0,
+            generation,
+            commit_timestamp,
+            _reserved: [0u8; 32],
         }
     }
 }

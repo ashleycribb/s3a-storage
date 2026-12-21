@@ -127,3 +127,40 @@ The following fault-injection scenarios are verified in `tests/durability_crash_
 - **Physical drive power-loss without write cache flush**: Physical disks with volatile, unbuffered write caching disabled may reorder underlying controller buffers unless enterprise write-through drives are used.
 - **ACID Distributed Transactions**: S3A does not claim multi-file distributed 2PC or distributed WAL.
 - **Undo logging for partially overwritten files**: S3A uses append-only storage and atomic file replacement; it never writes record data in-place.
+
+---
+
+## 7. Alternating Manifest Slots (Opt-In `FLAG_MANIFEST_SLOTS = 0x0080`, NA-19)
+
+Archives written with `TileWriter::create_with_manifest_slots` (or `create_with_manifest_slots_and_uuid`) opt into a new header family using bytes `128..448` of the existing 512-byte header region (leaving `FILE_HEADER_SIZE = 512` and all tile offsets unchanged for both stride and `FLAG_PACKED_SLOTS = 0x0040` layouts):
+
+```
+Byte 0..63    : Legacy FileHeader Slot A (64 B; carries FLAG_MANIFEST_SLOTS = 0x0080)
+Byte 64..127  : Legacy FileHeader Slot B (64 B; carries FLAG_MANIFEST_SLOTS = 0x0080)
+Byte 128..255 : ManifestSlot A (128 B, magic "S3AMNF01", CRC32C)
+Byte 256..383 : ManifestSlot B (128 B, magic "S3AMNF01", CRC32C)
+Byte 384..447 : ManifestSlotPointer (64 B, magic "S3AACT01", active_slot 0/1, generation, CRC32C)
+Byte 448..511 : Reserved Padding Zeroes (64 B)
+```
+
+### Opt-In & Backward Compatibility
+- Default writers (`TileWriter::create*`) do **not** set `FLAG_MANIFEST_SLOTS` and leave bytes `128..512` zeroed, preserving the existing on-disk family byte-for-byte.
+- Existing archives (stride, packed-slots `0x0040`, seal v1/v2) have `FLAG_MANIFEST_SLOTS` unset and report `ManifestRecoveryStatus::NotEnabled`.
+- Pre-NA-19 readers reject `FLAG_MANIFEST_SLOTS` (`0x0080`) with `S3AError::UnsupportedHeaderFlags` rather than misreading the header.
+- Seal v1 refuses `FLAG_MANIFEST_SLOTS` archives with `InvalidInput` (use seal v2).
+
+### Commit Sequence (Single Atomic Flip)
+1. Write tile payload (or seal v2 footer data) and `sync_data()`.
+2. Write the inactive `ManifestSlot` (`generation + 1`, `tile_count`, `data_end`, optional `seal_generation` / `seal_hash` / `prev_seal_hash`, `slot_crc32`) and `sync_data()`.
+3. Write the inactive legacy `FileHeader` slot (carrying `FLAG_MANIFEST_SLOTS`, plus `FLAG_PACKED_SLOTS` when packed) and `sync_data()`.
+4. Final single write: update `ManifestSlotPointer` (`active_slot`, `generation + 1`, `pointer_crc32`) and `sync_all()`.
+
+### Reader Resolution & Recovery Honesty (`resolve_manifest_slots`)
+- **Active slot valid and pointer valid with matching generation**: return active slot (`ManifestRecoveryStatus::Active`). If the inactive slot holds non-zero invalid bytes (e.g., mid-slot-write crash before flip), report `inactive_slot_torn: Some(idx)`.
+- **Active slot torn/CRC-invalid, other slot valid**: recover to the other slot and return `ManifestRecoveryStatus::RecoveredToPreviousGeneration` naming the recovered generation, torn slot, and seal state for that generation.
+- **Pointer torn/CRC-invalid or generation mismatch**: never silently trust `active_slot`; return `RecoveredToPreviousGeneration` with `pointer_invalid: true` selecting the valid slot (highest generation if both are valid).
+- **Both manifest slots invalid**: fail closed with `S3AError::ManifestSlotsCorrupted`.
+
+### Integrity Note (Unchanged)
+The seal-chain head reference (`seal_generation`, `seal_hash`, `prev_seal_hash`) and slot CRC (`slot_crc32`) provide **hash/CRC integrity only — not cryptographic authenticity or authorship**. Storing the seal head in a manifest slot commits to the seal chain reference; it does not turn the manifest slot into a signature.
+
