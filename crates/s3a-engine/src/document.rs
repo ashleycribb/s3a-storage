@@ -68,6 +68,7 @@ fn infer_doc_kind(content: &[u8]) -> u32 {
 }
 
 /// One chunk of a chunked document, as reported by listings.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChunkMeta {
     pub index: usize,
     pub total_chunks: usize,
@@ -77,6 +78,7 @@ pub struct ChunkMeta {
     pub crc32: u32,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StoredDocumentMeta {
     pub key: String,
     /// Logical document kind (16/17/18): the record kind for single-slot
@@ -469,7 +471,18 @@ pub fn read_document_record(path: &Path, key: &str) -> Result<Option<Vec<u8>>, S
     Ok(Some(out))
 }
 
-pub fn list_all_documents(path: &Path) -> Result<Vec<StoredDocumentMeta>, String> {
+/// Result of listing stored documents along with NA-19 manifest-slot recovery status.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DocumentListing {
+    pub documents: Vec<StoredDocumentMeta>,
+    pub manifest_status: crate::ManifestRecoveryStatus,
+    pub recovered_generation: Option<u64>,
+    pub seal_state: Option<crate::ManifestSealState>,
+}
+
+/// Lists all stored documents in `path` and reports whether the reader recovered to a previous
+/// manifest generation (plus the seal-chain head state recorded for that generation).
+pub fn list_all_documents_with_status(path: &Path) -> Result<DocumentListing, String> {
     let reader = MmapReader::open(path)
         .map_err(|e| format!("Could not open vault '{}': {}", path.display(), e))?;
 
@@ -557,5 +570,17 @@ pub fn list_all_documents(path: &Path) -> Result<Vec<StoredDocumentMeta>, String
     }
 
     items.sort_by(|a, b| a.key.cmp(&b.key));
-    Ok(items)
+    let manifest_status = reader.manifest_status().clone();
+    let recovered_generation = manifest_status.recovered_generation();
+    let seal_state = manifest_status.seal_state();
+    Ok(DocumentListing {
+        documents: items,
+        manifest_status,
+        recovered_generation,
+        seal_state,
+    })
+}
+
+pub fn list_all_documents(path: &Path) -> Result<Vec<StoredDocumentMeta>, String> {
+    list_all_documents_with_status(path).map(|listing| listing.documents)
 }

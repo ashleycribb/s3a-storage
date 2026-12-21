@@ -21,10 +21,9 @@ use s3a_core::document::{compute_key_hash, DocumentRecordHeader, DOC_FLAG_ACTIVE
 use s3a_core::{
     DualFileHeader, FileHeader, HyperTileHeader, ManifestSlot, ManifestSlotPointer, S3AError,
     FILE_HEADER_SIZE, FILE_HEADER_SLOT_A_OFFSET, FILE_HEADER_SLOT_B_OFFSET, FILE_HEADER_SLOT_SIZE,
-    FLAG_MANIFEST_SLOTS, FLAG_PACKED_SLOTS, HYPER_TILE_HEADER_SIZE, HYPER_TILE_SIZE,
-    MANIFEST_FLAG_PACKED_SLOTS, MANIFEST_FLAG_SEALED, MANIFEST_POINTER_MAGIC,
-    MANIFEST_POINTER_OFFSET, MANIFEST_POINTER_SIZE, MANIFEST_SLOT_A_OFFSET, MANIFEST_SLOT_B_OFFSET,
-    MANIFEST_SLOT_MAGIC, MANIFEST_SLOT_SIZE,
+    FLAG_MANIFEST_SLOTS, FLAG_PACKED_SLOTS, HYPER_TILE_SIZE, MANIFEST_FLAG_PACKED_SLOTS,
+    MANIFEST_FLAG_SEALED, MANIFEST_POINTER_MAGIC, MANIFEST_POINTER_OFFSET, MANIFEST_POINTER_SIZE,
+    MANIFEST_SLOT_A_OFFSET, MANIFEST_SLOT_B_OFFSET, MANIFEST_SLOT_MAGIC, MANIFEST_SLOT_SIZE,
 };
 use s3a_engine::document::list_all_documents_with_status;
 use s3a_engine::sealed::{seal_buffer_v1, seal_buffer_v2, verify_sealed_bytes, SealOptionsV2};
@@ -392,15 +391,19 @@ fn crash_point_matrix_stride_sealed_archive() {
         assert!(st.is_sealed, "cut {cut}");
         assert_eq!(st.seal_generation, seal_gen, "cut {cut}");
         assert_eq!(st.seal_hash, seal_hash, "cut {cut}");
+        let expected_torn = (crashed[inact_off..inact_off + MANIFEST_SLOT_SIZE]
+            != sealed[inact_off..inact_off + MANIFEST_SLOT_SIZE]
+            && crashed[inact_off..inact_off + MANIFEST_SLOT_SIZE] != next_slot_bytes[..])
+            .then_some(inactive_idx);
         assert!(
             matches!(
                 r.manifest_status(),
                 ManifestRecoveryStatus::Active {
-                    inactive_slot_torn: Some(idx),
+                    inactive_slot_torn,
                     ..
-                } if *idx == inactive_idx
+                } if *inactive_slot_torn == expected_torn
             ),
-            "cut {cut}: expected torn inactive slot {inactive_idx}, got {:?}",
+            "cut {cut}: expected inactive_slot_torn={expected_torn:?}, got {:?}",
             r.manifest_status()
         );
     }
