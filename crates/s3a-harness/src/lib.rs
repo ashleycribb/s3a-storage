@@ -34,6 +34,7 @@ pub mod srs;
 pub mod stack;
 pub mod store;
 pub mod tools;
+pub mod trace_analytics;
 pub mod trajectory;
 pub mod vcs;
 pub mod viewer;
@@ -284,6 +285,12 @@ pub use tools::{
     compute_sha256, CrossrefLookupTool, McpExternalTool, OpenAlexLookupTool,
     RetractionWatchCheckTool, S3aQueryTool, S3aWriteTool, SandboxBuildTool, Tool, ToolCallResult,
     ToolError, ToolExecutionContext, ToolInfo, ToolRegistry,
+};
+pub use trace_analytics::{
+    query_trace_analytics, AdherenceReplayReport, CostSummaryReport, GateInterventionStats,
+    LoopIterationStats, ReplayStepRef, RubricAssessmentStats, SessionCostEntry, SessionGateCount,
+    SessionLoopCount, TokenDistribution, TokenPerJobReport, TraceAnalyticsReport, TraceDenominator,
+    TraceQueryFilter,
 };
 pub use trajectory::{
     export_trajectories, is_consent_permitted, run_to_chatml, run_to_sharegpt,

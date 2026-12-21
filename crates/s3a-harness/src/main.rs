@@ -1704,7 +1704,7 @@ fn run_eval_cli(args: &[String]) {
 fn run_agent_file_cli(args: &[String]) {
     if args.is_empty() {
         eprintln!(
-            "Usage: s3a-harness agent <init|list|seal|charter|memory|rubric|assess|human|limits|contract|certificate|clear|manifest|install|installs|certify|certifications> ..."
+            "Usage: s3a-harness agent <init|list|seal|charter|memory|rubric|assess|human|limits|contract|certificate|clear|manifest|install|installs|certify|certifications|trace> ..."
         );
         std::process::exit(1);
     }
@@ -1764,6 +1764,10 @@ fn run_agent_file_cli(args: &[String]) {
     }
     if sub == "certifications" {
         run_agent_certifications_cli(&args[1..]);
+        return;
+    }
+    if sub == "trace" {
+        run_agent_trace_cli(&args[1..]);
         return;
     }
     let mut root = PathBuf::from(".");
@@ -4660,6 +4664,145 @@ fn run_agent_certifications_cli(args: &[String]) {
         }
         Err(e) => {
             eprintln!("Error loading certifications: {}", e);
+            std::process::exit(1);
+        }
+    }
+}
+
+fn run_agent_trace_cli(args: &[String]) {
+    if args.is_empty() {
+        eprintln!("Usage: s3a-harness agent trace query --vault <path.s3a> [OPTIONS]");
+        std::process::exit(1);
+    }
+    match args[0].as_str() {
+        "query" => {
+            let mut filter = s3a_harness::TraceQueryFilter::default();
+            let mut vault_set = false;
+            let mut json_out = false;
+            let mut i = 1;
+            while i < args.len() {
+                match args[i].as_str() {
+                    "--vault" if i + 1 < args.len() => {
+                        filter.vault_path = PathBuf::from(&args[i + 1]);
+                        vault_set = true;
+                        i += 2;
+                    }
+                    "--root" if i + 1 < args.len() => {
+                        filter.root = Some(PathBuf::from(&args[i + 1]));
+                        i += 2;
+                    }
+                    "--agent" if i + 1 < args.len() => {
+                        filter.agent_name = Some(args[i + 1].clone());
+                        i += 2;
+                    }
+                    "--agent-id" if i + 1 < args.len() => {
+                        let v: u64 = args[i + 1].parse().unwrap_or_else(|e| {
+                            eprintln!("Invalid --agent-id '{}': {}", args[i + 1], e);
+                            std::process::exit(1);
+                        });
+                        filter.agent_id = Some(v);
+                        i += 2;
+                    }
+                    "--session" if i + 1 < args.len() => {
+                        filter.session_uuid = Some(args[i + 1].clone());
+                        i += 2;
+                    }
+                    "--task" if i + 1 < args.len() => {
+                        filter.task_id = Some(args[i + 1].clone());
+                        i += 2;
+                    }
+                    "--verb" if i + 1 < args.len() => {
+                        let v: u32 = args[i + 1].parse().unwrap_or_else(|e| {
+                            eprintln!("Invalid --verb '{}': {}", args[i + 1], e);
+                            std::process::exit(1);
+                        });
+                        filter.verb_id = Some(v);
+                        i += 2;
+                    }
+                    "--step-type" if i + 1 < args.len() => {
+                        let v: u32 = args[i + 1].parse().unwrap_or_else(|e| {
+                            eprintln!("Invalid --step-type '{}': {}", args[i + 1], e);
+                            std::process::exit(1);
+                        });
+                        filter.step_type = Some(v);
+                        i += 2;
+                    }
+                    "--min-ts" if i + 1 < args.len() => {
+                        let v: u64 = args[i + 1].parse().unwrap_or_else(|e| {
+                            eprintln!("Invalid --min-ts '{}': {}", args[i + 1], e);
+                            std::process::exit(1);
+                        });
+                        filter.min_ts = Some(v);
+                        i += 2;
+                    }
+                    "--max-ts" if i + 1 < args.len() => {
+                        let v: u64 = args[i + 1].parse().unwrap_or_else(|e| {
+                            eprintln!("Invalid --max-ts '{}': {}", args[i + 1], e);
+                            std::process::exit(1);
+                        });
+                        filter.max_ts = Some(v);
+                        i += 2;
+                    }
+                    "--json" => {
+                        json_out = true;
+                        i += 1;
+                    }
+                    other => {
+                        eprintln!("Unknown flag or argument: '{}'", other);
+                        std::process::exit(1);
+                    }
+                }
+            }
+            if !vault_set {
+                eprintln!("Missing required --vault <path.s3a>");
+                std::process::exit(1);
+            }
+            match s3a_harness::query_trace_analytics(&filter) {
+                Ok(report) => {
+                    if json_out {
+                        println!(
+                            "{}",
+                            serde_json::to_string_pretty(&report).unwrap_or_else(|e| e.to_string())
+                        );
+                    } else {
+                        println!(
+                            "Trace query on '{}' (sealed={}, status={}):",
+                            report.denominator.vault_path,
+                            report.denominator.vault_sealed,
+                            report.denominator.trace_status
+                        );
+                        println!(
+                            "  Denominator: tile10={}/{}, tile11={}/{}, window={}..={}",
+                            report.denominator.tile10_records_matched,
+                            report.denominator.tile10_records_scanned,
+                            report.denominator.tile11_records_matched,
+                            report.denominator.tile11_records_scanned,
+                            report.denominator.time_window_min_sec,
+                            report.denominator.time_window_max_sec
+                        );
+                        for n in &report.denominator.notices {
+                            println!("  Notice: {}", n);
+                        }
+                        println!(
+                            "  Gate interventions: {} across {} jobs",
+                            report.gate_interventions_per_job.total_gate_interventions,
+                            report.gate_interventions_per_job.jobs_matched
+                        );
+                        println!(
+                            "  Loop iterations (AI steps): {} across {} jobs",
+                            report.loop_iterations_per_job.total_ai_steps,
+                            report.loop_iterations_per_job.jobs_matched
+                        );
+                    }
+                }
+                Err(e) => {
+                    eprintln!("Error querying trace: {}", e);
+                    std::process::exit(1);
+                }
+            }
+        }
+        other => {
+            eprintln!("Unknown agent trace subcommand: '{}'", other);
             std::process::exit(1);
         }
     }
