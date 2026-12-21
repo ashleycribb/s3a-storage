@@ -1487,3 +1487,54 @@ Notes:
   4. When the active-slot indicator itself is torn/CRC-invalid while both manifest slots A and B are valid, `resolve_manifest_slots` selects the higher-generation valid slot and explicitly reports `RecoveredToPreviousGeneration` with `pointer_invalid: true` (matching `resolve_active_header`'s convention rather than silently picking).
   5. M1a survived because the generation cross-check provides defense in depth alongside `pointer_crc32`; adding a test that mutates a non-`active_slot` pointer byte (e.g. `commit_timestamp`) without updating CRC is a small follow-up that would kill M1a independently.
   6. `RUSTUP_TOOLCHAIN=stable` was used locally because `rust-toolchain.toml` auto-sync failed with `os error 18` (cross-device rename) in `/opt/rustup`.
+
+---
+
+### NA-20 — Cold-reader point-lookup benchmark
+
+- Status: pushed to `origin/feat/na-20-cold-reader-benchmark` (`b77ace7` implementation + receipt; branched from `origin/main` `7822fec` after NA-19 merged as PR #352; PR not opened by agent, Ashley merges).
+- Prompt saved: `prompts/na-20-cold-reader-benchmark.md`
+- Fail-first commit: `8c02148` (`NA-20: add prompt and fail-first cold-reader benchmark tests`) — failed to compile with `error[E0432]: unresolved import s3a_cold_bench`.
+- Compare URL: `https://github.com/ashleycribb/s3a-storage/compare/main...feat/na-20-cold-reader-benchmark`
+- Scope:
+  - Added standalone crate `crates/s3a-cold-bench/` (1 line added to workspace `Cargo.toml`; zero edits to `s3a-core`, `s3a-engine`, `s3a-pack-scholar`, `s3a-harness`, `s3a-agent-registry`, `s3a-cli`, or any Dave file).
+  - `crates/s3a-cold-bench/src/lib.rs`: deterministic fixture generator (`SplitMix64`, fixed unsealed header timestamps, Tile 12 `CitationFingerprintRecord` with zonemap `paper_id` bounds and 960-bit blocked-Bloom `doi_hash` filters, Tile 19 `MARK_CONSENT_WITHDRAWN` mark), `RangeReader` byte-range simulation wrapper (counts requests & bytes; flags full reads non-selective), selective S3A lookup (key via zonemap, DOI via Bloom filter, CRC32C + SHA-256 verification, consent-withheld check), `full_unpack` and `jsonl_scan` baselines, nearest-rank percentile calculator with mandatory `trials` denominator, and JSON receipt + generated Markdown renderer.
+  - `crates/s3a-cold-bench/src/main.rs`: `lookup` child-process entrypoint (genuine cold OS process per trial) and `bench` runner across 3 scales (`100`, `10,000`, `100,000` records), positions (`first`, `middle`, `last`, `miss`, `withheld`), layouts (`stride_unsealed`, `stride_sealed_v2`, `packed_unsealed`, `packed_sealed_v2`, `manifest_slots_unsealed`, `manifest_slots_packed_sealed_v2`), access paths (`local_file`, `range_sim`), labeled `no_verify` contrast, labeled `warm_in_process` contrast, and optional native `sqlite3` CLI baseline.
+  - Generated receipt: `reports/na-20-cold-reader-receipt.json` (42 KB, schema `s3a.cold-reader-benchmark/v1`).
+  - Generated report: `docs/benchmarks/NA-20-cold-reader.md` (11 KB, rendered directly from JSON receipt).
+- Dependencies: **zero new external dependencies** (`s3a-core`, `s3a-engine`, `s3a-pack-scholar`, `s3a-simd`, `bytemuck`, `crc32c`, `serde`, `serde_json`, `sha2`, `hex` — all already in workspace/`Cargo.lock`). SQLite baseline ran via pre-installed native CLI `/opt/android-sdk/platform-tools/sqlite3` (`3.50.6`) with zero new Cargo dependencies.
+- Fixtures / logical size:
+  - Zero binary archives committed; all 3 scales (`100` / `10,000` / `100,000` records; ~46.6 KB to ~13.2 MB at runtime) generated deterministically from seed `0x53A_2026` in temp dirs and deleted after the run.
+  - Test file `crates/s3a-cold-bench/tests/cold_bench_test.rs`: 13 KB logical.
+- Conformance vectors: `git diff -- conformance/named-agent-v1 conformance/named-agent-v2 conformance/vectors-1.6` is empty (`0` bytes).
+- Machine & cache state:
+  - `linux / x86_64 / INTEL(R) XEON(R) PLATINUM 8581C CPU @ 2.10GHz (4 cores)`, filesystem `overlay` (virtualized devbox volume, underlying NVMe/SSD model unknown), `release` build, `rustc 1.100.0 (0ef1bc386 2026-11-09)`.
+  - Cache state: **cold process, warm-or-unknown OS cache** (`/proc/sys/vm/drop_caches` is not writable by non-root).
+- Headline results (`trials = 25`, `failed = 0`, `us`, `p50/p90/p99`):
+  - `s3a_packed_sealed_v2_key_mid_100`: wall `1552/1663/1792`, internal `105/123/137`, `9784 / 46640` B, `6` reqs, `1 / 10` slabs (`9` skipped). Baselines beat S3A at 100 records (`baseline_jsonl_scan` wall `1451/1554/2360`, internal `28/35/42`; `baseline_full_unpack` wall `1496/1588/1673`, internal `97/109/116`).
+  - `s3a_packed_sealed_v2_key_mid_10000`: wall `1518/1753/2017`, internal `117/147/179`, `25176 / 1241680` B, `6` reqs, `1 / 100` slabs (`99` skipped). Warm in-process contrast: `17/17/19`.
+  - `s3a_packed_sealed_v2_key_mid_100000`: wall `1626/1779/2051`, internal `173/199/230`, `70040 / 9851280` B (`0.71%`), `6` reqs, `1 / 200` slabs (`199` skipped). vs `baseline_full_unpack` wall `5976/8161/9262` (`9851280` B), `baseline_jsonl_scan` wall `12661/13943/15434` (`10558680` B, unverified), `baseline_sqlite` wall `2441/2609/2893`.
+  - `s3a_packed_sealed_v2_doi_mid_100000`: wall `3759/3901/4023`, internal `2244/2423/2522`, `2580888 / 9851280` B, `255` reqs, `50 / 200` slabs (`102` skipped).
+  - `s3a_manifest_slots_packed_sealed_v2_key_mid_10000`: wall `1608/1760/2109`, internal `125/138/153`, `25176 / 1241680` B, `6` reqs, `1 / 100` slabs (`99` skipped) — negligible NA-19 overhead vs `packed_sealed_v2` (`117 us` internal).
+  - `s3a_packed_sealed_v2_key_miss_10000`: wall `1396/1535/1570`, internal `103/118/130`, `8792 / 1241680` B, `4` reqs, `0 / 100` slabs (`100` skipped).
+- Checks after final change:
+  - `RUSTUP_TOOLCHAIN=stable cargo fmt -p s3a-cold-bench -- --check`: exit 0.
+  - `RUSTUP_TOOLCHAIN=stable cargo clippy -p s3a-cold-bench --all-targets --no-deps -- -D warnings`: exit 0.
+  - `RUSTUP_TOOLCHAIN=stable cargo test -p s3a-cold-bench --test cold_bench_test`: 8 passed, 0 failed.
+  - `RUSTUP_TOOLCHAIN=stable cargo build -p s3a-cold-bench --release`: exit 0.
+- Mutation checks (`cargo test -p s3a-cold-bench --test cold_bench_test`, each restored after):
+  - M1 (`if false` on extracted-slab CRC+SHA-256 verification): 7 passed, 1 failed (`lookup_key_doi_miss_withheld_and_tampered_archive`). Killed.
+  - M2 (`if false` on sealed v2 zonemap skip): 6 passed, 2 failed (`selective_lookup_skips_non_candidate_slabs_and_reads_fraction_of_file`, `manifest_slots_archive_cold_lookup_works_with_seal_v2`). Killed.
+  - M3 (`if false` on `MARK_CONSENT_WITHDRAWN` check): 7 passed, 1 failed (`lookup_key_doi_miss_withheld_and_tampered_archive`). Killed.
+  - Restored: 8 passed, 0 failed.
+- Test changes after fail-first commit `8c02148`:
+  - **None.** `crates/s3a-cold-bench/tests/cold_bench_test.rs` is unedited after `8c02148`.
+- Format findings / deviations / places the design met the code:
+  1. **Wall-clock cold process is NOT sub-millisecond** (~1.4–1.6 ms median at 100–100k records): OS process spawn + exec dominates. *Inside* the process, key lookups with full verification are sub-millisecond (`105–173 us` median across 100–100k records, reading `0.71%` of the 9.85 MB file at 100k).
+  2. **Real format finding on DOI lookups at 100k records**: `SealedTileIndexEntry` only stores `min_key..=max_key` (for `paper_id`), not the 960-bit `TileFilterMetadata` Bloom filter, so DOI lookup issued 200 extra 512 B header range reads; furthermore, inserting 500 `doi_hash` keys into a 960-bit blocked-Bloom filter saturates it (~25% false-positive rate), triggering 49 false-positive slab extracts and SHA-256 verifications (`verify_us` dominates at `1,477 us` median in first run / `2,244 us` internal median total in final receipt). Not fixed here per scope rule (no format changes).
+  3. **Small-archive crossover**: at 100 records (46.6 KB), `full_unpack` and `jsonl_scan` beat selective S3A because tail-index + range-read overhead exceeds reading the tiny file in one call.
+  4. **Unsealed timestamp normalization**: `TileWriter` and `seal_buffer_v2` stamp `current_time_secs()`; the fixture generator normalizes unsealed header/manifest timestamps to `1_700_000_000` (with recomputed CRCs) so unsealed fixtures are byte-for-byte reproducible across runs.
+  5. **`seal_v1` not benchmarked**: `seal_v1` has no tail index directory (`SealedTileIndexEntry` zonemap/payload hash is v2-only) and refuses `FLAG_PACKED_SLOTS` and `FLAG_MANIFEST_SLOTS`.
+  6. **New crate `crates/s3a-cold-bench/` instead of editing `s3a-engine`/`s3a-pack-scholar`**: avoids touching any existing core/engine/scholar source file while using the real `s3a_pack_scholar::records::CitationFingerprintRecord`, `s3a_engine::sealed::read_sealed_index_v2`, `s3a_simd::can_reject_tile_bloom`, and `s3a_core::MarkRecord`.
+  7. **SQLite CLI baseline**: `/opt/android-sdk/platform-tools/sqlite3` reports wall-clock time only (`bytes_read: 0`, `slabs_*: 0` because the CLI does not expose internal page-read counts); zero new Cargo dependencies added.
+  8. **Early-break slab count on DOI**: when a DOI hits before scanning all 200 slabs, `slabs_touched + slabs_skipped < slabs_total` because trailing slabs were never inspected.

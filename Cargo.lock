@@ -2136,6 +2136,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "s3a-cold-bench"
+version = "0.2.0"
+dependencies = [
+ "bytemuck",
+ "crc32c",
+ "hex",
+ "s3a-core",
+ "s3a-engine",
+ "s3a-pack-scholar",
+ "s3a-simd",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+]
+
+[[package]]
 name = "s3a-core"
 version = "0.2.0"
 dependencies = [

@@ -1,0 +1,19 @@
+[package]
+name = "s3a-cold-bench"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "NA-20 cold-reader point-lookup benchmark harness for S3A archives (zero new external dependencies)"
+
+[dependencies]
+s3a-core = { path = "../s3a-core" }
+s3a-engine = { path = "../s3a-engine" }
+s3a-pack-scholar = { path = "../s3a-pack-scholar" }
+s3a-simd = { path = "../s3a-simd" }
+bytemuck = { workspace = true }
+crc32c = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+hex = { workspace = true }

@@ -33,6 +33,7 @@ members = [
     "crates/s3a-timestamp",
     "crates/s3a-pack-tdp",
     "crates/s3a-sandbox",
+    "crates/s3a-cold-bench",
 ]
 
 [workspace.package]
