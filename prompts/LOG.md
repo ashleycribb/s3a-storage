@@ -1492,7 +1492,7 @@ Notes:
 
 ### NA-20 — Cold-reader point-lookup benchmark
 
-- Status: branch `feat/na-20-cold-reader-benchmark` created from `origin/main` (`7822fec`, after NA-19 merged as PR #352).
+- Status: pushed to `origin/feat/na-20-cold-reader-benchmark` (`b77ace7` implementation + receipt; branched from `origin/main` `7822fec` after NA-19 merged as PR #352; PR not opened by agent, Ashley merges).
 - Prompt saved: `prompts/na-20-cold-reader-benchmark.md`
 - Fail-first commit: `8c02148` (`NA-20: add prompt and fail-first cold-reader benchmark tests`) — failed to compile with `error[E0432]: unresolved import s3a_cold_bench`.
 - Compare URL: `https://github.com/ashleycribb/s3a-storage/compare/main...feat/na-20-cold-reader-benchmark`
