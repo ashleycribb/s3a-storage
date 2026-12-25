@@ -403,3 +403,94 @@ fn runtime_walk_of_crate_src_finds_modules() {
         src_dir.display()
     );
 }
+
+fn crate_src(name: &str) -> String {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("src")
+        .join(name);
+    fs::read_to_string(&path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()))
+}
+
+#[test]
+fn header_resolution_reuses_engine_and_drops_discarded_verify() {
+    let lib = crate_src("lib.rs");
+    assert!(
+        lib.contains("resolve_header_and_manifest"),
+        "cold-bench must reuse s3a-engine NA-19 header/manifest resolution"
+    );
+    assert!(
+        !lib.contains("let _ = verify_manifest_slot"),
+        "discarded verify_manifest_slot no-op must be removed"
+    );
+    assert!(
+        !lib.contains("fn resolve_active_header_with_recovery"),
+        "duplicated NA-19 header/manifest reconstruction must not remain in cold-bench"
+    );
+}
+
+#[test]
+fn lookup_s3a_does_not_take_unused_mode() {
+    let lib = crate_src("lib.rs");
+    assert!(
+        !lib.contains("let _ = mode"),
+        "lookup_s3a must not discard an unused mode parameter"
+    );
+    let start = lib
+        .find("pub fn lookup_s3a(")
+        .expect("lookup_s3a must remain public");
+    let sig = &lib[start..start + 180];
+    assert!(
+        !sig.contains("LookupMode"),
+        "lookup_s3a shares RangeReader for LocalFile and RangeSim; mode is a CLI/receipt label, not a lookup input: {sig}"
+    );
+}
+
+#[test]
+fn cli_probes_are_windows_portable() {
+    let main = crate_src("main.rs");
+    for needle in ["Command::new(\"which\")", "Command::new(\"date\")"] {
+        assert!(
+            !main.contains(needle),
+            "Unix-only CLI probe {needle} must be replaced with portable Rust"
+        );
+    }
+    assert!(
+        !main.contains("Command::new(\"df\")") || main.contains("#[cfg(unix)]"),
+        "df filesystem probe must be unix-gated; non-Unix receipts label filesystem unknown"
+    );
+    assert!(
+        !main.contains("/proc/cpuinfo") || main.contains("#[cfg(unix)]"),
+        "/proc/cpuinfo must be unix-gated; non-Unix receipts label cpu_model unknown"
+    );
+    assert!(
+        !main.contains("/proc/sys/vm/drop_caches") || main.contains("#[cfg(unix)]"),
+        "drop_caches probe must be unix-gated; non-Unix receipts label cache state unknown"
+    );
+    assert!(
+        main.contains("split_paths"),
+        "sqlite3 discovery must walk PATH with std::env::split_paths"
+    );
+}
+
+#[test]
+fn module_docs_keep_honesty_labels_without_prompt_narration() {
+    let lib = crate_src("lib.rs");
+    let docs: String = lib
+        .lines()
+        .take_while(|l| l.starts_with("//!") || l.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        !docs.contains("Measures cold-process point lookup stages"),
+        "module docs must be an API contract, not prompt-restating narration"
+    );
+    assert!(docs.contains("range_sim"), "receipt honesty label range_sim must remain");
+    assert!(
+        docs.contains("drop_caches"),
+        "receipt honesty label for cache state must remain"
+    );
+    assert!(
+        docs.contains("sub-millisecond") || docs.contains("Sub-millisecond"),
+        "receipt honesty label for the sub-millisecond bar must remain"
+    );
+}
