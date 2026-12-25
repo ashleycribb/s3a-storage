@@ -1,12 +1,5 @@
 #!/usr/bin/env python3
-"""Provenance-preserving boundary-aware chunking and indexing (NA-17).
-
-Scope:
-- Mechanism: code (zero model calls, token budget = 0).
-- Inputs: normalized-text, extraction-record.
-- Outputs: chunk-index (suggestion-grade; seals nothing into tiles 16-17).
-- Phase boundary: chunk and index only; never summarize, judge, or extract claims.
-"""
+"""Provenance-preserving boundary-aware chunking and indexing (NA-17)."""
 
 from __future__ import annotations
 
@@ -28,15 +21,12 @@ def _sha256_text(text: str) -> str:
 def _segment_boundary_aware(text: str, max_chars: int) -> list[tuple[int, int, str]]:
     """Splits text on paragraph and sentence boundaries without severing citations."""
     segments: list[tuple[int, int, str]] = []
-    # Find paragraph spans preserving exact character offsets in `text`.
-    pos = 0
     for para_match in re.finditer(r"[^\n]+(?:\n(?!\s*\n)[^\n]+)*", text):
         p_start, p_end = para_match.span()
         para = para_match.group(0)
         if len(para) <= max_chars:
             segments.append((p_start, p_end, para))
         else:
-            # Split paragraph on sentence boundaries, packing whole sentences up to max_chars.
             sent_spans: list[tuple[int, int, str]] = []
             last = 0
             for m in SENTENCE_BOUNDARY_RE.finditer(para):
@@ -64,8 +54,6 @@ def _segment_boundary_aware(text: str, max_chars: int) -> list[tuple[int, int, s
                     buf_parts.append(s_text)
             if buf_parts and buf_start is not None:
                 segments.append((buf_start, buf_end, " ".join(buf_parts)))
-        pos = p_end
-    _ = pos
     return segments
 
 
