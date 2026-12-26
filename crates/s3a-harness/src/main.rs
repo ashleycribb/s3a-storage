@@ -4467,52 +4467,52 @@ fn run_agent_manifest_cli(args: &[String]) {
     }
 }
 
-fn run_agent_certify_cli(args: &[String]) {
+fn parse_agent_named_cli_args(
+    args: &[String],
+    value_flags: &[&str],
+) -> (PathBuf, bool, Vec<(String, String)>, Vec<String>) {
     let mut root = PathBuf::from(".");
-    let mut map_path: Option<PathBuf> = None;
-    let mut scope_path: Option<PathBuf> = None;
-    let mut human_id: Option<String> = None;
-    let mut key_path: Option<PathBuf> = None;
     let mut json_out = false;
+    let mut flag_values: Vec<(String, String)> = Vec::new();
     let mut positional: Vec<String> = Vec::new();
 
     let mut i = 0;
     while i < args.len() {
-        match args[i].as_str() {
-            "--root" if i + 1 < args.len() => {
-                root = PathBuf::from(&args[i + 1]);
-                i += 2;
+        let tok = args[i].as_str();
+        if value_flags.contains(&tok) && i + 1 < args.len() {
+            let value = args[i + 1].clone();
+            if tok == "--root" {
+                root = PathBuf::from(&value);
+            } else if let Some(existing) = flag_values.iter_mut().find(|(k, _)| k == tok) {
+                existing.1 = value;
+            } else {
+                flag_values.push((tok.to_string(), value));
             }
-            "--map" if i + 1 < args.len() => {
-                map_path = Some(PathBuf::from(&args[i + 1]));
-                i += 2;
-            }
-            "--scope" if i + 1 < args.len() => {
-                scope_path = Some(PathBuf::from(&args[i + 1]));
-                i += 2;
-            }
-            "--human" if i + 1 < args.len() => {
-                human_id = Some(args[i + 1].clone());
-                i += 2;
-            }
-            "--key" if i + 1 < args.len() => {
-                key_path = Some(PathBuf::from(&args[i + 1]));
-                i += 2;
-            }
-            "--json" => {
-                json_out = true;
-                i += 1;
-            }
-            other if other.starts_with("--") => {
-                eprintln!("Unknown flag: '{}'", other);
-                std::process::exit(1);
-            }
-            other => {
-                positional.push(other.to_string());
-                i += 1;
-            }
+            i += 2;
+        } else if tok == "--json" {
+            json_out = true;
+            i += 1;
+        } else if tok.starts_with("--") {
+            eprintln!("Unknown flag: '{}'", tok);
+            std::process::exit(1);
+        } else {
+            positional.push(tok.to_string());
+            i += 1;
         }
     }
+    (root, json_out, flag_values, positional)
+}
+
+fn cli_flag_value<'a>(flag_values: &'a [(String, String)], flag: &str) -> Option<&'a str> {
+    flag_values
+        .iter()
+        .find(|(k, _)| k == flag)
+        .map(|(_, v)| v.as_str())
+}
+
+fn run_agent_certify_cli(args: &[String]) {
+    let (root, json_out, flag_values, positional) =
+        parse_agent_named_cli_args(args, &["--root", "--map", "--scope", "--human", "--key"]);
     if positional.len() != 1 {
         eprintln!(
             "Usage: s3a-harness agent certify <Name> --map <task_map.json> --scope <scope.json> --human <HumanId> --key <path.key> [--root <dir>] [--json]"
@@ -4520,22 +4520,30 @@ fn run_agent_certify_cli(args: &[String]) {
         std::process::exit(1);
     }
     let name = &positional[0];
-    let map_path = map_path.unwrap_or_else(|| {
-        eprintln!("Missing required --map <task_map.json>");
-        std::process::exit(1);
-    });
-    let scope_path = scope_path.unwrap_or_else(|| {
-        eprintln!("Missing required --scope <scope.json>");
-        std::process::exit(1);
-    });
-    let human_id = human_id.unwrap_or_else(|| {
-        eprintln!("Missing required --human <HumanId>");
-        std::process::exit(1);
-    });
-    let key_path = key_path.unwrap_or_else(|| {
-        eprintln!("Missing required --key <path.key>");
-        std::process::exit(1);
-    });
+    let map_path = cli_flag_value(&flag_values, "--map")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            eprintln!("Missing required --map <task_map.json>");
+            std::process::exit(1);
+        });
+    let scope_path = cli_flag_value(&flag_values, "--scope")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            eprintln!("Missing required --scope <scope.json>");
+            std::process::exit(1);
+        });
+    let human_id = cli_flag_value(&flag_values, "--human")
+        .map(str::to_string)
+        .unwrap_or_else(|| {
+            eprintln!("Missing required --human <HumanId>");
+            std::process::exit(1);
+        });
+    let key_path = cli_flag_value(&flag_values, "--key")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            eprintln!("Missing required --key <path.key>");
+            std::process::exit(1);
+        });
 
     let map_raw = std::fs::read(&map_path).unwrap_or_else(|e| {
         eprintln!("Failed to read '{}': {}", map_path.display(), e);
@@ -4594,36 +4602,8 @@ fn run_agent_certify_cli(args: &[String]) {
 }
 
 fn run_agent_certifications_cli(args: &[String]) {
-    let mut root = PathBuf::from(".");
-    let mut map_version: Option<String> = None;
-    let mut json_out = false;
-    let mut positional: Vec<String> = Vec::new();
-
-    let mut i = 0;
-    while i < args.len() {
-        match args[i].as_str() {
-            "--root" if i + 1 < args.len() => {
-                root = PathBuf::from(&args[i + 1]);
-                i += 2;
-            }
-            "--map-version" if i + 1 < args.len() => {
-                map_version = Some(args[i + 1].clone());
-                i += 2;
-            }
-            "--json" => {
-                json_out = true;
-                i += 1;
-            }
-            other if other.starts_with("--") => {
-                eprintln!("Unknown flag: '{}'", other);
-                std::process::exit(1);
-            }
-            other => {
-                positional.push(other.to_string());
-                i += 1;
-            }
-        }
-    }
+    let (root, json_out, flag_values, positional) =
+        parse_agent_named_cli_args(args, &["--root", "--map-version"]);
     if positional.len() != 1 {
         eprintln!(
             "Usage: s3a-harness agent certifications <Name> [--root <dir>] [--map-version <ver>] [--json]"
@@ -4631,7 +4611,8 @@ fn run_agent_certifications_cli(args: &[String]) {
         std::process::exit(1);
     }
     let name = &positional[0];
-    match s3a_harness::load_agent_certifications(&root, name, map_version.as_deref()) {
+    let map_version = cli_flag_value(&flag_values, "--map-version");
+    match s3a_harness::load_agent_certifications(&root, name, map_version) {
         Ok(view) => {
             if json_out {
                 println!(

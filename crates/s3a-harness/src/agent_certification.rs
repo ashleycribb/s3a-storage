@@ -17,7 +17,7 @@ use s3a_engine::ConcurrentTileWriter;
 use serde::{Deserialize, Serialize};
 
 use crate::agent_assessment::{load_agent_assessments, AgentRubricEntry};
-use crate::agent_charter::{load_agent_charter_with_manual, tool_bit_for_name, AGENT_CHARTER_KEY};
+use crate::agent_charter::{load_agent_charter_with_manual, tool_bit_for_name};
 use crate::agent_memory::{now_ms, parse_seq_filename, sha256_hex};
 use crate::named_agent::{agent_file_path, format_agent_id, load_matching_tile18_record};
 use crate::store::StoreError;
@@ -213,37 +213,6 @@ pub struct AgentCertificationsView {
     pub currently_certified: bool,
     pub surveillance_triggers: Vec<String>,
     pub records: Vec<CertificationRecordView>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct StepTokenCost {
-    pub step_id: String,
-    pub task_id: String,
-    pub mechanism: TaskMechanism,
-    pub input_tokens: u64,
-    pub output_tokens: u64,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct BudgetComparison {
-    pub budgeted_input_tokens: u64,
-    pub budgeted_output_tokens: u64,
-    pub spent_input_tokens: u64,
-    pub spent_output_tokens: u64,
-    pub within_budget: bool,
-}
-
-pub fn compare_budget_vs_spent(budget: &TokenBudget, steps: &[StepTokenCost]) -> BudgetComparison {
-    let spent_input_tokens: u64 = steps.iter().map(|s| s.input_tokens).sum();
-    let spent_output_tokens: u64 = steps.iter().map(|s| s.output_tokens).sum();
-    BudgetComparison {
-        budgeted_input_tokens: budget.max_input_tokens,
-        budgeted_output_tokens: budget.max_output_tokens,
-        spent_input_tokens,
-        spent_output_tokens,
-        within_budget: spent_input_tokens <= budget.max_input_tokens
-            && spent_output_tokens <= budget.max_output_tokens,
-    }
 }
 
 #[derive(Debug, Clone, Default)]
@@ -980,9 +949,6 @@ pub fn certify_agent(
         &bytes,
     )
     .map_err(StoreError::Validation)?;
-
-    // Note: keep charter key referenced only for consistency if needed; we already verified via loader.
-    let _ = AGENT_CHARTER_KEY;
 
     Ok(entry)
 }
