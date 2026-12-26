@@ -1,16 +1,9 @@
 //! NA-20 cold-reader point-lookup benchmark harness for S3A archives.
 //!
-//! Measures cold-process point lookup stages (open, descriptor/zonemap/Bloom skip,
-//! selective slab extract, integrity verification, consent check, return) alongside
-//! labeled baselines (`full_unpack`, `jsonl_scan`, optional native `sqlite3` CLI).
-//!
-//! Honesty boundaries:
-//! - `range_sim` is a byte-range simulation measuring request counts and bytes, NOT network
-//!   latency or real object storage.
-//! - Cold process != cold OS page cache when `drop_caches` is unavailable; receipts label
-//!   the exact cache state measured.
-//! - Sub-millisecond is an external vendor article's bar, not an S3A claim unless a receipt
-//!   on stated hardware earns it.
+//! Honesty labels emitted on receipts:
+//! - `range_sim` counts byte-range requests and bytes, not network latency or object storage.
+//! - Cold process is not a cold OS page cache when `drop_caches` is unavailable.
+//! - Sub-millisecond is an external vendor bar, not an S3A claim unless a receipt earns it.
 
 use std::collections::HashMap;
 use std::fs::{self, File, OpenOptions};
@@ -22,16 +15,14 @@ use bytemuck::{bytes_of, cast_slice, pod_read_unaligned};
 use s3a_core::{
     packed_slot_size, FileHeader, HyperTileHeader, MarkRecord, SealedTileIndexEntry, TileType,
     ADDON_EDU, FILE_HEADER_SIZE, FILE_HEADER_SLOT_A_OFFSET, FILE_HEADER_SLOT_B_OFFSET,
-    FILE_HEADER_SLOT_SIZE, FLAG_MANIFEST_SLOTS, FLAG_PACKED_SLOTS, HYPER_TILE_HEADER_SIZE,
-    HYPER_TILE_SIZE, MANIFEST_POINTER_OFFSET, MANIFEST_POINTER_SIZE, MANIFEST_SLOT_A_OFFSET,
-    MANIFEST_SLOT_B_OFFSET, MANIFEST_SLOT_SIZE, MARK_CLEAR, MARK_CONSENT_WITHDRAWN, MARK_SET,
-    MARK_TARGET_ALL_RECORDS,
+    FILE_HEADER_SLOT_SIZE, HYPER_TILE_HEADER_SIZE, HYPER_TILE_SIZE, MANIFEST_POINTER_OFFSET,
+    MANIFEST_POINTER_SIZE, MANIFEST_SLOT_A_OFFSET, MANIFEST_SLOT_B_OFFSET, MANIFEST_SLOT_SIZE,
+    MARK_CLEAR, MARK_CONSENT_WITHDRAWN, MARK_SET, MARK_TARGET_ALL_RECORDS,
 };
 use s3a_engine::sealed::{read_sealed_index_v2, seal_buffer_v2, SealOptionsV2};
 use s3a_engine::{
     check_tile_header_crc, compute_header_crc32, compute_manifest_pointer_crc32,
-    compute_manifest_slot_crc32, compute_tile_header_crc32, verify_header_slot,
-    verify_manifest_slot, ManifestRecoveryStatus, TileWriter,
+    compute_manifest_slot_crc32, compute_tile_header_crc32, verify_header_slot, TileWriter,
 };
 use s3a_pack_scholar::pack::ScholarTileType;
 use s3a_pack_scholar::records::CitationFingerprintRecord;
@@ -657,57 +648,10 @@ pub fn generate_fixture(out_dir: &Path, opts: &FixtureOptions) -> io::Result<Fix
     })
 }
 
-fn resolve_active_header_with_recovery(
-    header_buf: &[u8],
-) -> Result<(FileHeader, Option<u64>), String> {
-    let slot_a: FileHeader = pod_read_unaligned(
-        &header_buf[FILE_HEADER_SLOT_A_OFFSET..FILE_HEADER_SLOT_A_OFFSET + FILE_HEADER_SLOT_SIZE],
-    );
-    let slot_b: FileHeader = pod_read_unaligned(
-        &header_buf[FILE_HEADER_SLOT_B_OFFSET..FILE_HEADER_SLOT_B_OFFSET + FILE_HEADER_SLOT_SIZE],
-    );
-    let has_mnf = (verify_header_slot(&slot_a) && slot_a.has_manifest_slots())
-        || (verify_header_slot(&slot_b) && slot_b.has_manifest_slots())
-        || (&header_buf[MANIFEST_SLOT_A_OFFSET..MANIFEST_SLOT_A_OFFSET + 8]
-            == s3a_core::MANIFEST_SLOT_MAGIC.as_slice())
-        || (&header_buf[MANIFEST_SLOT_B_OFFSET..MANIFEST_SLOT_B_OFFSET + 8]
-            == s3a_core::MANIFEST_SLOT_MAGIC.as_slice());
-
-    if has_mnf {
-        let (ms, status) =
-            s3a_engine::resolve_manifest_slots(header_buf).map_err(|e| e.to_string())?;
-        let mut h = if verify_header_slot(&slot_a) {
-            slot_a
-        } else if verify_header_slot(&slot_b) {
-            slot_b
-        } else {
-            FileHeader::with_commit(
-                ms.tile_count,
-                ms.generation,
-                ms.commit_timestamp,
-                ms.commit_timestamp,
-            )
-        };
-        h.generation = ms.generation;
-        h.tile_count = ms.tile_count;
-        h.flags |= FLAG_MANIFEST_SLOTS;
-        if ms.is_packed() {
-            h.flags |= FLAG_PACKED_SLOTS;
-        }
-        h.check_layout_fields().map_err(|e| e.to_string())?;
-        let recovered = match status {
-            ManifestRecoveryStatus::RecoveredToPreviousGeneration {
-                recovered_generation,
-                ..
-            } => Some(recovered_generation),
-            ManifestRecoveryStatus::NotEnabled | ManifestRecoveryStatus::Active { .. } => None,
-        };
-        let _ = verify_manifest_slot(&ms);
-        return Ok((h, recovered));
-    }
-
-    let (h, _) = s3a_engine::resolve_active_header(&slot_a, &slot_b).map_err(|e| e.to_string())?;
-    Ok((h, None))
+fn resolve_header_with_recovery(header_buf: &[u8]) -> Result<(FileHeader, Option<u64>), String> {
+    let (h, _, status) =
+        s3a_engine::resolve_header_and_manifest(header_buf).map_err(|e| e.to_string())?;
+    Ok((h, status.recovered_generation()))
 }
 
 fn verify_tile_bytes(
@@ -802,20 +746,14 @@ fn is_sealed_v2_tail(rr: &mut RangeReader) -> bool {
     )
 }
 
-/// Runs one selective S3A point lookup (`LocalFile` or `RangeSim`).
-pub fn lookup_s3a(
-    archive_path: &Path,
-    mode: LookupMode,
-    key: &LookupKey,
-    verify: bool,
-) -> io::Result<LookupResult> {
+/// Runs one selective S3A point lookup through the shared `RangeReader` path.
+pub fn lookup_s3a(archive_path: &Path, key: &LookupKey, verify: bool) -> io::Result<LookupResult> {
     let t_total = Instant::now();
     let t_open = Instant::now();
     let mut rr = RangeReader::open(archive_path)?;
     let archive_bytes = rr.file_len();
     let header_buf = rr.read_range(0, FILE_HEADER_SIZE)?;
-    let (active_hdr, recovered_generation) = match resolve_active_header_with_recovery(&header_buf)
-    {
+    let (active_hdr, recovered_generation) = match resolve_header_with_recovery(&header_buf) {
         Ok(v) => v,
         Err(e) => {
             return Ok(LookupResult {
@@ -1062,7 +1000,6 @@ pub fn lookup_s3a(
         (LookupOutcome::NotFound, None)
     };
 
-    let _ = mode;
     Ok(LookupResult {
         ok: true,
         outcome,
@@ -1100,7 +1037,7 @@ pub fn lookup_full_unpack(
         ));
     }
     let (active_hdr, recovered_generation) =
-        resolve_active_header_with_recovery(&bytes[..FILE_HEADER_SIZE])
+        resolve_header_with_recovery(&bytes[..FILE_HEADER_SIZE])
             .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
     let open_us = t_open.elapsed().as_micros() as u64;
 
