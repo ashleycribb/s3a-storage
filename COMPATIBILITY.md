@@ -10,8 +10,10 @@ SQLite's on-disk format backwards compatible. It covers the on-disk format descr
   every later 1.x reader, with no conversion step.
 - **New features only add.** New capabilities arrive only as new tile types, new flags, new
   optional schema/catalog entries, or a new `record_layout_version` for a tile type. An existing
-  field's offset, size or meaning is never changed. Older readers skip what they don't know
-  (TILE-SPEC §7.2) and still read everything else.
+  field's offset, size or meaning is never changed. Older readers skip unknown **tile types**
+  (TILE-SPEC §7.2) and still read everything else. Unknown `FileHeader.flags` bits fail closed
+  (TILE-SPEC §2.2, ADR-0013): a reader that does not know `0x0040` PACKED_SLOTS or `0x0080`
+  MANIFEST_SLOTS MUST reject the archive rather than skip the bit.
 - **Unknown tiles are preserved.** Compaction, fusion, migration and repair tools copy unknown
   tile types through intact by default; dropping them needs an explicit user request (§7.2, ADR-0011).
 - **Old layout versions stay readable.** A reader that supports layout version *n* of a tile type
@@ -22,7 +24,9 @@ SQLite's on-disk format backwards compatible. It covers the on-disk format descr
 - Readers MUST ignore reserved bytes (TILE-SPEC §3.3) and MUST NOT reject a file because they are
   non-zero, unless the spec marks that field as checked (for example a CRC-covered field).
 - A reserved region may be given a meaning in a later 1.x release only if zero keeps meaning
-  "absent / old behavior".
+  "absent / old behavior". Header bytes 128..512 stay reserved padding while `FLAG_MANIFEST_SLOTS`
+  is unset; setting `0x0080` gives 128..448 the NA-19 meaning in TILE-SPEC §2.2, and older readers
+  reject that flag instead of ignoring the bytes.
 
 ## 3. Major versions
 A new major version (2.0) is the only place an incompatible change may happen, and it requires:
