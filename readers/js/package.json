@@ -12,7 +12,8 @@
   "repository": { "type": "git", "url": "git+https://github.com/ashleycribb/s3a-storage.git", "directory": "readers/js" },
   "scripts": {
     "build": "tsc -p .",
-    "prepack": "tsc -p ."
+    "prepack": "tsc -p .",
+    "test": "npm run build && node --test test/*.test.mjs"
   },
   "devDependencies": {
     "@types/node": "20.19.43",

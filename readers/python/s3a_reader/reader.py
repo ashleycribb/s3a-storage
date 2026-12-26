@@ -13,9 +13,14 @@ SLOT = 64
 HYPER_TILE = 131072                # §2
 TILE_HEADER = 512                  # §3.1
 MAX_PAYLOAD = HYPER_TILE - TILE_HEADER
-KNOWN_FLAGS = 0x003F               # §2.1 flags row, EDGE §2.2.2
-VALID_STRIDES = (0, 4096, 8192)    # §2.1 _reserved1 row
+KNOWN_FLAGS = 0x00FF               # §2.2 flags row, EDGE §2.2.2
+VALID_STRIDES = (0, 4096, 8192)    # §2.2 _reserved1 row
 FLAG_EDGE, FLAG_COMPACT = 0x0001, 0x0008
+FLAG_PACKED, FLAG_MANIFEST = 0x0040, 0x0080
+SLAB_CLASSES = (4096, 8192, 12288, 16384, 24576, 32768, 49152, 65536, 98304, 131072)
+MANIFEST_SLOT, MANIFEST_PTR = 128, 64
+MANIFEST_A, MANIFEST_B, MANIFEST_P = 128, 256, 384
+MANIFEST_KNOWN = 0x0003
 EDGE_TILE_HEADER = 64              # EDGE §2.4.1
 TILE_FLAG_CRC_CHAIN = 2
 RECORD_ROOT = 83                   # Appendix: Record-Root Tile
@@ -90,12 +95,78 @@ def resolve_header(data):
         raise ReadError("InvalidMagic" if a["magic"] != b"S3A1" and b["magic"] != b"S3A1"
                         else "CorruptedHeader")
     h = active[0]
-    # §2.1 / ADR-0013: layout-affecting fields checked after arbitration, no fallback.
+    # §2.2 / ADR-0013: layout-affecting fields checked after arbitration, no fallback.
     if h["flags"] & ~KNOWN_FLAGS:
         raise ReadError("UnsupportedHeaderFlags")
     if h["stride"] not in VALID_STRIDES:
         raise ReadError("UnsupportedTileStride")
+    if h["flags"] & FLAG_MANIFEST:
+        ms = resolve_manifest_slots(data)
+        h["generation"] = ms["generation"]
+        h["tile_count"] = ms["tile_count"]
+        if ms["flags"] & 0x0002:
+            h["flags"] |= FLAG_PACKED
+        else:
+            h["flags"] &= ~FLAG_PACKED
     return active
+
+
+def packed_slot_size(payload_bytes):
+    stored = TILE_HEADER + payload_bytes
+    for size in SLAB_CLASSES:
+        if stored <= size:
+            return size
+    return None
+
+
+def parse_manifest_slot(b):
+    magic, version, flags, tile_count, generation, data_end, committed = struct.unpack_from(
+        "<8sHHIQQQ", b, 0)
+    crc, = struct.unpack_from("<I", b, 112)
+    return dict(magic=magic, version=version, flags=flags, tile_count=tile_count,
+                generation=generation, data_end=data_end, committed=committed, crc=crc, raw=b)
+
+
+def manifest_slot_valid(s):
+    if (s["magic"] != b"S3AMNF01" or s["version"] != 1 or s["flags"] & ~MANIFEST_KNOWN
+            or s["data_end"] < FILE_HEADER or s["crc"] == 0):
+        return False
+    return crc32c(s["raw"][:112] + s["raw"][116:128]) == s["crc"]
+
+
+def parse_manifest_pointer(b):
+    magic, active = struct.unpack_from("<8sB", b, 0)
+    crc, = struct.unpack_from("<I", b, 12)
+    generation, = struct.unpack_from("<Q", b, 16)
+    return dict(magic=magic, active=active, crc=crc, generation=generation, raw=b)
+
+
+def manifest_pointer_valid(p):
+    if p["magic"] != b"S3AACT01" or p["active"] > 1 or p["crc"] == 0:
+        return False
+    return crc32c(p["raw"][:12] + p["raw"][16:64]) == p["crc"]
+
+
+def resolve_manifest_slots(data):
+    a = parse_manifest_slot(data[MANIFEST_A:MANIFEST_A + MANIFEST_SLOT])
+    b = parse_manifest_slot(data[MANIFEST_B:MANIFEST_B + MANIFEST_SLOT])
+    ptr = parse_manifest_pointer(data[MANIFEST_P:MANIFEST_P + MANIFEST_PTR])
+    va, vb = manifest_slot_valid(a), manifest_slot_valid(b)
+    if not va and not vb:
+        raise ReadError("ManifestSlotsCorrupted")
+    slots, valids = (a, b), (va, vb)
+    if manifest_pointer_valid(ptr):
+        active, other = ptr["active"], 1 - ptr["active"]
+        if valids[active] and ptr["generation"] == slots[active]["generation"]:
+            return slots[active]
+        if not valids[active] and valids[other]:
+            return slots[other]
+        if valids[other] and ptr["generation"] == slots[other]["generation"]:
+            return slots[other]
+        return slots[active]
+    if va and vb:
+        return b if b["generation"] > a["generation"] else a
+    return a if va else b
 
 
 # ---- §3 tiles -----------------------------------------------------------
@@ -189,9 +260,10 @@ def sealed_tiles(data, seal):
     n, k, m = seal["n"], seal["k"], seal["m"]
     tiles, order_ok = [], True
     for i, e in enumerate(seal["entries"]):
-        if e["offset"] + HYPER_TILE > len(data):
+        length = e["length"]
+        if length == 0 or e["offset"] + length > len(data):
             raise ReadError("SealedTruncated")
-        t = data[e["offset"]:e["offset"] + HYPER_TILE]
+        t = data[e["offset"]:e["offset"] + length]
         if parse_tile_header(t)["tile_index"] != i:
             order_ok = False
         tiles.append(t)
@@ -207,7 +279,10 @@ def sealed_tiles(data, seal):
 
     repaired, deferred = 0, None
     groups = (n + k - 1) // k if n and k else 0
-    data_end = FILE_HEADER + n * HYPER_TILE
+    data_end = FILE_HEADER
+    if seal["entries"]:
+        last = seal["entries"][-1]
+        data_end = last["offset"] + last["length"]
     for g in range(groups):
         start = g * k
         kg = min(k, n - start)
@@ -219,7 +294,8 @@ def sealed_tiles(data, seal):
             continue
         if len(broken) > m:
             raise ReadError("UnrepairableCorruption")
-        shards = [None if j in broken else tiles[start + j] for j in range(kg)]
+        shards = [None if j in broken else tiles[start + j].ljust(HYPER_TILE, b"\x00")
+                  for j in range(kg)]
         pbase = data_end + g * m * HYPER_TILE
         for p in range(m):
             s = pbase + p * HYPER_TILE
@@ -229,7 +305,8 @@ def sealed_tiles(data, seal):
         except ValueError:
             raise ReadError("UnrepairableCorruption")
         for j in broken:
-            tiles[start + j] = fixed[j]
+            want = seal["entries"][start + j]["length"]
+            tiles[start + j] = fixed[j][:want]
             if bad(start + j):
                 raise ReadError("UnrepairableCorruption")
             repaired += 1
@@ -413,11 +490,25 @@ def _read(data, rep):
         rep["outcome"] = "ok"
         return
 
+    packed = bool(h["flags"] & FLAG_PACKED)
     seal = find_seal(data)
     warning = False
     if seal is not None:
         tiles, repaired, warning, deferred = sealed_tiles(data, seal)
         rep.update(is_sealed=True, repaired_tiles=repaired)
+    elif packed:
+        tiles, offset = [], base
+        for _ in range(n):
+            if offset + TILE_HEADER > len(data):
+                raise ReadError("Truncated")
+            slot_len = packed_slot_size(parse_tile_header(data[offset:offset + TILE_HEADER])["payload_bytes"])
+            if slot_len is None:
+                raise ReadError("PayloadTooLarge")
+            if offset + slot_len > len(data):
+                raise ReadError("Truncated")
+            tiles.append(data[offset:offset + slot_len])
+            offset += slot_len
+        repaired, deferred = 0, None
     else:
         if base + n * HYPER_TILE > len(data):
             raise ReadError("Truncated")
