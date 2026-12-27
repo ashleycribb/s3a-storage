@@ -16,7 +16,7 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use s3a_cold_bench::{
     compute_percentiles, generate_fixture, lookup_full_unpack, lookup_jsonl_scan, lookup_s3a,
     render_markdown_report, ArchiveLayout, BenchConfigEntry, BenchReceipt, CacheStateReport,
-    FixtureInfo, FixtureOptions, LookupKey, LookupMode, LookupOutcome, LookupResult, MachineInfo,
+    FixtureInfo, FixtureOptions, LookupKey, LookupOutcome, LookupResult, MachineInfo,
     PercentileSummary, RECEIPT_SCHEMA, RECEIPT_SCHEMA_VERSION,
 };
 
@@ -38,8 +38,7 @@ fn run_lookup_cmd(args: &[String]) -> Result<(), String> {
     };
 
     let res = match mode_s.as_str() {
-        "local_file" => lookup_s3a(&archive, LookupMode::LocalFile, &key, verify),
-        "range_sim" => lookup_s3a(&archive, LookupMode::RangeSim, &key, verify),
+        "local_file" | "range_sim" => lookup_s3a(&archive, &key, verify),
         "full_unpack" => lookup_full_unpack(&archive, &key, verify),
         "jsonl_scan" => lookup_jsonl_scan(&archive, &key),
         other => return Err(format!("unknown --mode value: {other}")),
@@ -53,33 +52,55 @@ fn run_lookup_cmd(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+fn probe_cpu_model() -> String {
+    #[cfg(unix)]
+    {
+        fs::read_to_string("/proc/cpuinfo")
+            .ok()
+            .and_then(|s| {
+                s.lines()
+                    .find(|l| l.starts_with("model name"))
+                    .and_then(|l| l.split(':').nth(1))
+                    .map(|v| v.trim().to_string())
+            })
+            .unwrap_or_else(|| "unknown".to_string())
+    }
+    #[cfg(not(unix))]
+    {
+        "unknown".to_string()
+    }
+}
+
+fn probe_filesystem() -> String {
+    #[cfg(unix)]
+    {
+        Command::new("df")
+            .args(["-T", "."])
+            .output()
+            .ok()
+            .and_then(|o| String::from_utf8(o.stdout).ok())
+            .and_then(|s| {
+                s.lines()
+                    .nth(1)
+                    .and_then(|l| l.split_whitespace().nth(1))
+                    .map(|v| v.to_string())
+            })
+            .unwrap_or_else(|| "unknown".to_string())
+    }
+    #[cfg(not(unix))]
+    {
+        "unknown".to_string()
+    }
+}
+
 fn probe_machine_info() -> MachineInfo {
-    let cpu_model = fs::read_to_string("/proc/cpuinfo")
-        .ok()
-        .and_then(|s| {
-            s.lines()
-                .find(|l| l.starts_with("model name"))
-                .and_then(|l| l.split(':').nth(1))
-                .map(|v| v.trim().to_string())
-        })
-        .unwrap_or_else(|| "unknown".to_string());
+    let cpu_model = probe_cpu_model();
 
     let cpu_cores = std::thread::available_parallelism()
         .map(|n| n.get())
         .unwrap_or(0);
 
-    let filesystem = Command::new("df")
-        .args(["-T", "."])
-        .output()
-        .ok()
-        .and_then(|o| String::from_utf8(o.stdout).ok())
-        .and_then(|s| {
-            s.lines()
-                .nth(1)
-                .and_then(|l| l.split_whitespace().nth(1))
-                .map(|v| v.to_string())
-        })
-        .unwrap_or_else(|| "unknown".to_string());
+    let filesystem = probe_filesystem();
 
     let rustc_version = Command::new("rustc")
         .arg("--version")
@@ -122,23 +143,54 @@ fn probe_machine_info() -> MachineInfo {
 }
 
 fn probe_cache_state() -> CacheStateReport {
-    let writable = fs::OpenOptions::new()
-        .write(true)
-        .open("/proc/sys/vm/drop_caches")
-        .is_ok();
-    if writable {
-        CacheStateReport {
-            label: "cold process, drop_caches writable (not invoked automatically)".to_string(),
-            drop_caches_available: true,
-            note: "fresh OS process per trial; benchmark leaves host cache untouched".to_string(),
+    #[cfg(unix)]
+    {
+        let writable = fs::OpenOptions::new()
+            .write(true)
+            .open("/proc/sys/vm/drop_caches")
+            .is_ok();
+        if writable {
+            CacheStateReport {
+                label: "cold process, drop_caches writable (not invoked automatically)".to_string(),
+                drop_caches_available: true,
+                note: "fresh OS process per trial; benchmark leaves host cache untouched"
+                    .to_string(),
+            }
+        } else {
+            CacheStateReport {
+                label: "cold process, warm-or-unknown OS cache".to_string(),
+                drop_caches_available: false,
+                note: "/proc/sys/vm/drop_caches is not writable by non-root; each cold trial spawns a fresh OS process".to_string(),
+            }
         }
-    } else {
+    }
+    #[cfg(not(unix))]
+    {
         CacheStateReport {
             label: "cold process, warm-or-unknown OS cache".to_string(),
             drop_caches_available: false,
-            note: "/proc/sys/vm/drop_caches is not writable by non-root; each cold trial spawns a fresh OS process".to_string(),
+            note: "OS page-cache drop is unavailable on this platform; each cold trial spawns a fresh OS process".to_string(),
         }
     }
+}
+
+fn utc_iso8601_from_unix(secs: u64) -> String {
+    let days = (secs / 86_400) as i64;
+    let tod = secs % 86_400;
+    let hour = tod / 3_600;
+    let min = (tod % 3_600) / 60;
+    let sec = tod % 60;
+    let z = days + 719_468;
+    let era = z / 146_097;
+    let doe = (z - era * 146_097) as u64;
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe as i64 + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = if m <= 2 { y + 1 } else { y };
+    format!("{y:04}-{m:02}-{d:02}T{hour:02}:{min:02}:{sec:02}Z")
 }
 
 fn utc_now_iso() -> String {
@@ -146,15 +198,7 @@ fn utc_now_iso() -> String {
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_secs();
-    // Simple ISO-8601 epoch fallback using `date -u` if available.
-    Command::new("date")
-        .args(["-u", "+%Y-%m-%dT%H:%M:%SZ"])
-        .output()
-        .ok()
-        .and_then(|o| String::from_utf8(o.stdout).ok())
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| format!("unix:{secs}"))
+    utc_iso8601_from_unix(secs)
 }
 
 struct TrialSpec<'a> {
@@ -274,8 +318,7 @@ fn run_warm_trials(
 ) -> Result<BenchConfigEntry, String> {
     let key = LookupKey::PaperId(fx.middle_record.0);
     // Prime once, then repeat in-process to illustrate warm buffer-cache world.
-    let _ = lookup_s3a(&fx.archive_path, LookupMode::LocalFile, &key, true)
-        .map_err(|e| e.to_string())?;
+    let _ = lookup_s3a(&fx.archive_path, &key, true).map_err(|e| e.to_string())?;
     let mut internal_samples = Vec::with_capacity(trials);
     let mut open_samples = Vec::with_capacity(trials);
     let mut skip_samples = Vec::with_capacity(trials);
@@ -285,8 +328,7 @@ fn run_warm_trials(
     let mut last_res = None;
 
     for _ in 0..trials {
-        let res = lookup_s3a(&fx.archive_path, LookupMode::LocalFile, &key, true)
-            .map_err(|e| e.to_string())?;
+        let res = lookup_s3a(&fx.archive_path, &key, true).map_err(|e| e.to_string())?;
         if !res.ok || res.outcome != LookupOutcome::Found {
             failed_trials += 1;
         }
@@ -332,11 +374,13 @@ fn find_sqlite_bin(explicit: Option<&str>) -> Option<PathBuf> {
         let pb = PathBuf::from(p);
         return pb.exists().then_some(pb);
     }
-    let probe = Command::new("which").arg("sqlite3").output().ok()?;
-    if probe.status.success() {
-        let s = String::from_utf8_lossy(&probe.stdout).trim().to_string();
-        if !s.is_empty() {
-            return Some(PathBuf::from(s));
+    let path = env::var_os("PATH")?;
+    for dir in env::split_paths(&path) {
+        for name in ["sqlite3", "sqlite3.exe"] {
+            let candidate = dir.join(name);
+            if candidate.is_file() {
+                return Some(candidate);
+            }
         }
     }
     None

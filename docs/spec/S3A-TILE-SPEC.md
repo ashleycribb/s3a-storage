@@ -9,6 +9,7 @@
 ### Specification Changelog
 
 - **§12 layout bounds**: Tile 12 (`academic_papers`) and tile 13 (`research_graph`) have `current_layout_version = 2` and `min_supported_layout_version = 1`. After the version-0 alias, a `record_layout_version` strictly greater than that tile type's `current_layout_version` is rejected with `UnsupportedLayoutVersion`. Every other registered tile type stays at `current_layout_version = 1`. No on-disk bytes change.
+- **Packed slots and NA-19 header flags (§2.2)**: `FileHeader.flags` documents `0x0040` PACKED_SLOTS and `0x0080` MANIFEST_SLOTS (`KNOWN_HEADER_FLAGS = 0x00FF`). Bytes 128..512 are reserved padding unless `0x0080` is set, in which case 128..448 hold alternating manifest slots and a pointer. Unknown flag bits still fail closed.
 - **v1.5-draft (October 2026)**:
   - **Crypto-agility (§14.5.4, registry.md §6, item 9)**: algorithm ID registry with statuses (recommended, allowed, deprecated, reserved) and a deprecation policy. Optional `seal_hash_alg` / `sig_alg` keys in the about entry; readers reject unknown and reserved IDs. ML-DSA (FIPS 204) IDs are reserved. Additive: absent keys mean SHA-256 as before, no seal-hash change. New suite `vectors-1.5`.
   - **Compaction conservation (§6.1)**: same-key records are no longer collapsed (that was data loss), there is a hard from-disk live-record gate, and manifests are dropped on rewrite. Sealer-generated tiles now get unique tile IDs, so sealed files with a manifest compact instead of being quarantined. New suite `vectors-1.4`.
@@ -60,7 +61,7 @@ All binary data in an S3A archive MUST be encoded in **Little-Endian** byte orde
 |   +---------------------------------------------------------+ |
 |   | Slot B: FileHeader (64 Bytes, Offset 64..128)           | |
 |   +---------------------------------------------------------+ |
-|   | Reserved Zero Padding (384 Bytes, Offset 128..512)      | |
+|   | Header extension (384 Bytes, Offset 128..512; §2.2)     | |
 |   +---------------------------------------------------------+ |
 +---------------------------------------------------------------+
 | Hyper-Tile 0 (128 KB = 131,072 Bytes)                         |
@@ -80,21 +81,22 @@ All binary data in an S3A archive MUST be encoded in **Little-Endian** byte orde
 +---------------------------------------------------------------+
 ```
 
-The total file size of a cleanly committed archive MUST equal:
+The total file size of a cleanly committed stride archive MUST equal:
 $$\text{Total File Size} = 512 + (\text{tile\_count} \times 131,072) \text{ bytes}$$
+When `FLAG_PACKED_SLOTS` (`0x0040`) is set, tiles are stored back-to-back at their slab size class (§2.2) and the committed length is the walked end of the last packed slot.
 
 ---
 
 ### 2.2 Dual-Slot File Header (DualFileHeader)
 
-The first 512 bytes of an S3A file comprise the `DualFileHeader`, consisting of two redundant 64-byte metadata slots (Slot A and Slot B) followed by 384 bytes of zero padding.
+The first 512 bytes of an S3A file comprise the `DualFileHeader`, consisting of two redundant 64-byte metadata slots (Slot A and Slot B) followed by 384 bytes. When `FLAG_MANIFEST_SLOTS` (`0x0080`) is unset, bytes `128..512` are reserved zero padding. When that flag is set, bytes `128..448` hold the NA-19 alternating manifest slots and pointer, and bytes `448..512` remain reserved padding.
 
 #### DualFileHeader Memory Layout (512 Bytes, 8-Byte Aligned)
 | Offset (Bytes) | Size | Field Name | Description |
 |:---:|:---:|:---|:---|
 | `0 .. 64` | 64 B | `slot_a` | Primary Header Slot (Offset 0) |
 | `64 .. 128` | 64 B | `slot_b` | Secondary Header Slot (Offset 64) |
-| `128 .. 512` | 384 B | `_padding` | Reserved zero padding (`[[u64; 16]; 3]`) |
+| `128 .. 512` | 384 B | header extension | Reserved zero padding unless `FLAG_MANIFEST_SLOTS` is set (§2.2 NA-19). |
 
 #### FileHeader Field Layout (64 Bytes, 8-Byte Aligned)
 Each slot is an instance of `FileHeader`:
@@ -103,7 +105,7 @@ Each slot is an instance of `FileHeader`:
 |:---:|:---:|:---|:---|
 | `0 .. 4` | `[u8; 4]` | `magic` | Magic identifier. MUST be ASCII bytes `b"S3A1"` (`0x53, 0x33, 0x41, 0x31`). |
 | `4 .. 6` | `u16` | `version` | Specification version. MUST be `1`. |
-| `6 .. 8` | `u16` | `flags` | Archive feature flags. Defined bits: `0x0001` PROFILE_EDGE, `0x0002` TILE_SIZE_4KB, `0x0004` TILE_SIZE_8KB, `0x0008` COMPACT_HEADER, `0x0010` SEAL_CHAIN_ACTIVE, `0x0020` ED25519_SIGNED (S3A-EDGE-PROFILE §2.2). Writers MUST NOT set any other bit. These bits change how the file is parsed, so readers MUST reject an archive whose active slot sets an undefined bit (§3.3, ADR-0013). |
+| `6 .. 8` | `u16` | `flags` | Archive feature flags. Defined bits: `0x0001` PROFILE_EDGE, `0x0002` TILE_SIZE_4KB, `0x0004` TILE_SIZE_8KB, `0x0008` COMPACT_HEADER, `0x0010` SEAL_CHAIN_ACTIVE, `0x0020` ED25519_SIGNED (S3A-EDGE-PROFILE §2.2), `0x0040` PACKED_SLOTS, `0x0080` MANIFEST_SLOTS. `KNOWN_HEADER_FLAGS` is `0x00FF`. Writers MUST NOT set any other bit. These bits change how the file is parsed, so readers MUST reject an archive whose active slot sets an undefined bit (§3.3, ADR-0013). |
 | `8 .. 16` | `u64` | `generation` | Monotonically increasing commit counter. |
 | `16 .. 20` | `u32` | `tile_count` | Number of committed Hyper-Tiles in the archive. |
 | `20 .. 24` | `u32` | `_reserved1` (`tile_stride`) | Physical tile stride: `0` (= 131,072 bytes, standard profile), `4096` or `8192` (Edge profile, S3A-EDGE-PROFILE §2.2). Readers MUST reject any other value (§3.3, ADR-0013). The field name is historical; it is **not** a reserved byte. |
@@ -133,6 +135,25 @@ To open an S3A archive, a compliant reader MUST evaluate both Slot A and Slot B:
    - If neither slot is valid:
      - **Legacy Compatibility Fallback**: If Slot A has `magic == b"S3A1"`, `version == 1`, and `header_crc32 == 0` (unhashed legacy format), Slot A MAY be accepted.
      - Otherwise: The archive is corrupted. The reader MUST fail closed and return an error (`CorruptedHeader`).
+
+#### Packed tile slots (`FLAG_PACKED_SLOTS = 0x0040`)
+When the active slot sets `0x0040` and the archive is not an Edge profile, tiles are stored back-to-back starting at offset 512. Each slot is the 512-byte `HyperTileHeader` plus `payload_bytes`, padded up to the smallest class in `{4096, 8192, 12288, 16384, 24576, 32768, 49152, 65536, 98304, 131072}` that fits. Readers MUST walk `tile_count` slots using each tile header's `payload_bytes`. A truncated slot, or a `payload_bytes` that fits no class, MUST be rejected.
+
+#### Alternating manifest slots (`FLAG_MANIFEST_SLOTS = 0x0080`, NA-19)
+When the active slot sets `0x0080`, bytes `128..512` are:
+
+| Offset (Bytes) | Size | Field |
+|:---:|:---:|:---|
+| `128 .. 256` | 128 B | ManifestSlot A (`S3AMNF01`, CRC32C) |
+| `256 .. 384` | 128 B | ManifestSlot B (`S3AMNF01`, CRC32C) |
+| `384 .. 448` | 64 B | ManifestSlotPointer (`S3AACT01`, `active_slot` 0/1, CRC32C) |
+| `448 .. 512` | 64 B | Reserved zero padding |
+
+`ManifestSlot` (128 B): `magic` `[u8; 8]` at 0, `version` `u16` at 8, `flags` `u16` at 10, `tile_count` `u32` at 12, `generation` `u64` at 16, `data_end` `u64` at 24, `commit_timestamp` `u64` at 32, `seal_generation` `u64` at 40, `seal_hash` `[u8; 32]` at 48, `prev_seal_hash` `[u8; 32]` at 80, `slot_crc32` `u32` at 112, `_reserved` 12 B at 116. CRC32C covers bytes `0..112` concatenated with `116..128`.
+
+`ManifestSlotPointer` (64 B): `magic` `[u8; 8]` at 0, `active_slot` `u8` at 8, pad 3 B, `pointer_crc32` `u32` at 12, `generation` `u64` at 16, `commit_timestamp` `u64` at 24, reserved 32 B at 32. CRC32C covers bytes `0..12` concatenated with `16..64`.
+
+A `ManifestSlot` is valid only when magic is `S3AMNF01`, version is `1`, flags use only `0x0001` (sealed) and `0x0002` (packed), `data_end >= 512`, and `slot_crc32` is non-zero and matches. A pointer is valid only when magic is `S3AACT01`, `active_slot <= 1`, and `pointer_crc32` is non-zero and matches. If the pointer is valid and names a valid slot with matching generation, that slot is active. Otherwise the reader recovers the other valid slot, or the higher-generation valid slot if the pointer is invalid. Readers MUST take `generation` and `tile_count` from the resolved manifest slot. If both manifest slots are invalid, the reader MUST fail closed (`ManifestSlotsCorrupted`). Malformed slots MUST be rejected. Default writers leave `0x0080` unset and bytes `128..512` zeroed.
 
 ---
 
@@ -215,7 +236,7 @@ The first 512 bytes of every Hyper-Tile contain its header metadata:
 - All multi-byte integer and floating-point fields in the tile header and its sub-structures are encoded **little-endian** (IEEE-754 binary32/binary64 for floats). Array fields are stored element 0 first.
 - Offsets in §3.1 and §3.2 are normative and are enforced by `crates/s3a-engine/tests/header_layout.rs`.
 - Fields named `_reserved*` and padding bytes: writers MUST set them to zero; readers MUST ignore their contents and MUST NOT reject a tile because they are non-zero. (They remain covered by `header_crc32`.)
-- This rule covers only bytes that carry no meaning in this version: tile-header `_reserved*` fields (e.g. `_reserved_addr`, bytes 492..496), sub-structure padding, and the file-header block padding (bytes 128..512, outside both 64-byte slots). It follows TCP's reserved bits: "Must be zero in generated segments and must be ignored in received segments" (RFC 9293 §3.1). A future version MAY give a reserved field meaning only with zero meaning "absent / old behaviour" (§ schema evolution), so old readers that ignore it stay correct.
+- This rule covers only bytes that carry no meaning in this version: tile-header `_reserved*` fields (e.g. `_reserved_addr`, bytes 492..496), sub-structure padding, and the file-header block padding (bytes 128..512, outside both 64-byte slots) when `FLAG_MANIFEST_SLOTS` is unset. When `FLAG_MANIFEST_SLOTS` is set, bytes 128..448 are NA-19 manifest slots and a pointer (§2.2), not reserved padding. It follows TCP's reserved bits: "Must be zero in generated segments and must be ignored in received segments" (RFC 9293 §3.1). A future version MAY give a reserved field meaning only with zero meaning "absent / old behaviour" (§ schema evolution), so old readers that ignore it stay correct.
 - Fields that change how the file is **parsed** are not reserved, even where the historical struct name says `_reserved`: `FileHeader.flags` and `FileHeader._reserved1` (`tile_stride`). An unknown value there means the reader cannot interpret the layout, so it MUST reject the file instead of guessing. This is the "critical" case in PNG ("shall indicate to the user that the image contains information it cannot safely interpret", PNG 3rd ed. §5.4) and the "virtuous intolerance" of RFC 9413 §5.1. The check is applied to the arbitrated active slot. A reader MUST NOT fall back to an older slot because the newest slot sets an unknown flag.
 - Validators (`s3a-cli verify`/`doctor`) MAY warn about non-zero reserved bytes, so writers that don't zero them get noticed (RFC 9413 §5.1), but MUST NOT fail on them.
 - Conformance: `conformance/vectors-1.1` cases `reserved_*` (ignored) and `header_*` (rejected).
@@ -246,8 +267,9 @@ Note: the provenance root is currently derived from the CRC32C and length, not a
    - `data_crc32` MUST cover exactly `payload_bytes` bytes starting at offset 512 of the tile.
    - Any trailing padding bytes up to 131,072 MUST NOT be included in the `data_crc32` calculation.
 3. **Tile Padding**:
-   - Every Hyper-Tile MUST occupy exactly 131,072 bytes on disk.
+   - In a stride archive, every Hyper-Tile MUST occupy exactly 131,072 bytes on disk.
    - If `payload_bytes < 130,560`, the writer MUST write $131,072 - (512 + \text{payload\_bytes})$ zero bytes (`0x00`) following the active payload.
+   - In a packed archive (`FLAG_PACKED_SLOTS`), each tile occupies its slab size class (§2.2) and the writer MUST zero the pad from `512 + payload_bytes` to the end of that slot.
 
 ### 3.6 Tile Self-Addressing & Reader Verification Rules
 
@@ -570,7 +592,7 @@ For every committed Hyper-Tile $i \in [0, N-1]$, the directory contains an 80-by
 | Byte Offset | Type | Field Name | Description |
 |:---:|:---:|:---|:---|
 | `0 .. 8` | `u64` | `offset` | Absolute byte offset of the Hyper-Tile from start of file. |
-| `8 .. 16` | `u64` | `length` | Physical tile length in bytes (MUST be 131,072 for Hyper-Tiles). |
+| `8 .. 16` | `u64` | `length` | Physical tile length in bytes (MUST be 131,072 for stride Hyper-Tiles; packed slots use the slab size class from §2.2). |
 | `16 .. 20` | `u32` | `type_id` | Tile type identifier from the registry (§14.6). |
 | `20 .. 22` | `u16` | `type_version` | Record layout version of the tile. |
 | `22 .. 24` | `[u8; 2]` | `_pad` | Reserved. Writers MUST zero; readers MUST ignore (§3.3). |
@@ -653,7 +675,7 @@ These rules were implicit in the reference implementation and were made explicit
 1. **Seal hash encoding** (§10.5): every field is encoded at its `SealedIndexHeaderV2` width, little-endian: `seal_generation` as `u64`, `tile_count` as `u32`, `file_uuid` as two `u64`. `entries_bytes` is the raw `N * 80` entry bytes.
 2. **`payload_hash`** (§10.2) is SHA-256 over the tile's active payload, bytes `512 .. 512 + payload_bytes` of the tile (not the whole 128 KB tile).
 3. **Parity groups**: data tiles are split in index order into groups of `k`; group `g` holds tiles `g*k .. min((g+1)*k, N)`. The last group may be short (`k_g < k`); it is coded as a `k_g + m` code, with no zero-padding shards. Each shard is one whole 131,072-byte tile, header included.
-4. **Parity placement**: the `m` parity shards of group `g` start at byte `512 + N*131072 + g*m*131072`, immediately after the data tiles and before any ANCHORS slice and the index.
+4. **Parity placement**: the `m` parity shards of group `g` start immediately after the data tiles and before any ANCHORS slice and the index. For stride archives that offset is `512 + N*131072 + g*m*131072`. For packed archives it is the walked end of the last packed slot, plus `g*m*131072`. Packed data tiles are zero-padded to 131,072 bytes for the RS codec; that padding is not stored in the file.
 5. **Code construction** (identical to `reed-solomon-erasure` 6.x `galois_8`): GF(2^8) with reducing polynomial `0x11D` and generator `2`. Build the `(k_g+m) x k_g` Vandermonde matrix `V[r][c] = r^c` (with `0^0 = 1`), then the encoding matrix `E = V * inverse(V[0..k_g])`. Its top `k_g` rows are the identity (systematic code), and parity shard `p` is `sum_c E[k_g+p][c] * tile_c`, computed byte by byte. To reconstruct, take any `k_g` surviving shards, invert the matching rows of `E` and multiply.
 6. **What counts as a damaged tile** (rule 5 of §10.8): `header_crc32` is non-zero and wrong, or `data_crc32` is wrong, or `payload_hash` differs from the index entry. A repaired tile MUST pass all three checks again. More than `m` damaged tiles in one group is `UnrepairableCorruption`. With parity disabled, any damaged tile is an error.
 7. **Outcomes**: a repaired archive reports `repaired`. Tiles found out of order (entry `i` points to a tile whose `tile_index != i`) are sorted by `tile_index` and the archive reports `ok_with_warning`. An end cap that is absent, has a bad `endcap_crc32` or points past EOF is treated as "not sealed": the file is read as a live archive (§2.2), and bytes after the last committed tile are ignored. A *valid* end cap with a wrong `index_hash` or `seal_hash` is an error, not a fallback.
