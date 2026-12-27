@@ -334,6 +334,7 @@ pub const ADDON_ONTOLOGY: u32 = 1 << 6; // 0x0040: Formal Ontology & Axiom Regis
 pub const ADDON_SPATIAL: u32 = 1 << 7; // 0x0080: Spatial Computing (OGC GeoPose) Pack
 pub const ADDON_TO: u32 = 1 << 8; // 0x0100: Technical Order / OEM maintenance manual pack
 pub const ADDON_CAN: u32 = 1 << 9; // 0x0200: CAN bus bridge (J1939/OBD ingest and triggers)
+pub const ADDON_FOOD: u32 = 1 << 11; // 0x0800: USDA Food Pack (s3a-pack-food); bit 10 (0x0400) remains unallocated
 
 /// Resolves the required addon capability bitmask and pack name for a given tile type.
 /// Returns None for domain-agnostic core tiles (0, 1, 2, 7, 8, 9) and for unregistered types.
@@ -364,6 +365,7 @@ pub fn required_addon_for_tile(tile_type: u32) -> Option<(&'static str, u32)> {
             33 => Some(("s3a-spatial", ADDON_SPATIAL)),
             41..=46 | 49..=51 | 52 => Some(("s3a-pack-to", ADDON_TO)),
             47..=48 => Some(("s3a-can-bridge", ADDON_CAN)),
+            53..=59 => Some(("s3a-pack-food", ADDON_FOOD)),
             _ => None,
         }
     }
