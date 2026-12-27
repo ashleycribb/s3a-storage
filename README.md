@@ -15,13 +15,14 @@ High-dimensional states, spatiotemporal points, robotics kinematics, and continu
 
 | Crate | Description |
 | :--- | :--- |
-| **[`s3a-core`](crates/s3a-core)** | — |
+| **[`s3a-core`](crates/s3a-core)** | `no_std` Hyper-Tile headers, record layouts, and `L<lvl>:T<tile>:R<offset>` coordinate addressing |
 | **[`s3a-agent-registry`](crates/s3a-agent-registry)** | Domain-neutral Tile 18 AgentRegistryRecord (64-byte POD) and its tile-type descriptor |
-| **[`s3a-simd`](crates/s3a-simd)** | — |
-| **[`s3a-engine`](crates/s3a-engine)** | — |
-| **[`s3a-cabi`](crates/s3a-cabi)** | — |
+| **[`s3a-simd`](crates/s3a-simd)** | `no_std` cosine similarity, 960-bit Bloom filter, and time/range/Bloom tile rejection |
+| **[`s3a-engine`](crates/s3a-engine)** | `MmapReader`, `TileWriter` dual-slot A/B commits, L0 ring buffer, S3A-QL, and compaction |
+| **[`s3a-cabi`](crates/s3a-cabi)** | C ABI (`cdylib`) over the S3A engine for foreign-language callers |
 | **[`s3a-cli`](crates/s3a-cli)** | Command-line interface and tools for S3A multidimensional hyper-tile spatial storage |
 | **[`s3a-harness`](crates/s3a-harness)** | Profile-based agent harness and Model Context Protocol (MCP) server for S3A |
+| **[`s3a-agentfile-verify`](crates/s3a-agentfile-verify)** | Independent verifier for named agent (.s3a) files, written from docs/named-agent-file-v1.md. Shares no code with the harness or the scholar pack. |
 | **[`s3a-pack-scholar`](crates/s3a-pack-scholar)** | Scholar Explorer Domain Pack for S3A Database (Tiles 10-15: Literature, Cognitive Provenance, SRS/LRS) |
 | **[`s3a-pack-wearable`](crates/s3a-pack-wearable)** | Wearable Micro-Telemetry Domain Pack for S3A Database (Tile 3: Earbuds, Smart Rings, Wristbands) |
 | **[`s3a-pack-robotics`](crates/s3a-pack-robotics)** | Robotics Kinematic & IMU Trajectory Domain Pack for S3A Database (Tile 4: Humanoids, Drones, Manipulators) |
@@ -46,6 +47,7 @@ High-dimensional states, spatiotemporal points, robotics kinematics, and continu
 | **[`s3a-timestamp`](crates/s3a-timestamp)** | Anchor a hash with RFC 3161 timestamps from k-of-n independent TSAs (outside S3A core) |
 | **[`s3a-pack-tdp`](crates/s3a-pack-tdp)** | Technical Data Package (TDP) pack for S3A: PDF metadata, AP242 STEP parsing, and BOM generation |
 | **[`s3a-sandbox`](crates/s3a-sandbox)** | Work-queue sandboxes and isolated task runners for S3A |
+| **[`s3a-cold-bench`](crates/s3a-cold-bench)** | NA-20 cold-reader point-lookup benchmark harness for S3A archives (zero new external dependencies) |
 
 ---
 
@@ -215,6 +217,7 @@ cargo run -p s3a-cli -- benchmark-bvh
 - **[Production Operations Manual & DBA Runbook](docs/ops.md)**: Administrator operations (`inspect`, `verify`, `status`, `doctor`, `recover`, `compact`, `fuse`, `addon`, `snapshot`), machine-readable `--json` output, and recovery runbooks.
 - **[S3A Pack Contract](docs/pack-contract.md)**: Modular domain pack architecture, wire tile ID allocation, and capability mask (`addon_mask`) fail-closed write gates.
 - **[Durability & Crash Recovery Contract](docs/durability.md)**: Dual-slot A/B commit mechanics, append write barriers, and crash-safe compaction replacement.
+- **[NA-20 Cold-Reader Point-Lookup Benchmark](docs/benchmarks/NA-20-cold-reader.md)**: Cold-process point-lookup receipts, baselines, and honesty limits for packed and sealed archives.
 - **[Schema Evolution Contract](docs/schema-evolution.md)**: Hyper-tile record layout versioning (`record_layout_version`), global registry, and additive evolution rules.
 - **[Scholar Ingestion & Snapshot Specification](docs/scholar-ingest.md)**: Ingestion of external literature corpora into Scholar Hyper-Tiles and portable SRS snapshot containers.
 - **[Commercial Vision & Business Architecture](docs/VISION-BUSINESS.md)**: Autonomous agent data cleaning, problem scoping, human-in-the-loop governance, and commercial engagement flow.
