@@ -1351,7 +1351,7 @@ Notes:
 
 ### NA-17 — chunking-and-indexing
 
-- Status: pushed to `origin/feat/na-17-chunking-and-indexing` (rebased onto `origin/main` `166dc78`; awaiting PR/merge by Ashley).
+- Status: merged to `main` as PR #350 (`230c65f`).
 - Branch: `feat/na-17-chunking-and-indexing` from `origin/main` (`166dc78`).
 - Fail-first commit: `4912a00` (`NA-17: add prompt and fail-first chunking-and-indexing tests`) — 3/3 failed because `scripts/chunk.py` did not exist.
 - Compare URL (once pushed): `https://github.com/ashleycribb/s3a-storage/compare/main...feat/na-17-chunking-and-indexing`
@@ -1376,7 +1376,7 @@ Notes:
   - NA-16 (`feat/na-16-preflight-logic-test`) is still unmerged; NA-17 does not depend on NA-16 code and branched from `origin/main` (`166dc78`).
 ### NA-16 — Agent certification: pre-flight logic test long before use
 
-- Status: pushed to `origin/feat/na-16-preflight-logic-test` (rebased onto `origin/main` `166dc78`; awaiting PR/merge by Ashley).
+- Status: merged to `main` as PR #349 (`8420e51`).
 - Branch: `feat/na-16-preflight-logic-test` from `origin/main` (`166dc78`).
 - Fail-first commit: `c234bac` (`NA-16: add prompt and fail-first certification tests`) — 8/8 failed because `agent certify` did not exist.
 - Compare URL (once pushed): `https://github.com/ashleycribb/s3a-storage/compare/main...feat/na-16-preflight-logic-test`
@@ -1409,7 +1409,7 @@ Notes:
 
 ### NA-18 — trace-analytics
 
-- Status: pushed to `origin/feat/na-18-trace-analytics` (rebased onto `origin/main` `166dc78`; awaiting PR/merge by Ashley).
+- Status: merged to `main` as PR #351 (`af0c54b`).
 - Branch: `feat/na-18-trace-analytics` from `origin/main` (`166dc78`).
 - Fail-first commit: `0aeb972` (`NA-18: add prompt and fail-first trace-analytics tests`) — 3/3 failed because `agent trace` subcommand did not exist.
 - Compare URL (once pushed): `https://github.com/ashleycribb/s3a-storage/compare/main...feat/na-18-trace-analytics`
@@ -1441,7 +1441,7 @@ Notes:
 
 ### NA-19 — Alternating manifest slots
 
-- Status: pushed to `origin/feat/na-19-alternating-manifest-slots` (`7395743` implementation; compare URL ready for Ashley; PR not opened by agent, Ashley merges).
+- Status: merged to `main` as PR #352 (`7822fec`).
 - Prompt saved: `prompts/na-19-alternating-manifest-slots.md`
 - Fail-first commit: `abfd84e` (`NA-19: add prompt and fail-first alternating manifest slots tests`) — failed to compile with 36 errors because `FLAG_MANIFEST_SLOTS`, `ManifestSlot`, `ManifestSlotPointer`, `S3AError::ManifestSlotsCorrupted`, `TileWriter::create_with_manifest_slots`, `resolve_manifest_slots`, `ManifestRecoveryStatus`, `MmapReader::{has_manifest_slots,manifest_status,recovered_generation,manifest_seal_state}`, and `document::list_all_documents_with_status` did not exist.
 - Compare URL: `https://github.com/ashleycribb/s3a-storage/compare/main...feat/na-19-alternating-manifest-slots`
@@ -1492,7 +1492,7 @@ Notes:
 
 ### NA-20 — Cold-reader point-lookup benchmark
 
-- Status: pushed to `origin/feat/na-20-cold-reader-benchmark` (`b77ace7` implementation + receipt; branched from `origin/main` `7822fec` after NA-19 merged as PR #352; PR not opened by agent, Ashley merges).
+- Status: merged to `main` as PR #353 (`db1e135`).
 - Prompt saved: `prompts/na-20-cold-reader-benchmark.md`
 - Fail-first commit: `8c02148` (`NA-20: add prompt and fail-first cold-reader benchmark tests`) — failed to compile with `error[E0432]: unresolved import s3a_cold_bench`.
 - Compare URL: `https://github.com/ashleycribb/s3a-storage/compare/main...feat/na-20-cold-reader-benchmark`
