@@ -1080,10 +1080,9 @@ pub fn register_standard_pack_types(reg: &mut TileTypeRegistry) -> Result<(), Re
         flags: TileTypeFlags::FIXED_POD | TileTypeFlags::COPY_THROUGH_COMPACT,
     })?;
 
-    // Tiles 53..=59: USDA Food Pack reservation (Phase 1 spec amendment).
-    // Next free IDs after tile 52. Record layouts are unspecified until the
-    // pack crate lands; RESERVED rejects writes (RegistryError::ReservedTile).
-    // required_addon_for_tile returns owner_pack "s3a-pack-food".
+    // Tiles 53..=59: USDA Food Pack (s3a-pack-food). Variable payloads;
+    // codecs live in the pack crate. required_addon_for_tile returns
+    // owner_pack "s3a-pack-food". Writes require ADDON_FOOD (0x0800).
     for (tile_type, name) in [
         (53, "food_dict"),
         (54, "food_identity"),
@@ -1102,7 +1101,7 @@ pub fn register_standard_pack_types(reg: &mut TileTypeRegistry) -> Result<(), Re
             record_size: 0,
             current_layout_version: 1,
             min_supported_layout_version: 1,
-            flags: TileTypeFlags::RESERVED,
+            flags: TileTypeFlags::VARIABLE_PAYLOAD | TileTypeFlags::COPY_THROUGH_COMPACT,
         })?;
     }
 
