@@ -1348,4 +1348,85 @@ mod tests {
         assert_eq!(&migrated[0..16], &original_data[0..16]);
         assert_eq!(&migrated[16..20], &[0, 0, 0, 0]);
     }
+
+    /// Phase 1 reservation: USDA Food Pack tiles 53..=59 and ADDON_FOOD.
+    /// Layouts are unspecified until the pack crate lands; this only checks
+    /// registration, canonical names, addon flag, and collisions.
+    #[test]
+    fn food_pack_tiles_and_addon_are_reserved_without_collision() {
+        assert_eq!(crate::ADDON_FOOD, 0x0800);
+        assert_eq!(
+            crate::ADDON_FOOD.count_ones(),
+            1,
+            "ADDON_FOOD must be a single bit"
+        );
+
+        let allocated_addons = [
+            crate::ADDON_EDU,
+            crate::ADDON_FINTECH,
+            crate::ADDON_ROBOTICS,
+            crate::ADDON_WEARABLE,
+            crate::ADDON_GIS,
+            crate::ADDON_DA,
+            crate::ADDON_ONTOLOGY,
+            crate::ADDON_SPATIAL,
+            crate::ADDON_TO,
+            crate::ADDON_CAN,
+        ];
+        for bit in allocated_addons {
+            assert_eq!(
+                crate::ADDON_FOOD & bit,
+                0,
+                "ADDON_FOOD 0x{:04x} collides with allocated addon 0x{:04x}",
+                crate::ADDON_FOOD,
+                bit
+            );
+        }
+
+        let expected = [
+            (53, "food_dict"),
+            (54, "food_identity"),
+            (55, "food_hot"),
+            (56, "food_full"),
+            (57, "food_archive"),
+            (58, "food_assertion"),
+            (59, "food_index"),
+        ];
+
+        let reg = TileTypeRegistry::with_standard_types();
+
+        let mut seen_ids = std::collections::BTreeSet::new();
+        let mut seen_names = std::collections::BTreeSet::new();
+        for desc in reg.descriptors() {
+            assert!(
+                seen_ids.insert(desc.tile_type),
+                "duplicate tile id {}",
+                desc.tile_type
+            );
+            assert!(
+                seen_names.insert(desc.name),
+                "duplicate tile name {}",
+                desc.name
+            );
+        }
+
+        for (tile_type, name) in expected {
+            let desc = reg
+                .get(tile_type)
+                .unwrap_or_else(|| panic!("tile {tile_type} ({name}) must be registered"));
+            assert_eq!(desc.name, name);
+            assert_eq!(desc.owner_pack, "s3a-pack-food");
+            assert_eq!(desc.required_addon, Some(crate::ADDON_FOOD));
+            assert_eq!(
+                crate::required_addon_for_tile(tile_type),
+                Some(("s3a-pack-food", crate::ADDON_FOOD))
+            );
+            assert_eq!(reg.required_addon(tile_type), Some(crate::ADDON_FOOD));
+        }
+
+        // Existing pack tiles keep their IDs; 53..=59 must not alias them.
+        assert_eq!(reg.get(52).map(|d| d.name), Some("to_scan_agreement"));
+        assert_eq!(reg.get(47).map(|d| d.name), Some("can_dtc"));
+        assert!(reg.get(60).is_none());
+    }
 }
