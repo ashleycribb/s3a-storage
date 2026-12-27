@@ -170,10 +170,10 @@ pub(crate) fn build_clearing_inputs(
 }
 pub use agent_certification::{
     add_certified_contract, certification_archive_path, certification_record_key,
-    certification_record_message, certify_agent, compare_budget_vs_spent,
-    load_agent_certifications, AgentCertificationsView, BudgetComparison, CertificationGap,
-    CertificationRecordEntry, CertificationRecordView, CertificationScopeInput, RubricTrace,
-    StepTokenCost, TaskMap, TaskMapEntry, TaskMechanism, TokenBudget, MAX_CERTIFICATION_SEQ,
+    certification_record_message, certify_agent, load_agent_certifications,
+    AgentCertificationsView, CertificationGap, CertificationRecordEntry, CertificationRecordView,
+    CertificationScopeInput, RubricTrace, TaskMap, TaskMapEntry, TaskMechanism, TokenBudget,
+    MAX_CERTIFICATION_SEQ,
 };
 pub(crate) use client_identity::load_client_identity as load_pinned_client;
 pub use client_identity::{
