@@ -688,7 +688,7 @@ pub fn resolve_manifest_slots(
 ///
 /// Legacy archives (without `FLAG_MANIFEST_SLOTS` and without manifest magics) take the exact
 /// existing `resolve_active_header` path and return `ManifestRecoveryStatus::NotEnabled`.
-pub(crate) fn resolve_header_and_manifest(
+pub fn resolve_header_and_manifest(
     header_buf: &[u8],
 ) -> Result<(FileHeader, usize, ManifestRecoveryStatus), S3AError> {
     let slot_a: FileHeader = bytemuck::pod_read_unaligned(

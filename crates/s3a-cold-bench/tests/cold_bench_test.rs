@@ -7,8 +7,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use s3a_cold_bench::{
     compute_percentiles, generate_fixture, lookup_jsonl_scan, lookup_s3a, render_markdown_report,
     sha256_file, ArchiveLayout, BenchConfigEntry, BenchReceipt, CacheStateReport, FixtureOptions,
-    LookupKey, LookupMode, LookupOutcome, MachineInfo, PercentileSummary, RangeReader,
-    RECEIPT_SCHEMA, RECEIPT_SCHEMA_VERSION,
+    LookupKey, LookupOutcome, MachineInfo, PercentileSummary, RangeReader, RECEIPT_SCHEMA,
+    RECEIPT_SCHEMA_VERSION,
 };
 use s3a_core::FILE_HEADER_SIZE;
 
@@ -147,24 +147,12 @@ fn lookup_key_doi_miss_withheld_and_tampered_archive() {
         fx.middle_record.clone(),
         fx.last_record.clone(),
     ] {
-        let by_key = lookup_s3a(
-            &fx.archive_path,
-            LookupMode::RangeSim,
-            &LookupKey::PaperId(paper_id),
-            true,
-        )
-        .unwrap();
+        let by_key = lookup_s3a(&fx.archive_path, &LookupKey::PaperId(paper_id), true).unwrap();
         assert!(by_key.ok);
         assert_eq!(by_key.outcome, LookupOutcome::Found);
         assert_eq!(by_key.matched_paper_id, Some(paper_id));
 
-        let by_doi = lookup_s3a(
-            &fx.archive_path,
-            LookupMode::RangeSim,
-            &LookupKey::Doi(doi.clone()),
-            true,
-        )
-        .unwrap();
+        let by_doi = lookup_s3a(&fx.archive_path, &LookupKey::Doi(doi.clone()), true).unwrap();
         assert!(by_doi.ok);
         assert_eq!(by_doi.outcome, LookupOutcome::Found);
         assert_eq!(by_doi.matched_paper_id, Some(paper_id));
@@ -176,19 +164,12 @@ fn lookup_key_doi_miss_withheld_and_tampered_archive() {
     }
 
     // Absent key and absent DOI.
-    let miss_key = lookup_s3a(
-        &fx.archive_path,
-        LookupMode::RangeSim,
-        &LookupKey::PaperId(999_999_999),
-        true,
-    )
-    .unwrap();
+    let miss_key = lookup_s3a(&fx.archive_path, &LookupKey::PaperId(999_999_999), true).unwrap();
     assert!(miss_key.ok);
     assert_eq!(miss_key.outcome, LookupOutcome::NotFound);
 
     let miss_doi = lookup_s3a(
         &fx.archive_path,
-        LookupMode::RangeSim,
         &LookupKey::Doi("10.9999/does-not-exist".to_string()),
         true,
     )
@@ -197,20 +178,14 @@ fn lookup_key_doi_miss_withheld_and_tampered_archive() {
     assert_eq!(miss_doi.outcome, LookupOutcome::NotFound);
 
     // Consent-withheld record stays withheld under both key and DOI and JSONL baseline.
-    let withheld_key = lookup_s3a(
-        &fx.archive_path,
-        LookupMode::RangeSim,
-        &LookupKey::PaperId(fx.withheld_key),
-        true,
-    )
-    .unwrap();
+    let withheld_key =
+        lookup_s3a(&fx.archive_path, &LookupKey::PaperId(fx.withheld_key), true).unwrap();
     assert!(withheld_key.ok);
     assert_eq!(withheld_key.outcome, LookupOutcome::Withheld);
     assert_eq!(withheld_key.matched_paper_id, None);
 
     let withheld_doi = lookup_s3a(
         &fx.archive_path,
-        LookupMode::RangeSim,
         &LookupKey::Doi(fx.withheld_doi.clone()),
         true,
     )
@@ -230,13 +205,7 @@ fn lookup_key_doi_miss_withheld_and_tampered_archive() {
     bytes[FILE_HEADER_SIZE + 512 + 4] ^= 0xFF;
     fs::write(&tampered, &bytes).unwrap();
 
-    let bad = lookup_s3a(
-        &tampered,
-        LookupMode::RangeSim,
-        &LookupKey::PaperId(fx.first_record.0),
-        true,
-    )
-    .unwrap();
+    let bad = lookup_s3a(&tampered, &LookupKey::PaperId(fx.first_record.0), true).unwrap();
     assert!(
         !bad.ok,
         "tampered archive must fail verification in the timed path"
@@ -257,7 +226,6 @@ fn selective_lookup_skips_non_candidate_slabs_and_reads_fraction_of_file() {
 
     let res = lookup_s3a(
         &fx.archive_path,
-        LookupMode::RangeSim,
         &LookupKey::PaperId(fx.middle_record.0),
         true,
     )
@@ -279,13 +247,7 @@ fn selective_lookup_skips_non_candidate_slabs_and_reads_fraction_of_file() {
     );
 
     // Miss on key outside range skips every data slab.
-    let miss = lookup_s3a(
-        &fx.archive_path,
-        LookupMode::RangeSim,
-        &LookupKey::PaperId(999_999_999),
-        true,
-    )
-    .unwrap();
+    let miss = lookup_s3a(&fx.archive_path, &LookupKey::PaperId(999_999_999), true).unwrap();
     assert!(miss.ok);
     assert_eq!(miss.outcome, LookupOutcome::NotFound);
     assert_eq!(miss.slabs_touched, 0);
@@ -304,7 +266,6 @@ fn manifest_slots_archive_cold_lookup_works_with_seal_v2() {
 
     let res = lookup_s3a(
         &fx.archive_path,
-        LookupMode::RangeSim,
         &LookupKey::PaperId(fx.last_record.0),
         true,
     )
@@ -401,5 +362,99 @@ fn runtime_walk_of_crate_src_finds_modules() {
         rs_files.len() >= 2,
         "expected at least lib.rs and main.rs in {}, found {rs_files:?}",
         src_dir.display()
+    );
+}
+
+fn crate_src(name: &str) -> String {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("src")
+        .join(name);
+    fs::read_to_string(&path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()))
+}
+
+#[test]
+fn header_resolution_reuses_engine_and_drops_discarded_verify() {
+    let lib = crate_src("lib.rs");
+    assert!(
+        lib.contains("resolve_header_and_manifest"),
+        "cold-bench must reuse s3a-engine NA-19 header/manifest resolution"
+    );
+    assert!(
+        !lib.contains("let _ = verify_manifest_slot"),
+        "discarded verify_manifest_slot no-op must be removed"
+    );
+    assert!(
+        !lib.contains("fn resolve_active_header_with_recovery"),
+        "duplicated NA-19 header/manifest reconstruction must not remain in cold-bench"
+    );
+}
+
+#[test]
+fn lookup_s3a_does_not_take_unused_mode() {
+    let lib = crate_src("lib.rs");
+    assert!(
+        !lib.contains("let _ = mode"),
+        "lookup_s3a must not discard an unused mode parameter"
+    );
+    let start = lib
+        .find("pub fn lookup_s3a(")
+        .expect("lookup_s3a must remain public");
+    let sig = &lib[start..start + 180];
+    assert!(
+        !sig.contains("LookupMode"),
+        "lookup_s3a shares RangeReader for LocalFile and RangeSim; mode is a CLI/receipt label, not a lookup input: {sig}"
+    );
+}
+
+#[test]
+fn cli_probes_are_windows_portable() {
+    let main = crate_src("main.rs");
+    for needle in ["Command::new(\"which\")", "Command::new(\"date\")"] {
+        assert!(
+            !main.contains(needle),
+            "Unix-only CLI probe {needle} must be replaced with portable Rust"
+        );
+    }
+    assert!(
+        !main.contains("Command::new(\"df\")") || main.contains("#[cfg(unix)]"),
+        "df filesystem probe must be unix-gated; non-Unix receipts label filesystem unknown"
+    );
+    assert!(
+        !main.contains("/proc/cpuinfo") || main.contains("#[cfg(unix)]"),
+        "/proc/cpuinfo must be unix-gated; non-Unix receipts label cpu_model unknown"
+    );
+    assert!(
+        !main.contains("/proc/sys/vm/drop_caches") || main.contains("#[cfg(unix)]"),
+        "drop_caches probe must be unix-gated; non-Unix receipts label cache state unknown"
+    );
+    assert!(
+        main.contains("split_paths"),
+        "sqlite3 discovery must walk PATH with std::env::split_paths"
+    );
+}
+
+#[test]
+fn module_docs_keep_honesty_labels_without_prompt_narration() {
+    let lib = crate_src("lib.rs");
+    let docs: String = lib
+        .lines()
+        .take_while(|l| l.starts_with("//!") || l.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        !docs.contains("Measures cold-process point lookup stages"),
+        "module docs must be an API contract, not prompt-restating narration"
+    );
+    assert!(
+        docs.contains("range_sim"),
+        "receipt honesty label range_sim must remain"
+    );
+    assert!(
+        docs.contains("drop_caches"),
+        "receipt honesty label for cache state must remain"
+    );
+    assert!(
+        docs.contains("sub-millisecond") || docs.contains("Sub-millisecond"),
+        "receipt honesty label for the sub-millisecond bar must remain"
     );
 }
