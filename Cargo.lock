@@ -2307,6 +2307,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "s3a-pack-food"
+version = "0.2.0"
+dependencies = [
+ "crc32c",
+ "s3a-core",
+ "s3a-engine",
+ "sha2 0.10.9",
+ "tempfile",
+]
+
+[[package]]
 name = "s3a-pack-gis"
 version = "0.2.0"
 dependencies = [
