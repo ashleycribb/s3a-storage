@@ -11,8 +11,8 @@ use s3a_core::ADDON_FOOD;
 use s3a_pack_food::{
     subject_content_hash, EvidenceClass, FilterState, FoodArchive, FoodAssertion, FoodDict,
     FoodError, FoodPack, FoodRecord, FoodTileType, IdentityStatus, NutrientValue, QueryOptions,
-    Recipe, RecipeIngredient, SealRole, SealState, SourceTier, ZeroKind, ASSUMED_ZERO_POLICY_VERSION,
-    ENERGY_PRECEDENCE, NUTRIENT_CARB, NUTRIENT_ENERGY_ATWATER_GENERAL,
+    Recipe, RecipeIngredient, SealRole, SealState, SourceTier, ZeroKind,
+    ASSUMED_ZERO_POLICY_VERSION, ENERGY_PRECEDENCE, NUTRIENT_CARB, NUTRIENT_ENERGY_ATWATER_GENERAL,
     NUTRIENT_ENERGY_ATWATER_SPECIFIC, NUTRIENT_ENERGY_KCAL, NUTRIENT_FAT, NUTRIENT_FIBER,
     NUTRIENT_PROTEIN, NUTRIENT_SODIUM, NUTRIENT_SUGAR, RETENTION_FORMULA_VERSION,
 };
@@ -363,10 +363,7 @@ fn cookbook_foods() -> Vec<FoodRecord> {
 fn allergen_assertions(foods: &[FoodRecord]) -> Vec<FoodAssertion> {
     let mut out = Vec::new();
     for food in foods {
-        let wheat = matches!(
-            food.identity_key.as_str(),
-            "ndb:20081" | "ndb:20082"
-        );
+        let wheat = matches!(food.identity_key.as_str(), "ndb:20081" | "ndb:20082");
         let egg = food.identity_key == "ndb:1123";
         let milk = food.identity_key == "ndb:1077";
         let gluten = wheat;
@@ -379,7 +376,11 @@ fn allergen_assertions(foods: &[FoodRecord]) -> Vec<FoodAssertion> {
             out.push(sealed_assertion(
                 food,
                 subject,
-                if present { "contains" } else { "does_not_contain" },
+                if present {
+                    "contains"
+                } else {
+                    "does_not_contain"
+                },
                 EvidenceClass::LabTested,
                 SealRole::DomainReviewer,
                 "Ada Reviewer",
@@ -538,34 +539,48 @@ fn pack_ids_match_phase1_reservation() {
 #[test]
 fn energy_precedence_2048_2047_1008() {
     let mut all = corn_meal();
-    all.nutrients
-        .push(measured(NUTRIENT_ENERGY_ATWATER_SPECIFIC, 111.0, "KCAL", "SR"));
-    all.nutrients
-        .push(measured(NUTRIENT_ENERGY_ATWATER_GENERAL, 222.0, "KCAL", "SR"));
+    all.nutrients.push(measured(
+        NUTRIENT_ENERGY_ATWATER_SPECIFIC,
+        111.0,
+        "KCAL",
+        "SR",
+    ));
+    all.nutrients.push(measured(
+        NUTRIENT_ENERGY_ATWATER_GENERAL,
+        222.0,
+        "KCAL",
+        "SR",
+    ));
     assert_eq!(FoodPack::energy_kcal(&all).unwrap(), Some(111.0));
 
     let mut general = corn_meal();
     general
         .nutrients
         .retain(|n| n.nutrient_id != NUTRIENT_ENERGY_KCAL);
+    general.nutrients.push(measured(
+        NUTRIENT_ENERGY_ATWATER_GENERAL,
+        222.0,
+        "KCAL",
+        "SR",
+    ));
     general
         .nutrients
-        .push(measured(NUTRIENT_ENERGY_ATWATER_GENERAL, 222.0, "KCAL", "SR"));
-    general.nutrients.push(measured(NUTRIENT_ENERGY_KCAL, 333.0, "KCAL", "SR"));
+        .push(measured(NUTRIENT_ENERGY_KCAL, 333.0, "KCAL", "SR"));
     assert_eq!(FoodPack::energy_kcal(&general).unwrap(), Some(222.0));
 
     let legacy = corn_meal();
     assert_eq!(FoodPack::energy_kcal(&legacy).unwrap(), Some(360.0));
 
     let mut skipped = corn_meal();
-    skipped.nutrients.push(not_measured(
-        NUTRIENT_ENERGY_ATWATER_SPECIFIC,
+    skipped
+        .nutrients
+        .push(not_measured(NUTRIENT_ENERGY_ATWATER_SPECIFIC, "KCAL", "SR"));
+    skipped.nutrients.push(measured(
+        NUTRIENT_ENERGY_ATWATER_GENERAL,
+        222.0,
         "KCAL",
         "SR",
     ));
-    skipped
-        .nutrients
-        .push(measured(NUTRIENT_ENERGY_ATWATER_GENERAL, 222.0, "KCAL", "SR"));
     assert_eq!(FoodPack::energy_kcal(&skipped).unwrap(), Some(222.0));
 }
 
@@ -603,7 +618,11 @@ fn identity_single_current() {
         .iter()
         .filter(|f| f.status == IdentityStatus::Current)
         .collect();
-    assert_eq!(current.len(), 1, "exactly one canonical current per identity_key");
+    assert_eq!(
+        current.len(),
+        1,
+        "exactly one canonical current per identity_key"
+    );
     assert_eq!(current[0].source_tier, SourceTier::T0Foundation);
     let fat = current[0]
         .nutrients
@@ -697,7 +716,10 @@ fn superseded_excluded_by_default() {
     assert_eq!(hit.status, IdentityStatus::Current);
     assert_eq!(hit.fdc_id, current.fdc_id);
 
-    assert!(archive.lookup_fdc(1).is_err() || archive.lookup_fdc(1).unwrap().status != IdentityStatus::Superseded);
+    assert!(
+        archive.lookup_fdc(1).is_err()
+            || archive.lookup_fdc(1).unwrap().status != IdentityStatus::Superseded
+    );
 
     let hits = archive.search("corn meal").unwrap();
     assert!(hits.iter().all(|f| f.status == IdentityStatus::Current));
@@ -734,12 +756,9 @@ fn not_measured_not_zero() {
             && n.nutrient_id != NUTRIENT_FIBER
             && n.nutrient_id != NUTRIENT_SUGAR
     });
-    food.nutrients
-        .push(not_measured(NUTRIENT_CARB, "G", "SR"));
-    food.nutrients
-        .push(not_measured(NUTRIENT_FIBER, "G", "SR"));
-    food.nutrients
-        .push(not_measured(NUTRIENT_SUGAR, "G", "SR"));
+    food.nutrients.push(not_measured(NUTRIENT_CARB, "G", "SR"));
+    food.nutrients.push(not_measured(NUTRIENT_FIBER, "G", "SR"));
+    food.nutrients.push(not_measured(NUTRIENT_SUGAR, "G", "SR"));
     food.nutrients.push(assumed_zero(
         NUTRIENT_FAT,
         "G",
@@ -831,7 +850,8 @@ fn diabetes_sodium_three_state() {
         f.identity_key = "ndb:low-na".into();
         f.fdc_id = 1;
         f.nutrients.retain(|n| n.nutrient_id != NUTRIENT_SODIUM);
-        f.nutrients.push(measured(NUTRIENT_SODIUM, 5.0, "MG", "FOUNDATION"));
+        f.nutrients
+            .push(measured(NUTRIENT_SODIUM, 5.0, "MG", "FOUNDATION"));
         f
     };
     let high = {
@@ -845,8 +865,7 @@ fn diabetes_sodium_three_state() {
         f.identity_key = "ndb:unk-na".into();
         f.fdc_id = 3;
         f.nutrients.retain(|n| n.nutrient_id != NUTRIENT_SODIUM);
-        f.nutrients
-            .push(not_measured(NUTRIENT_SODIUM, "MG", "SR"));
+        f.nutrients.push(not_measured(NUTRIENT_SODIUM, "MG", "SR"));
         f
     };
     let archive = write_seal_open(
@@ -858,7 +877,10 @@ fn diabetes_sodium_three_state() {
         &FoodPack::default_dict(),
     );
     let report = archive.filter_condition("sodium_diabetes").unwrap();
-    assert_eq!(report.pass + report.fail + report.unknown, report.total_current);
+    assert_eq!(
+        report.pass + report.fail + report.unknown,
+        report.total_current
+    );
     assert_eq!(report.total_current, 3);
     assert_eq!(report.pass, 1);
     assert_eq!(report.fail, 1);
@@ -899,18 +921,10 @@ fn rerelease_hash_invalidates_assertion() {
     changed.release = "2024-10".into();
     changed.description = "Corn meal, changed composition".into();
     changed.content_hash = sha256(b"changed-subject-bytes");
-    let demoted = FoodPack::rerelease_assertions(
-        &[food_v1],
-        &[changed],
-        &[assertion],
-        "2024-10",
-    )
-    .unwrap();
+    let demoted =
+        FoodPack::rerelease_assertions(&[food_v1], &[changed], &[assertion], "2024-10").unwrap();
     assert!(demoted.iter().any(|a| a.needs_reverification));
-    let current = demoted
-        .iter()
-        .find(|a| a.needs_reverification)
-        .unwrap();
+    let current = demoted.iter().find(|a| a.needs_reverification).unwrap();
     assert_eq!(
         FoodPack::assertion_filter_state(current),
         FilterState::Unknown
@@ -929,7 +943,10 @@ fn unsealed_claim_rejected_for_pass() {
         "Ada Reviewer",
         SealState::Unsealed,
     );
-    assert_ne!(FoodPack::assertion_filter_state(&unsealed), FilterState::Pass);
+    assert_ne!(
+        FoodPack::assertion_filter_state(&unsealed),
+        FilterState::Pass
+    );
 
     let flagged = sealed_assertion(
         &food,
@@ -940,7 +957,10 @@ fn unsealed_claim_rejected_for_pass() {
         "Ada Reviewer",
         SealState::FlaggedEstimate,
     );
-    assert_ne!(FoodPack::assertion_filter_state(&flagged), FilterState::Pass);
+    assert_ne!(
+        FoodPack::assertion_filter_state(&flagged),
+        FilterState::Pass
+    );
 
     let steward = sealed_assertion(
         &food,
@@ -951,7 +971,10 @@ fn unsealed_claim_rejected_for_pass() {
         "Riley Steward",
         SealState::Sealed,
     );
-    assert_ne!(FoodPack::assertion_filter_state(&steward), FilterState::Pass);
+    assert_ne!(
+        FoodPack::assertion_filter_state(&steward),
+        FilterState::Pass
+    );
 
     let empty_human = sealed_assertion(
         &food,
@@ -1003,8 +1026,7 @@ fn hot_has_no_assertion_summary() {
 #[test]
 fn absence_warning_then_tombstone() {
     let food = corn_meal();
-    let (after_one, report) =
-        FoodPack::apply_release(&[food.clone()], &[], "2024-10").unwrap();
+    let (after_one, report) = FoodPack::apply_release(&[food.clone()], &[], "2024-10").unwrap();
     assert_eq!(after_one.len(), 1);
     assert_eq!(after_one[0].status, IdentityStatus::Absent1Release);
     assert!(
@@ -1016,8 +1038,7 @@ fn absence_warning_then_tombstone() {
         "first absent release must emit Absent1Release warning"
     );
 
-    let (after_two, _) =
-        FoodPack::apply_release(&after_one, &[], "2025-04").unwrap();
+    let (after_two, _) = FoodPack::apply_release(&after_one, &[], "2025-04").unwrap();
     assert_eq!(after_two[0].status, IdentityStatus::Tombstoned);
 
     let (_dir, raw, sealed) = temp_pair("tombstone");
