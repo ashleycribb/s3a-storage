@@ -19,8 +19,9 @@ S3A Hyper-Tiles are 128 KB page-aligned binary storage units identified by an in
 | **Ontology Pack** | `s3a-pack-ontology` | `16..=17` | Web ontologies (OWL), semantic grounding, and xAPI rule registry:<br>• `16`: `OntologyConceptRecord` (64B) — Normalized URI concepts, verbs & scaffolds<br>• `17`: `OntologyAxiomRecord` (64B) — Structural invariants, domain/range, and approved analogies |
 | **Technical Order Pack** | `s3a-pack-to` | `41..=46`, `49..=51`, `52` | Technical Order and OEM maintenance manual records (synthetic fixtures only in-tree):<br>• `41`: `ToSectionRecord` (128B)<br>• `42`: `ToWcnRecord` (128B) — Warning / Caution / Note<br>• `43`: `ToFaultNodeRecord` (128B)<br>• `44`: `ToFaultEdgeRecord` (128B)<br>• `45`: `ToSpecCellRecord` (160B)<br>• `46`: `ToFigureAnchorRecord` (160B)<br>• `49`: `ToProcedureStepRecord` (160B)<br>• `50`: `ToReferenceRecord` (128B)<br>• `51`: `ToLocatorRecord` (160B) — paragraph path and printed page<br>• `52`: `ToScanAgreementRecord` (384B) — dual-OCR scan-tier provenance linked to a section/cell by id. Tiles `47..=48` are reserved for the CAN Bridge. |
 | **CAN Bridge** | `s3a-can-bridge` | `47..=48` | J1939/OBD ingest and fail-closed mapping onto Technical Order fault-isolation node ids (synthetic logs only in-tree):<br>• `47`: `CanDtcRecord` (128B)<br>• `48`: `CanTriggerRecord` (128B) |
+| **USDA Food Pack** | `s3a-pack-food` | `53..=59` | Phase 1 reservation only; record layouts unspecified until the pack crate lands. Writes fail closed (`ReservedTile`). Addon bit `ADDON_FOOD` (`0x0800`). |
 | **Clean Pack** | `s3a-pack-clean` | none (uses core `64` RECORD, `68` BLOB, `72` PROVENANCE) | Raw-sealed intake, company rulebook cleaning, signed cleaned versions with provenance. No `addon_mask` bit needed. See [clean-pack.md](clean-pack.md). |
-| **Reserved Gap** | — | `34..=35`, `53..=63` | Unallocated IDs in `18..=63`. Taken IDs in that span are descriptors in `registry.rs`, `TILE_VAULT_*` (36..=40), or tile 18 `agent_registry`. |
+| **Reserved Gap** | — | `34..=35`, `60..=63` | Unallocated IDs in `18..=63`. Taken IDs in that span are descriptors in `registry.rs`, `TILE_VAULT_*` (36..=40), tile 18 `agent_registry`, or Food Pack reservation `53..=59`. |
 | **Future Packs** | Third-party | `64..` | Net-new third-party domain packs (FinTech, Healthcare, Astronomy, etc.) must allocate IDs starting at 64 to prevent collisions with Core, System, Scholar, and Ontology packs. |
 
 ---
@@ -41,6 +42,7 @@ The S3A 64-byte `FileHeader` contains an immutable-per-slot `addon_mask: u32` bi
 - `ADDON_SPATIAL = 1 << 7` (0x0080: Spatial Computing OGC GeoPose pack active)
 - `ADDON_TO = 1 << 8` (0x0100: Technical Order / OEM maintenance manual pack active)
 - `ADDON_CAN = 1 << 9` (0x0200: CAN bus bridge pack active)
+- `ADDON_FOOD = 1 << 11` (0x0800: USDA Food Pack reserved; bit 10 / 0x0400 remains unallocated)
 
 ### Enforcement Rules
 1. **Write Gate (Fail Closed)**:
@@ -54,6 +56,7 @@ The S3A 64-byte `FileHeader` contains an immutable-per-slot `addon_mask: u32` bi
    - Tile 33 requires `ADDON_SPATIAL` (0x0080)
    - Tiles 41..=46, 49..=51, and 52 require `ADDON_TO` (0x0100)
    - Tiles 47..=48 require `ADDON_CAN` (0x0200)
+   - Tiles 53..=59 are reserved for `ADDON_FOOD` (0x0800); writes currently fail closed as reserved until Phase 2 layouts land
    The engine returns `io::ErrorKind::PermissionDenied`. Capabilities must be explicitly authorized using `enable_addon(mask)` or CLI `s3a-cli addon enable <file> <name>`.
 2. **Read Gate (Data Safety)**:
    Reading existing pack tiles in an archive always succeeds even if the mask is zero or cleared, preventing data loss. Legacy archives with tiles 3–6 remain fully readable. Inspection tools issue an advisory warning if unmasked pack tiles are detected.

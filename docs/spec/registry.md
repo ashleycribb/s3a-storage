@@ -20,7 +20,9 @@ Tile type identifiers are 32-bit unsigned integers (`u32`) partitioned into desi
 | **34 – 35** | Unallocated (standard domain packs, via spec amendment) | Standards Working Group |
 | **36 – 40** | Vault identity/delegation/holding/transfer/event log (`s3a-vault`, in-tree; not yet listed in §2) | Vault Specification |
 | **41 – 46** | Technical Order / OEM maintenance manual records (TO Pack, spec amendment) | Standard Domain Packs |
-| **47 – 63** | Reserved for Standard Domain Packs (allocated via spec amendment) | Standards Working Group |
+| **47 – 52** | CAN Bridge (`47..=48`) and Technical Order extensions (`49..=52`) | Standard Domain Packs |
+| **53 – 59** | USDA Food Pack (`s3a-pack-food`, spec amendment; layouts reserved for Phase 2) | Standard Domain Packs |
+| **60 – 63** | Reserved for Standard Domain Packs (allocated via spec amendment) | Standards Working Group |
 | **64 – $2^{32}-1$** | Open Third-Party & Vendor Extensions | Uncoordinated / Vendor Addons |
 
 > ¹ **Note on IDs 3–6**: Tile IDs 3–6 (`wearable_micro`, `robotics_kinematic`, `gis_survey_mesh`, `data_availability`) are legacy pack assignments allocated inside the core band (0–9) and are now frozen. Greenfield standard domain packs MUST use IDs in the **32–63** band (via specification amendment), and third-party/application extensions MUST use **64+**.
@@ -77,6 +79,13 @@ Tile type identifiers are 32-bit unsigned integers (`u32`) partitioned into desi
 | **50** | `to_reference` | Technical Order Pack (`s3a-pack-to`) | `0x0100` (`ADDON_TO`) | 128 B | Fixed Pod | Active |
 | **51** | `to_locator` | Technical Order Pack (`s3a-pack-to`) | `0x0100` (`ADDON_TO`) | 160 B | Fixed Pod | Active |
 | **52** | `to_scan_agreement` | Technical Order Pack (`s3a-pack-to`) | `0x0100` (`ADDON_TO`) | 384 B | Fixed Pod | Active |
+| **53** | `food_dict` | USDA Food Pack (`s3a-pack-food`) | `0x0800` (`ADDON_FOOD`) | 0 B | Reserved | **Reserved**⁸ |
+| **54** | `food_identity` | USDA Food Pack (`s3a-pack-food`) | `0x0800` (`ADDON_FOOD`) | 0 B | Reserved | **Reserved**⁸ |
+| **55** | `food_hot` | USDA Food Pack (`s3a-pack-food`) | `0x0800` (`ADDON_FOOD`) | 0 B | Reserved | **Reserved**⁸ |
+| **56** | `food_full` | USDA Food Pack (`s3a-pack-food`) | `0x0800` (`ADDON_FOOD`) | 0 B | Reserved | **Reserved**⁸ |
+| **57** | `food_archive` | USDA Food Pack (`s3a-pack-food`) | `0x0800` (`ADDON_FOOD`) | 0 B | Reserved | **Reserved**⁸ |
+| **58** | `food_assertion` | USDA Food Pack (`s3a-pack-food`) | `0x0800` (`ADDON_FOOD`) | 0 B | Reserved | **Reserved**⁸ |
+| **59** | `food_index` | USDA Food Pack (`s3a-pack-food`) | `0x0800` (`ADDON_FOOD`) | 0 B | Reserved | **Reserved**⁸ |
 | **64** | `record` | Core Engine (`s3a-core`) | None | 64 B | Fixed Pod | Active |
 | **68** | `blob` | Core Engine (`s3a-core`) | None | Variable | 40B Prefix + Raw Chunk | Active |
 | **72** | `provenance` | Core Engine (`s3a-core`) | None | Variable | 40B Prefix + Provenance Chunk | Active |
@@ -103,6 +112,7 @@ Tile type identifiers are 32-bit unsigned integers (`u32`) partitioned into desi
    - `MARK_LEGAL_HOLD` (4): Regulatory preservation; cannot be purged.
    - `MARK_ACCESS_HEAT` (5): Ephemeral caching metric.
    - `MARK_RETENTION_EXPIRED` (6): Retention window elapsed. Used exclusively by retention purge routines before compaction (never conflated with consent withdrawal). The purge receipt records the expiration reason. Readers hide expired records by default (`is_record_hidden`).
+8. **Tiles 53–59 USDA Food Pack reservation (Phase 1)**: IDs and `ADDON_FOOD` (`0x0800`) are reserved for `s3a-pack-food`. Record layouts are unspecified until the pack crate lands; writers MUST NOT write these tiles (`RegistryError::ReservedTile`). Intended roles: `53` `food_dict` sealed-once USDA and policy dictionaries, including method identity and energy precedence; `54` `food_identity` stable `identity_key` to canonical current pointer and dataset crosswalk; `55` `food_hot` current phone-offline food records with no embedded mutable assertion summaries; `56` `food_full` current full resolved nutrient tuples plus coded provenance and conversion factors; `57` `food_archive` immutable superseded versions plus verbatim provenance, attributes, and footnotes; `58` `food_assertion` Tier-2 independent-lifecycle claims with `verified_against_content_hash`, `evidence_class`, dual-role seals, and derived ordinal-indexed assertion summaries; `59` `food_index` 3-state condition bitmaps (pass/fail/unknown), Bloom membership, and swipe-deck slabs.
 
 ---
 
@@ -122,7 +132,9 @@ The `FileHeader.addon_mask` bitmask registers authorized domain extensions enabl
 | **7** | `0x0080` | `ADDON_SPATIAL` | `s3a-spatial` | OGC GeoPose Basic-Quaternion records |
 | **8** | `0x0100` | `ADDON_TO` | `s3a-pack-to` | Technical Order and OEM maintenance manual records |
 | **9** | `0x0200` | `ADDON_CAN` | `s3a-can-bridge` | J1939/OBD ingest and fail-closed fault-isolation triggers |
-| **10 – 31** | `0x0400`.. | -- | Unallocated | Reserved for future standardization |
+| **10** | `0x0400` | -- | Unallocated | Reserved for future standardization |
+| **11** | `0x0800` | `ADDON_FOOD` | `s3a-pack-food` | USDA Food Pack dictionaries, identity, records, assertions, and indexes |
+| **12 – 31** | `0x1000`.. | -- | Unallocated | Reserved for future standardization |
 
 ---
 
