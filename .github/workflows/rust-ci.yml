@@ -73,11 +73,11 @@ jobs:
         with:
           name: s3a-debug
           path: target/debug
-      - name: pytest the four in-repo modules
+      - name: pytest the five in-repo modules
         run: |
           chmod +x target/debug/s3a
           python3 -m pip install pytest==9.2.0
-          python3 -m pytest tests/test_fail_closed_scripts.py tests/test_lrs_sync_and_analytics.py tests/test_paper_registry.py tests/test_registry_server.py
+          python3 -m pytest tests/test_fail_closed_scripts.py tests/test_lrs_sync_and_analytics.py tests/test_paper_registry.py tests/test_registry_server.py tests/test_chunking_and_indexing.py
 
   engine-windows:
     name: "cargo test Windows-portable crates"

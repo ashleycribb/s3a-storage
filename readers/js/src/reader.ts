@@ -11,10 +11,19 @@ const SLOT = 64;
 const HYPER_TILE = 131072; // §2
 const TILE_HEADER = 512; // §3.1
 const MAX_PAYLOAD = HYPER_TILE - TILE_HEADER;
-const KNOWN_FLAGS = 0x003f; // §2.1 flags row, EDGE §2.2.2
-const VALID_STRIDES = [0, 4096, 8192]; // §2.1 _reserved1 row
+const KNOWN_FLAGS = 0x00ff; // §2.2 flags row, EDGE §2.2.2
+const VALID_STRIDES = [0, 4096, 8192]; // §2.2 _reserved1 row
 const FLAG_EDGE = 0x0001;
 const FLAG_COMPACT = 0x0008;
+const FLAG_PACKED = 0x0040;
+const FLAG_MANIFEST = 0x0080;
+const SLAB_CLASSES = [4096, 8192, 12288, 16384, 24576, 32768, 49152, 65536, 98304, 131072];
+const MANIFEST_SLOT = 128;
+const MANIFEST_PTR = 64;
+const MANIFEST_A = 128;
+const MANIFEST_B = 256;
+const MANIFEST_P = 384;
+const MANIFEST_KNOWN = 0x0003;
 const EDGE_TILE_HEADER = 64; // EDGE §2.4.1
 const TILE_FLAG_CRC_CHAIN = 2;
 const RECORD_ROOT = 83; // Appendix: Record-Root Tile
@@ -112,10 +121,96 @@ function resolveHeader(data: Uint8Array): [Slot, number] {
   else if (a.magic === "S3A1" && a.version === 1 && a.crc === 0) active = [a, 0]; // §2.2 legacy
   else throw new ReadError(a.magic !== "S3A1" && b.magic !== "S3A1" ? "InvalidMagic" : "CorruptedHeader");
   const h = active[0];
-  // §2.1 / ADR-0013: layout-affecting fields checked after arbitration, no fallback.
+  // §2.2 / ADR-0013: layout-affecting fields checked after arbitration, no fallback.
   if (h.flags & ~KNOWN_FLAGS) throw new ReadError("UnsupportedHeaderFlags");
   if (!VALID_STRIDES.includes(h.stride)) throw new ReadError("UnsupportedTileStride");
+  if (h.flags & FLAG_MANIFEST) {
+    const ms = resolveManifestSlots(data);
+    h.generation = ms.generation;
+    h.tile_count = ms.tile_count;
+    if (ms.flags & 0x0002) h.flags |= FLAG_PACKED;
+    else h.flags &= ~FLAG_PACKED;
+  }
   return active;
+}
+
+function packedSlotSize(payloadBytes: number): number | null {
+  const stored = TILE_HEADER + payloadBytes;
+  for (const size of SLAB_CLASSES) if (stored <= size) return size;
+  return null;
+}
+
+interface ManifestSlot {
+  magic: string;
+  version: number;
+  flags: number;
+  tile_count: number;
+  generation: bigint;
+  data_end: bigint;
+  crc: number;
+  raw: Uint8Array;
+}
+
+function parseManifestSlot(b: Uint8Array): ManifestSlot {
+  const r = new LE(b);
+  return {
+    magic: ascii(b.subarray(0, 8)),
+    version: r.u16(8),
+    flags: r.u16(10),
+    tile_count: r.u32(12),
+    generation: r.u64(16),
+    data_end: r.u64(24),
+    crc: r.u32(112),
+    raw: b,
+  };
+}
+
+const manifestSlotValid = (s: ManifestSlot): boolean =>
+  s.magic === "S3AMNF01" &&
+  s.version === 1 &&
+  (s.flags & ~MANIFEST_KNOWN) === 0 &&
+  s.data_end >= BigInt(FILE_HEADER) &&
+  s.crc !== 0 &&
+  crc32c(s.raw.subarray(0, 112), s.raw.subarray(116, 128)) === s.crc;
+
+interface ManifestPointer {
+  magic: string;
+  active: number;
+  crc: number;
+  generation: bigint;
+  raw: Uint8Array;
+}
+
+function parseManifestPointer(b: Uint8Array): ManifestPointer {
+  const r = new LE(b);
+  return { magic: ascii(b.subarray(0, 8)), active: b[8], crc: r.u32(12), generation: r.u64(16), raw: b };
+}
+
+const manifestPointerValid = (p: ManifestPointer): boolean =>
+  p.magic === "S3AACT01" &&
+  p.active <= 1 &&
+  p.crc !== 0 &&
+  crc32c(p.raw.subarray(0, 12), p.raw.subarray(16, 64)) === p.crc;
+
+function resolveManifestSlots(data: Uint8Array): ManifestSlot {
+  const a = parseManifestSlot(data.subarray(MANIFEST_A, MANIFEST_A + MANIFEST_SLOT));
+  const b = parseManifestSlot(data.subarray(MANIFEST_B, MANIFEST_B + MANIFEST_SLOT));
+  const ptr = parseManifestPointer(data.subarray(MANIFEST_P, MANIFEST_P + MANIFEST_PTR));
+  const va = manifestSlotValid(a);
+  const vb = manifestSlotValid(b);
+  if (!va && !vb) throw new ReadError("ManifestSlotsCorrupted");
+  const slots = [a, b];
+  const valids = [va, vb];
+  if (manifestPointerValid(ptr)) {
+    const active = ptr.active;
+    const other = 1 - active;
+    if (valids[active] && ptr.generation === slots[active].generation) return slots[active];
+    if (!valids[active] && valids[other]) return slots[other];
+    if (valids[other] && ptr.generation === slots[other].generation) return slots[other];
+    return slots[active];
+  }
+  if (va && vb) return b.generation > a.generation ? b : a;
+  return va ? a : b;
 }
 
 // ---- §3 tiles ---------------------------------------------------------------
@@ -189,7 +284,7 @@ interface Seal {
   m: number;
   parity: boolean;
   uuid: string;
-  entries: { offset: number; hash: Uint8Array }[];
+  entries: { offset: number; length: number; hash: Uint8Array }[];
 }
 
 /** Parsed v2 seal, or null if there is no valid end cap (§10.8 rule 2). */
@@ -229,7 +324,8 @@ function findSeal(data: Uint8Array): Seal | null {
   const entries = [];
   for (let i = 0; i < n; i++) {
     const e = entriesBytes.subarray(80 * i, 80 * i + 80);
-    entries.push({ offset: Number(new LE(e).u64(0)), hash: e.subarray(48, 80) });
+    const er = new LE(e);
+    entries.push({ offset: Number(er.u64(0)), length: Number(er.u64(8)), hash: e.subarray(48, 80) });
   }
   return { n, k, m, parity: !!(flags & PARITY), uuid: `${u0}:${u1}`, entries };
 }
@@ -242,8 +338,8 @@ function sealedTiles(
   let tiles: Uint8Array[] = [];
   let orderOk = true;
   seal.entries.forEach((e, i) => {
-    if (e.offset + HYPER_TILE > data.length) throw new ReadError("SealedTruncated");
-    const t = data.subarray(e.offset, e.offset + HYPER_TILE);
+    if (e.length === 0 || e.offset + e.length > data.length) throw new ReadError("SealedTruncated");
+    const t = data.subarray(e.offset, e.offset + e.length);
     if (parseTileHeader(t).tile_index !== i) orderOk = false;
     tiles.push(t);
   });
@@ -256,7 +352,8 @@ function sealedTiles(
   let repaired = 0;
   let deferred: ReadError | null = null;
   const groups = n && k ? Math.ceil(n / k) : 0;
-  const dataEnd = FILE_HEADER + n * HYPER_TILE;
+  const last = seal.entries[seal.entries.length - 1];
+  const dataEnd = last ? last.offset + last.length : FILE_HEADER;
   for (let g = 0; g < groups; g++) {
     const start = g * k;
     const kg = Math.min(k, n - start);
@@ -269,7 +366,15 @@ function sealedTiles(
     }
     if (broken.length > m) throw new ReadError("UnrepairableCorruption");
     const shards: (Uint8Array | null)[] = [];
-    for (let j = 0; j < kg; j++) shards.push(broken.includes(j) ? null : tiles[start + j]);
+    for (let j = 0; j < kg; j++) {
+      if (broken.includes(j)) shards.push(null);
+      else if (tiles[start + j].length === HYPER_TILE) shards.push(tiles[start + j]);
+      else {
+        const padded = new Uint8Array(HYPER_TILE);
+        padded.set(tiles[start + j]);
+        shards.push(padded);
+      }
+    }
     const pbase = dataEnd + g * m * HYPER_TILE;
     for (let p = 0; p < m; p++) {
       const s = pbase + p * HYPER_TILE;
@@ -282,7 +387,7 @@ function sealedTiles(
       throw new ReadError("UnrepairableCorruption");
     }
     for (const j of broken) {
-      tiles[start + j] = fixed[j];
+      tiles[start + j] = fixed[j].subarray(0, seal.entries[start + j].length);
       if (bad(start + j)) throw new ReadError("UnrepairableCorruption");
       repaired++;
     }
@@ -468,6 +573,7 @@ function read(data: Uint8Array, rep: Report): void {
     return;
   }
 
+  const packed = !!(h.flags & FLAG_PACKED);
   const seal = findSeal(data);
   let tiles: Uint8Array[];
   let repaired = 0;
@@ -476,6 +582,17 @@ function read(data: Uint8Array, rep: Report): void {
   if (seal) {
     [tiles, repaired, warning, deferred] = sealedTiles(data, seal);
     Object.assign(rep, { is_sealed: true, repaired_tiles: repaired });
+  } else if (packed) {
+    tiles = [];
+    let offset = base;
+    for (let i = 0; i < n; i++) {
+      if (offset + TILE_HEADER > data.length) throw new ReadError("Truncated");
+      const slotLen = packedSlotSize(parseTileHeader(data.subarray(offset, offset + TILE_HEADER)).payload_bytes);
+      if (slotLen === null) throw new ReadError("PayloadTooLarge");
+      if (offset + slotLen > data.length) throw new ReadError("Truncated");
+      tiles.push(data.subarray(offset, offset + slotLen));
+      offset += slotLen;
+    }
   } else {
     if (base + n * HYPER_TILE > data.length) throw new ReadError("Truncated");
     tiles = Array.from({ length: n }, (_, i) => data.subarray(base + i * HYPER_TILE, base + (i + 1) * HYPER_TILE));

@@ -6,11 +6,11 @@ Short definitions with a pointer to the normative text. "TILE-SPEC" is [`docs/sp
 
 | Term | Meaning | Source |
 |---|---|---|
-| **Archive / `.s3a` file** | One file made of a 512-byte file header and then fixed-size tiles, optionally followed by a sealed footer. | TILE-SPEC §2 |
-| **DualFileHeader, slot A / slot B** | The first 512 bytes. Two 64-byte `FileHeader` copies sit at 0..64 and 64..128, and the rest is padding that readers ignore. Each slot has its own CRC32C. A reader uses the valid slot with the higher generation, so a torn commit falls back to the older slot. | TILE-SPEC §2.2, §5, [`durability.md`](durability.md), ADR-0001 |
+| **Archive / `.s3a` file** | One file made of a 512-byte file header and then tiles (128 KiB stride, or packed slab-sized slots when `0x0040` is set), optionally followed by a sealed footer. | TILE-SPEC §2 |
+| **DualFileHeader, slot A / slot B** | The first 512 bytes. Two 64-byte `FileHeader` copies sit at 0..64 and 64..128. Bytes 128..512 are padding that readers ignore unless `FLAG_MANIFEST_SLOTS` (`0x0080`) is set, in which case 128..448 hold NA-19 manifest slots and a pointer. Each slot has its own CRC32C. A reader uses the valid slot with the higher generation, so a torn commit falls back to the older slot. | TILE-SPEC §2.2, §5, [`durability.md`](durability.md), ADR-0001 |
 | **Generation** | Commit counter in the file header. Tiles carry the generation they were committed in. | TILE-SPEC §2.2, §3.1 |
 | **`file_uuid`, self-addressing** | 128-bit file id stored in the header and in every tile header (with `tile_index`). A tile from another file is rejected. Legacy v1.0 tiles with a zero UUID are accepted. | TILE-SPEC §3.6 |
-| **Header flags, tile stride** | Header fields that change how a file is parsed (edge profile, 4/8 KB stride, compact header). An unknown value means the file is rejected. | TILE-SPEC §2.2, ADR-0013 |
+| **Header flags, tile stride** | Header fields that change how a file is parsed (edge profile, 4/8 KB stride, compact header, packed slots `0x0040`, manifest slots `0x0080`). Known bits are `0x00FF`. An unknown value means the file is rejected. | TILE-SPEC §2.2, ADR-0013 |
 | **Addon mask** | Header bitmask of the domain capabilities enabled on the archive (`s3a-cli addon`). | TILE-SPEC §2.2, [`pack-contract.md`](pack-contract.md) |
 
 ## Tiles
