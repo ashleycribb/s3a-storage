@@ -98,7 +98,7 @@ Live archive remains entirely untouched and readable.
 
 ## 5. Crash Outcome Matrix
 
-The following fault-injection scenarios are verified in `tests/durability_crash_harness.rs`:
+The following fault-injection scenarios are verified in `crates/s3a-engine/tests/durability_crash_harness.rs`:
 
 | Scenario | Injected Failure State | Recovery Action | Post-Recovery Guarantees |
 |:---|:---|:---|:---|
