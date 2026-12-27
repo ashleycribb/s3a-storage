@@ -195,7 +195,7 @@ WITH (
 s3a-cli lookup telemetry.s3a L0:T2:R10
 
 # Sift records matching sensor criteria
-s3a-cli get telemetry.s3a 1 101 1000 5000
+s3a telemetry get telemetry.s3a 1 101 1000 5000
 
 # Fuse multi-tile archives
 s3a-cli fuse consolidated.s3a node1.s3a node2.s3a

@@ -26,6 +26,7 @@ Follow [QUICKSTART.md](../QUICKSTART.md).
 ## Other readers and checks
 
 - Independent Python reader: [`readers/python`](../readers/python/README.md).
+- Independent TypeScript reader: [`readers/js`](../readers/js/README.md).
 - Versioned conformance vectors: [`conformance/`](../conformance/README.md).
 
 ## Where to go next
