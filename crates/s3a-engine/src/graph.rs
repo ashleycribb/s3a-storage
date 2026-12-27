@@ -83,11 +83,6 @@ impl GraphIndex {
         self.edges.is_empty()
     }
 
-    /// All edges indexed.
-    pub fn all_edges(&self) -> &[IndexedEdge] {
-        &self.edges
-    }
-
     /// Adds an edge to the in-memory index.
     pub fn add_edge(&mut self, edge: IndexedEdge) {
         let idx = self.edges.len();

@@ -440,13 +440,6 @@ impl ManifestRecoveryStatus {
         }
     }
 
-    pub fn is_recovered(&self) -> bool {
-        matches!(
-            self,
-            ManifestRecoveryStatus::RecoveredToPreviousGeneration { .. }
-        )
-    }
-
     pub fn seal_state(&self) -> Option<ManifestSealState> {
         match self {
             ManifestRecoveryStatus::NotEnabled => None,
@@ -2162,29 +2155,6 @@ impl MmapReader {
             }
         }
         best.map(|(_, _, item)| item)
-    }
-
-    /// Recovers all tiles in the archive, returning the newest valid copy of each tile by sequence.
-    pub fn recover_tiles(&self) -> Vec<(&HyperTileHeader, &[u8])> {
-        let mut by_id: std::collections::BTreeMap<u64, (u32, usize, (&HyperTileHeader, &[u8]))> =
-            std::collections::BTreeMap::new();
-        let count = self.tile_count() as usize;
-        for i in 0..count {
-            if let Ok((header, payload)) = self.try_get_tile(i) {
-                let seq = header.sequence_number;
-                by_id
-                    .entry(header.tile_id)
-                    .and_modify(|(best_seq, best_idx, item)| {
-                        if seq > *best_seq || (seq == *best_seq && i >= *best_idx) {
-                            *best_seq = seq;
-                            *best_idx = i;
-                            *item = (header, payload);
-                        }
-                    })
-                    .or_insert((seq, i, (header, payload)));
-            }
-        }
-        by_id.into_values().map(|(_, _, item)| item).collect()
     }
 
     /// Like [`MmapReader::get_tile`] but reports why a tile was rejected.
@@ -5994,16 +5964,8 @@ impl<'a> QuerySieve<'a> {
         self
     }
 
-    pub fn set_purpose(&mut self, purpose: ConsentPurpose) {
-        self.purpose = Some(purpose);
-    }
-
     pub fn purpose(&self) -> Option<ConsentPurpose> {
         self.purpose
-    }
-
-    pub fn set_now(&mut self, now: u64) {
-        self.now = now;
     }
 
     pub fn now(&self) -> u64 {
