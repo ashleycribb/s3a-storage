@@ -11,7 +11,7 @@ The Clean Pack cleans incoming data **before** it reaches the S3A store, without
    - `changes`: each change lists the field, the value before and after, `rule_id` + `rule_version`, `made_by` (`rule-engine`) and `approved_by` (`rulebook:<version>@sha256:<hash>`).
    - `review_queue`: see below.
    - `cleaned_hash` = SHA-256 of the canonical body, Ed25519-signed by the operator key. The hash contains no timestamps or signer, so **the same raw snapshot and the same rulebook always give the same cleaned hash**.
-4. **Verify.** `clean::verify` recomputes the hash, checks the signature and checks that every record, change and queue entry cites an item in the raw snapshot. `s3a-cli clean verify --rulebook` also replays the cleaning and compares hashes. Both archives also pass the core `s3a-cli verify`.
+4. **Verify.** `clean::verify` recomputes the hash, checks the signature and checks that every record, change and queue entry cites an item in the raw snapshot. `s3a clean verify --rulebook` also replays the cleaning and compares hashes. Both archives also pass the core `s3a verify`.
 
 ## Company rulebook (YAML)
 
@@ -36,7 +36,7 @@ Quarantined rows are left out of the cleaned records. Their raw bytes stay in th
 
 ### Rulebook updates are human-signed
 
-`s3a-cli clean rulebook-sign old.yaml new.yaml --key human.hex --reason ... --out update.json` produces a `RulebookUpdate` that binds `from_sha256`, `to_sha256`, `to_version` and the reason. `rulebook-verify` accepts it only if:
+`s3a clean rulebook-sign old.yaml new.yaml --key human.hex --reason ... --out update.json` produces a `RulebookUpdate` that binds `from_sha256`, `to_sha256`, `to_version` and the reason. `rulebook-verify` accepts it only if:
 - the signer is in the **old** rulebook's `approvers`;
 - the signer is not in `agents`;
 - the version changed;
@@ -45,11 +45,11 @@ Quarantined rows are left out of the cleaned records. Their raw bytes stay in th
 ## CLI
 
 ```
-s3a-cli clean ingest <file>... --rulebook rb.yaml --raw-out raw.s3a --clean-out clean.s3a --key key.hex \
+s3a clean ingest <file>... --rulebook rb.yaml --raw-out raw.s3a --clean-out clean.s3a --key key.hex \
     [--connector file] [--org ..] [--user ..] [--device ..] [--location ..] [--captured-at <unix>]
-s3a-cli clean verify raw.s3a clean.s3a [--rulebook rb.yaml]    # exit 0 ok, 2 failed
-s3a-cli clean queue clean.s3a
-s3a-cli clean rulebook-sign | rulebook-verify ...
+s3a clean verify raw.s3a clean.s3a [--rulebook rb.yaml]    # exit 0 ok, 2 failed
+s3a clean queue clean.s3a
+s3a clean rulebook-sign | rulebook-verify ...
 ```
 
 `key.hex` is a 64-hex-character Ed25519 seed. Keep it out of git.
@@ -61,7 +61,7 @@ s3a-cli clean rulebook-sign | rulebook-verify ...
 - Records are stored as JSON chunked across `RECORD` tiles, not as fixed-size binary records.
 - No connector interface beyond local files yet, and no AI suggestions.
 
-## Duplicate-safe intake (`s3a-cli clean intake`)
+## Duplicate-safe intake (`s3a clean intake`)
 
 `clean intake <file>... --state <dir> --rulebook <rb.yaml> --key <key.hex> [--label-scope S --label L] [--retries N]`
 keeps an append-only, hash-chained, fsynced log at `<dir>/intake.log`. Sealed raws are kept under `<dir>/raw/<raw_snapshot_hash>.s3a` and cleaned versions under `<dir>/clean/<cleaned_hash>.s3a`.

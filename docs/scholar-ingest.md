@@ -46,7 +46,7 @@ To decouple python analytics from low-level binary storage layouts, migration us
   ├── ai_traces.jsonl
   └── workspace.json
                │
-               ▼  Stage 2: Native Rust Ingestion (s3a-cli scholar ingest)
+               ▼  Stage 2: Native Rust Ingestion (s3a scholar ingest)
 [S3A Database Archive (*.s3a)]
   ├── Header Slot 0/1 (addon_mask: 0x0001 [ADDON_EDU])
   └── Hyper-Tiles 10..=15
@@ -65,7 +65,7 @@ python scripts/migrate_and_benchmark_duckdb.py \
 
 ### Stage 2: Ingestion
 ```bash
-s3a-cli scholar ingest scratch/scholar_ingest_v1 scholar_migrated.s3a --fresh
+s3a scholar ingest scratch/scholar_ingest_v1 scholar_migrated.s3a --fresh
 ```
 
 ---
@@ -82,7 +82,7 @@ A portable Scholar Research Snapshot (`.snapshot.s3a` / `*.srs.s3a`) adheres to 
 3. **Hardware CRC32C Validation**:
    - `reader.verify_checksums()` verifies all dual header slots and individual tile payloads before any record is exposed.
 4. **Live Mounting**:
-   - `s3a-cli snapshot intake <snapshot.s3a> --into <live.s3a>` validates the container, activates `ADDON_EDU` on the destination live database, and appends all records into the live database.
+   - `s3a snapshot intake <snapshot.s3a> --into <live.s3a>` validates the container, activates `ADDON_EDU` on the destination live database, and appends all records into the live database.
 
 ---
 
@@ -91,20 +91,20 @@ A portable Scholar Research Snapshot (`.snapshot.s3a` / `*.srs.s3a`) adheres to 
 ### Snapshot Commands
 ```bash
 # Export a snapshot from a live S3A database
-s3a-cli snapshot export <live.s3a> <out.snapshot.s3a> [project_uuid_hex]
+s3a snapshot export <live.s3a> <out.snapshot.s3a> [project_uuid_hex]
 
 # Zero-copy memory-map intake and verification
-s3a-cli snapshot intake <in.snapshot.s3a>
+s3a snapshot intake <in.snapshot.s3a>
 
 # Intake snapshot and mount records into a live database
-s3a-cli snapshot intake <in.snapshot.s3a> --into <live.s3a>
+s3a snapshot intake <in.snapshot.s3a> --into <live.s3a>
 
 # Inspect snapshot manifest, hardware CRC32, capability mask, and tile histogram
-s3a-cli snapshot inspect <snapshot.s3a>
+s3a snapshot inspect <snapshot.s3a>
 ```
 
 ### Ingestion Commands
 ```bash
 # Ingest intermediate NDJSON directory into an S3A archive (idempotent with --fresh)
-s3a-cli scholar ingest <intermediate_dir> <out.s3a> [--fresh]
+s3a scholar ingest <intermediate_dir> <out.s3a> [--fresh]
 ```
