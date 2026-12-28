@@ -123,6 +123,15 @@ jobs:
           python3 conformance/run.py --impl "python3 -m s3a_reader" --level reader conformance/vectors-1.4
           python3 conformance/run.py --impl "python3 -m s3a_reader" --level reader conformance/vectors-1.5
           python3 conformance/run.py --impl "python3 -m s3a_reader" --level reader conformance/vectors-1.6
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: header-flag tests
+        env:
+          PYTHONPATH: readers/python
+        run: |
+          python3 -m pip install pytest==9.2.0
+          python3 -m pytest readers/python/tests/test_header_flags.py
 
   js-reader:
     name: "independent TypeScript reader (Node and Bun, conformance)"
@@ -138,6 +147,8 @@ jobs:
             python3 conformance/run.py --impl /tmp/jsi/node_modules/.bin/s3a-read-js --level reader conformance/vectors-$v
             python3 conformance/run.py --impl "bun /tmp/jsi/node_modules/s3a-reader/dist/cli.js" --level reader conformance/vectors-$v
           done
+      - name: header-flag tests
+        run: node --test readers/js/test/header_flags.test.mjs
 
   python-packages:
     name: "pip-installable packages (s3a-reader, s3a)"
