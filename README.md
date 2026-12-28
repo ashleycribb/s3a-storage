@@ -31,6 +31,7 @@ High-dimensional states, spatiotemporal points, robotics kinematics, and continu
 | **[`s3a-pack-da`](crates/s3a-pack-da)** | Decentralized Data Availability & State Commitments Domain Pack for S3A Database (Tile 6: Rollups, State Roots, KZG) |
 | **[`s3a-pack-ontology`](crates/s3a-pack-ontology)** | S3A Domain Pack for Web Ontologies (OWL), Axiom Grounding, and xAPI Profile Verification (Tiles 16..=17) |
 | **[`s3a-pack-to`](crates/s3a-pack-to)** | S3A Domain Pack for Technical Order and OEM maintenance manual records (Tiles 41..=46, 49..=51, and 52) |
+| **[`s3a-pack-food`](crates/s3a-pack-food)** | S3A Domain Pack for USDA FoodData Central records (Tiles 53..=59) |
 | **[`s3a-can-bridge`](crates/s3a-can-bridge)** | S3A CAN bus bridge: J1939/OBD ingest, fail-closed fault-isolation triggers (Tiles 47..=48) |
 | **[`s3a-wasm-snapshot`](crates/s3a-wasm-snapshot)** | Additive In-Memory WebAssembly Snapshot Engine for Scholar Explorer Web Application & AI Agents |
 | **[`s3a-lrs-server`](crates/s3a-lrs-server)** | S3A xAPI 1.0.3 LRS Server. |

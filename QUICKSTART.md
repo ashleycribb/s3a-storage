@@ -8,9 +8,9 @@ Here is how to install, initialize a vault, import data, query it, and export re
 
 ### Step 1: Install S3A
 
-Using Cargo:
+From a clone of this repository:
 ```bash
-cargo install s3a-cli
+cargo install --path crates/s3a-cli
 ```
 
 Or using the one-line installer:

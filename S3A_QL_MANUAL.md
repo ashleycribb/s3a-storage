@@ -192,13 +192,13 @@ WITH (
 ### 8.1 CLI Integration (`s3a-cli`)
 ```bash
 # Execute direct coordinate address lookup
-s3a-cli lookup telemetry.s3a L0:T2:R10
+s3a lookup telemetry.s3a L0:T2:R10
 
 # Sift records matching sensor criteria
 s3a telemetry get telemetry.s3a 1 101 1000 5000
 
 # Fuse multi-tile archives
-s3a-cli fuse consolidated.s3a node1.s3a node2.s3a
+s3a fuse consolidated.s3a node1.s3a node2.s3a
 ```
 
 ### 8.2 C-ABI Reference (`s3a-cabi`)
@@ -213,7 +213,7 @@ int fuse_status = s3a_fuse_telemetry(inputs, 2, "fused.s3a");
 ```
 
 ### 8.3 REST API & AI Agent Function Calling Console
-The S3A web engine (`s3a-cli serve 8080`) provides a JSON REST API for autonomous AI agents executing S3A-QL queries:
+The S3A web engine (`s3a serve 8080`) provides a JSON REST API for autonomous AI agents executing S3A-QL queries:
 
 ```json
 POST /api/agent/execute

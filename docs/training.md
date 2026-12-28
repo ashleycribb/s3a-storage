@@ -176,14 +176,14 @@ Update `agents/scholar_reviewer.toml` to point at the new fine-tuned model:
 ```toml
 [agent]
 id = "scholar_reviewer"
-name = "Scholar Reviewer Agent"
-system_prompt = "You are an autonomous scientific research reviewer agent."
+name = "Scholar Literature Reviewer"
+system_prompt = "You are an autonomous evidence synthesis agent. Perform existence checks only. Claim judgments must route to ask_human."
 model = "s3a-scholar-v1"
-escalation_model = "meta-llama/Meta-Llama-3.1-70B-Instruct"
+escalation_model = "llama3.3:70b"
 
 [limits]
-max_turns = 15
-max_tool_calls = 30
+max_turns = 12
+max_tool_calls = 25
 timeout_secs = 300
 token_budget = 32000
 
@@ -194,20 +194,19 @@ stuck_detection = 0.80
 escalation = 0.75
 
 [safe_defaults]
-tool_selection = "preflight_check"
+tool_selection = "ask_human"
 trimming = "head_tail_trim"
-stuck_detection = true
+stuck_detection = false
 escalation = false
 
 [tools]
 allowed = [
-  "preflight_check",
-  "openalex_lookup",
-  "crossref_lookup",
-  "retraction_watch_check",
-  "s3a_query",
-  "s3a_write",
-  "ask_human"
+    "s3a_search_library",
+    "s3a_get_synthesis_matrix",
+    "preflight_check",
+    "s3a_export_srs",
+    "s3a_intake_srs",
+    "ask_human"
 ]
 ```
 
