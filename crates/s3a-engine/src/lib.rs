@@ -7038,10 +7038,16 @@ impl S3ACrudEngine {
 
     /// Compact the S3A archive, optionally converting specified row tile types to Columnar tiles.
     pub fn purge_and_compact_with_columnar_opt_in(&self, opt_in_types: &[u32]) -> io::Result<u32> {
+        crate::sealed::ensure_not_sealed_target(&self.file_path)?;
         let temp_path = fsutil::unique_compact_temp_path(&self.file_path);
         let res =
             Compactor::compact_with_columnar_opt_in(&[&self.file_path], &temp_path, opt_in_types);
         if let Err(e) = res {
+            let _ = std::fs::remove_file(&temp_path);
+            return Err(e);
+        }
+        crate::sealed::invoke_pre_replace_test_hook(&self.file_path);
+        if let Err(e) = crate::sealed::ensure_not_sealed_target(&self.file_path) {
             let _ = std::fs::remove_file(&temp_path);
             return Err(e);
         }
@@ -7261,6 +7267,7 @@ impl Compactor {
         opt_in_columnar_types: &[u32],
     ) -> io::Result<u32> {
         let out_ref = output_path.as_ref();
+        crate::sealed::ensure_not_sealed_target(out_ref)?;
 
         match Self::compact_pass(input_paths, out_ref, opt_in_columnar_types) {
             Ok(count) => Ok(count),

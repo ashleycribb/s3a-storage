@@ -2,7 +2,7 @@
 use std::fs::File;
 use std::fs::OpenOptions;
 use std::io::{self, Read, Seek, SeekFrom, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use bytemuck::{bytes_of, cast_slice};
 use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
@@ -24,8 +24,130 @@ use crate::erasure::{invert_matrix, ReedSolomonCodec, GF};
 use crate::{
     compute_header_crc32, compute_manifest_pointer_crc32, compute_manifest_slot_crc32,
     compute_tile_header_crc32, current_time_secs, generate_file_uuid, is_manifest_slots_header,
-    resolve_header_and_manifest, ManifestRecoveryStatus,
+    resolve_header_and_manifest, resolve_manifest_slots, ManifestRecoveryStatus,
 };
+
+/// Typed error returned when an operation attempts to modify, replace, or delete
+/// a sealed (or uninspectable) S3A archive via compaction.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SealedArchiveCompactionRefused {
+    pub path: PathBuf,
+    pub reason: String,
+}
+
+impl std::fmt::Display for SealedArchiveCompactionRefused {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "Compaction refused: sealed archive '{}' cannot be compacted in place ({})",
+            self.path.display(),
+            self.reason
+        )
+    }
+}
+
+impl std::error::Error for SealedArchiveCompactionRefused {}
+
+fn compaction_refused_error(path: &Path, reason: impl Into<String>) -> io::Error {
+    io::Error::new(
+        io::ErrorKind::PermissionDenied,
+        SealedArchiveCompactionRefused {
+            path: path.to_path_buf(),
+            reason: reason.into(),
+        },
+    )
+}
+
+/// Read-only inspection of an existing compaction target/output path.
+/// Missing paths are allowed; existing paths with a v1/v2 seal end cap (even if damaged),
+/// a sealed active NA-19 manifest slot (`MANIFEST_FLAG_SEALED`), or an I/O / header error
+/// fail closed with `SealedArchiveCompactionRefused`.
+pub(crate) fn ensure_not_sealed_target(path: &Path) -> io::Result<()> {
+    match std::fs::symlink_metadata(path) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => {
+            return Err(compaction_refused_error(
+                path,
+                format!("I/O error inspecting target: {}", e),
+            ))
+        }
+        Ok(_) => {}
+    }
+
+    let mut file = File::open(path)
+        .map_err(|e| compaction_refused_error(path, format!("I/O error opening target: {}", e)))?;
+    let file_len = file
+        .metadata()
+        .map_err(|e| compaction_refused_error(path, format!("I/O error reading metadata: {}", e)))?
+        .len();
+
+    if file_len >= (FILE_HEADER_SIZE + SEALED_ENDCAP_SIZE) as u64 {
+        let mut magic = [0u8; 8];
+        file.seek(SeekFrom::Start(file_len - SEALED_ENDCAP_SIZE as u64))
+            .map_err(|e| {
+                compaction_refused_error(path, format!("I/O error seeking end cap: {}", e))
+            })?;
+        file.read_exact(&mut magic).map_err(|e| {
+            compaction_refused_error(path, format!("I/O error reading end cap: {}", e))
+        })?;
+        if magic == SEALED_ENDCAP_MAGIC_V1 {
+            return Err(compaction_refused_error(path, "v1 seal end cap present"));
+        }
+        if magic == SEALED_ENDCAP_MAGIC_V2 {
+            return Err(compaction_refused_error(path, "v2 seal end cap present"));
+        }
+    }
+
+    if file_len >= FILE_HEADER_SIZE as u64 {
+        let mut header_buf = vec![0u8; FILE_HEADER_SIZE];
+        file.seek(SeekFrom::Start(0)).map_err(|e| {
+            compaction_refused_error(path, format!("I/O error seeking header: {}", e))
+        })?;
+        file.read_exact(&mut header_buf).map_err(|e| {
+            compaction_refused_error(path, format!("I/O error reading header: {}", e))
+        })?;
+        if is_manifest_slots_header(&header_buf) {
+            match resolve_manifest_slots(&header_buf) {
+                Ok((slot, _)) => {
+                    if (slot.flags & s3a_core::MANIFEST_FLAG_SEALED) != 0 {
+                        return Err(compaction_refused_error(
+                            path,
+                            "active NA-19 manifest slot has MANIFEST_FLAG_SEALED",
+                        ));
+                    }
+                }
+                Err(e) => {
+                    return Err(compaction_refused_error(
+                        path,
+                        format!("cannot verify manifest seal state: {}", e),
+                    ));
+                }
+            }
+        }
+    }
+
+    Ok(())
+}
+
+std::thread_local! {
+    static PRE_REPLACE_TEST_HOOK: std::cell::RefCell<Option<Box<dyn FnOnce(&Path)>>> =
+        std::cell::RefCell::new(None);
+}
+
+/// Internal test hook invoked immediately before the pre-`atomic_replace` seal recheck.
+#[doc(hidden)]
+pub fn set_pre_replace_seal_hook_for_test(hook: impl FnOnce(&Path) + 'static) {
+    PRE_REPLACE_TEST_HOOK.with(|cell| {
+        *cell.borrow_mut() = Some(Box::new(hook));
+    });
+}
+
+pub(crate) fn invoke_pre_replace_test_hook(path: &Path) {
+    let hook = PRE_REPLACE_TEST_HOOK.with(|cell| cell.borrow_mut().take());
+    if let Some(h) = hook {
+        h(path);
+    }
+}
 
 /// Canonical Markdown specification embedded in sealed archives on request (`--embed-spec`).
 pub const SPEC_MARKDOWN: &str = include_str!("../../../docs/spec/S3A-TILE-SPEC.md");
