@@ -2,7 +2,13 @@
   "schema_version": 1,
   "files": {
     "CHARTER.md": "4b461377d57fac40bc0d134d92fb59fd749463e1e40e7382727045cdb9b7aca5",
-    "s3a_p0.blood": "8a38f87965fd902246222e4366498678e430d607a6bdb54e11b1f21b27c39e20"
+    "s3a_p0.blood": "8a38f87965fd902246222e4366498678e430d607a6bdb54e11b1f21b27c39e20",
+    "s3a_p0_tests.blood": "17b6a0321e3068173bf0e48142dcab47a0dc515157655ee151a567664c5c186e",
+    "fixtures/p0_1_sealed_compaction.json": "0c1d433187d0db097523ae8386fca5886963e21e9405641206ad6d7207092dc0",
+    "fixtures/p0_2_lock_before_destroy_cas.json": "543254928b13974148e7c7867051f2fcaf67ce23dc5a63cabc782734ce6316d0",
+    "fixtures/p0_3_fail_closed_codec.json": "af6fc38f61e78a2f7d0ca1f3bb222ba9f8b397a38b9cf5ad8660293ed73b214e",
+    "fixtures/p0_4_purge_honesty.json": "8060212b58a2d25b30eacc82b1a9d653c89adbeec94be7579c861c2cdd97601a",
+    "fixtures/p0_5_mark_remap_or_refuse.json": "969719c2ad73e7b2a9baba7bf91c491c658938a9d49c9f388c56be4855acd8e2"
   },
   "clauses": {
     "S3A-1": {

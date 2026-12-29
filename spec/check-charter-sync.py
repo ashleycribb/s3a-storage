@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify or update spec/charter-manifest.json against CHARTER.md and s3a_p0.blood."""
+"""Verify or update spec/charter-manifest.json against CHARTER.md, Blood specs, and fixtures."""
 
 from __future__ import annotations
 
@@ -12,6 +12,8 @@ from pathlib import Path
 SPEC_DIR = Path(__file__).resolve().parent
 CHARTER_PATH = SPEC_DIR / "CHARTER.md"
 BLOOD_SPEC_PATH = SPEC_DIR / "s3a_p0.blood"
+BLOOD_TESTS_PATH = SPEC_DIR / "s3a_p0_tests.blood"
+FIXTURES_DIR = SPEC_DIR / "fixtures"
 MANIFEST_PATH = SPEC_DIR / "charter-manifest.json"
 
 CLAUSE_MAPPING = {
@@ -57,13 +59,25 @@ def sha256_file(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def tracked_spec_files() -> dict[str, Path]:
+    files = {
+        "CHARTER.md": CHARTER_PATH,
+        "s3a_p0.blood": BLOOD_SPEC_PATH,
+        "s3a_p0_tests.blood": BLOOD_TESTS_PATH,
+    }
+    for path in sorted(FIXTURES_DIR.glob("*.json")):
+        files[f"fixtures/{path.name}"] = path
+    return files
+
+
+def current_file_hashes() -> dict[str, str]:
+    return {name: sha256_file(path) for name, path in tracked_spec_files().items()}
+
+
 def build_manifest() -> dict:
     return {
         "schema_version": 1,
-        "files": {
-            "CHARTER.md": sha256_file(CHARTER_PATH),
-            "s3a_p0.blood": sha256_file(BLOOD_SPEC_PATH),
-        },
+        "files": current_file_hashes(),
         "clauses": CLAUSE_MAPPING,
     }
 
@@ -73,21 +87,28 @@ def main() -> int:
     parser.add_argument(
         "--update",
         action="store_true",
-        help="Regenerate spec/charter-manifest.json from current CHARTER.md and s3a_p0.blood.",
+        help="Regenerate spec/charter-manifest.json from current CHARTER.md, Blood specs, and fixtures.",
     )
     args = parser.parse_args()
 
-    for required in (CHARTER_PATH, BLOOD_SPEC_PATH):
+    for required in (CHARTER_PATH, BLOOD_SPEC_PATH, BLOOD_TESTS_PATH):
         if not required.is_file():
             print(f"ERROR: missing required spec file: {required}", file=sys.stderr)
             return 2
+    if not FIXTURES_DIR.is_dir():
+        print(f"ERROR: missing required spec directory: {FIXTURES_DIR}", file=sys.stderr)
+        return 2
+    fixture_paths = sorted(FIXTURES_DIR.glob("*.json"))
+    if not fixture_paths:
+        print(f"ERROR: no fixture json files in {FIXTURES_DIR}", file=sys.stderr)
+        return 2
 
     if args.update:
         manifest = build_manifest()
         MANIFEST_PATH.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
         print(f"ok: updated {MANIFEST_PATH.name}")
-        print(f"  CHARTER.md:   {manifest['files']['CHARTER.md']}")
-        print(f"  s3a_p0.blood: {manifest['files']['s3a_p0.blood']}")
+        for name, digest in manifest["files"].items():
+            print(f"  {name}: {digest}")
         return 0
 
     if not MANIFEST_PATH.is_file():
@@ -104,14 +125,12 @@ def main() -> int:
         return 1
 
     recorded_files = recorded.get("files", {})
-    actual_files = {
-        "CHARTER.md": sha256_file(CHARTER_PATH),
-        "s3a_p0.blood": sha256_file(BLOOD_SPEC_PATH),
-    }
+    actual_files = current_file_hashes()
 
     mismatches = []
-    for name, actual_hash in actual_files.items():
+    for name in sorted(set(recorded_files) | set(actual_files)):
         expected_hash = recorded_files.get(name)
+        actual_hash = actual_files.get(name)
         if expected_hash != actual_hash:
             mismatches.append((name, expected_hash, actual_hash))
 
@@ -128,7 +147,7 @@ def main() -> int:
             )
         return 1
 
-    print("ok: charter-manifest.json is in sync with CHARTER.md and s3a_p0.blood")
+    print("ok: charter-manifest.json is in sync with CHARTER.md, Blood specs, and fixtures")
     return 0
 
 
