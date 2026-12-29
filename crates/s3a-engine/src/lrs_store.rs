@@ -5284,3 +5284,7 @@ mod tests {
 #[cfg(test)]
 #[path = "lrs_store_retention_tests_051.rs"]
 mod retention_051_tests;
+
+#[cfg(test)]
+#[path = "retention_crash_isolation_tests.rs"]
+mod retention_crash_isolation_tests;
