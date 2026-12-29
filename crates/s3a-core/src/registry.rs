@@ -819,6 +819,20 @@ pub fn register_core_types(reg: &mut TileTypeRegistry) -> Result<(), RegistryErr
         flags: TileTypeFlags::VARIABLE_PAYLOAD,
     })?;
 
+    // Tile 89: Core Disjoint-Segment Auxiliary Index Tile. No
+    // COPY_THROUGH_COMPACT: compaction drops stale segments explicitly.
+    reg.register(TileTypeDescriptor {
+        tile_type: crate::TileType::AUX_INDEX_SEGMENT,
+        name: "aux_index_segment",
+        owner_pack: "core",
+        lifecycle: TileLifecycle::Active,
+        required_addon: None,
+        record_size: 0,
+        current_layout_version: 1,
+        min_supported_layout_version: 1,
+        flags: TileTypeFlags::VARIABLE_PAYLOAD,
+    })?;
+
     Ok(())
 }
 
