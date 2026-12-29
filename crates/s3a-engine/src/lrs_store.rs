@@ -3490,15 +3490,23 @@ impl LrsStore {
         Ok(purged)
     }
 
-    /// Retention: purges usage statements older than `retention_days` (default 90 days)
-    /// at compaction, marking them with MARK_CONSENT_WITHDRAWN, zeroing raw JSON,
-    /// and storing a signed purge receipt statement.
+    /// Logical retention expiration: marks usage statements older than `retention_days`
+    /// with `MARK_RETENTION_EXPIRED`, replaces the in-memory `raw_json` placeholder,
+    /// and stores an honest purge receipt statement noting that on-disk bytes remain until compacted.
     pub fn purge_and_compact_retention(
         &self,
         retention_days: u64,
         signer_key: &str,
     ) -> Result<CompactionRetentionResult, LrsStoreError> {
-        let cutoff_ms = now_ms().saturating_sub(retention_days * 24 * 60 * 60 * 1000);
+        let retention_ms = retention_days
+            .checked_mul(24 * 60 * 60 * 1000)
+            .ok_or_else(|| {
+                LrsStoreError::InvalidStatement(format!(
+                    "Retention period {} days overflows millisecond timestamp range",
+                    retention_days
+                ))
+            })?;
+        let cutoff_ms = now_ms().saturating_sub(retention_ms);
         let mut target_ids = Vec::new();
 
         {
@@ -3506,7 +3514,7 @@ impl LrsStore {
             let marks = self.statement_marks.read().unwrap();
             for (&id, entry) in stmts.iter() {
                 let mask = marks.get(&id).copied().unwrap_or(0);
-                // Skip if already purged by retention
+                // Skip if already marked expired by retention
                 if (mask & (1 << MARK_RETENTION_EXPIRED)) != 0
                     && entry.raw_json.as_deref() == Some("{\"purged\":true}")
                 {
@@ -3526,13 +3534,12 @@ impl LrsStore {
         let mut receipts = Vec::new();
 
         for id in target_ids {
-            let _ = self.mark_statement(id, MARK_RETENTION_EXPIRED, true, 0);
+            self.mark_statement(id, MARK_RETENTION_EXPIRED, true, 0)?;
 
             {
                 let mut stmts = self.statements.write().unwrap();
-                if let Some(entry) = stmts.get_mut(&id) {
-                    entry.raw_json = Some("{\"purged\":true}".to_string());
-                }
+                let entry = stmts.get_mut(&id).ok_or(LrsStoreError::StatementNotFound)?;
+                entry.raw_json = Some("{\"purged\":true}".to_string());
             }
 
             let target_uuid = u64_pair_to_uuid(id);
@@ -3548,14 +3555,15 @@ impl LrsStore {
                 }},
                 "result": {{
                     "success": true,
-                    "response": "Purged per retention policy (MARK_RETENTION_EXPIRED). Zeroed from storage."
+                    "response": "Marked expired per retention policy (MARK_RETENTION_EXPIRED). Logical expiration only; on-disk data was not erased."
                 }},
                 "context": {{
                     "extensions": {{
                         "https://s3a.local/ext/purge-signer": "{}",
                         "https://s3a.local/ext/retention-days": {},
                         "https://s3a.local/ext/cutoff-ms": {},
-                        "https://s3a.local/ext/purge-reason": "retention_expired"
+                        "https://s3a.local/ext/purge-reason": "retention_expired",
+                        "https://s3a.local/ext/physical-erasure": "not_performed"
                     }}
                 }}
             }}"#,
@@ -3570,7 +3578,7 @@ impl LrsStore {
                 timestamp_ms: now_ms(),
                 signer: signer_key.to_string(),
                 reason: format!(
-                    "Retention policy expired (> {} days, MARK_RETENTION_EXPIRED)",
+                    "Retention policy expired (> {} days, MARK_RETENTION_EXPIRED); logical expiration only; on-disk data was not erased.",
                     retention_days
                 ),
             });
