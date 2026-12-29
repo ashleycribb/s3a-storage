@@ -71,6 +71,7 @@ fn pattern_bytes(len: usize, seed: u8) -> Vec<u8> {
 
 #[test]
 fn batch_commits_all_tiles_in_single_generation_legacy_and_packed() {
+    let _serial = CRASH_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     const UNKNOWN_A: u32 = 62_001;
     const UNKNOWN_B: u32 = 62_002;
     const UNKNOWN_C: u32 = 62_003;
