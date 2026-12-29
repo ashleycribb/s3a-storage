@@ -221,6 +221,16 @@ impl ConcurrentTileWriter {
         writer.write_blob(data, media_tag)
     }
 
+    /// Writes a compact per-tile deletion bitmap (`TileType::DELETION_BITMAP`, Tile 88).
+    pub fn write_deletion_bitmap(&self, bitmap: &s3a_core::DeletionBitmap) -> io::Result<u64> {
+        let mut writer = self
+            .writer
+            .lock()
+            .map_err(|_| io::Error::other("Failed to acquire TileWriter lock"))?;
+        writer.verify_expected_header_cas()?;
+        writer.write_deletion_bitmap(bitmap)
+    }
+
     /// Internal test helper: advances the on-disk header generation through the held handle
     /// without updating the writer's in-memory expected generation.
     #[doc(hidden)]

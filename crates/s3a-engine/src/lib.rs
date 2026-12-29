@@ -1923,6 +1923,32 @@ impl TileWriter {
         })
     }
 
+    /// Writes a compact per-tile deletion bitmap (`TileType::DELETION_BITMAP`, Tile 88).
+    ///
+    /// Refuses sealed archives fail-closed before mutating any state.
+    pub fn write_deletion_bitmap(&mut self, bitmap: &s3a_core::DeletionBitmap) -> io::Result<u64> {
+        if self.unseal_on_write.is_some() {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "Refusing to write deletion bitmap to sealed archive",
+            ));
+        }
+        self.ensure_writable()?;
+        let payload = bitmap
+            .encode()
+            .map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?;
+        let mut hdr = HyperTileHeader::new(0, TileType::DELETION_BITMAP);
+        hdr.record_count = 1;
+        hdr.payload_bytes = u32::try_from(payload.len()).map_err(|_| {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "deletion bitmap payload overflows u32",
+            )
+        })?;
+        hdr.data_crc32 = crc32c::crc32c(&payload);
+        self.write_raw_hyper_tile(&hdr, &payload)
+    }
+
     pub fn write_raw_hyper_tile(
         &mut self,
         header: &HyperTileHeader,
@@ -2595,6 +2621,49 @@ impl MmapReader {
             ));
         }
         Ok(out)
+    }
+
+    /// Loads and unions all deletion bitmaps (`TileType::DELETION_BITMAP`, Tile 88) in the archive.
+    ///
+    /// Fails closed on any CRC32C, decode, or merge mismatch.
+    pub fn read_deletion_bitmaps(
+        &self,
+    ) -> io::Result<std::collections::HashMap<u64, s3a_core::DeletionBitmap>> {
+        let mut map: std::collections::HashMap<u64, s3a_core::DeletionBitmap> =
+            std::collections::HashMap::new();
+        for i in 0..self.tile_count() as usize {
+            let (unverified_hdr, _) = self
+                .try_get_tile_unverified(i)
+                .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e.to_string()))?;
+            if unverified_hdr.tile_type != TileType::DELETION_BITMAP {
+                continue;
+            }
+            let (_hdr, payload) = self
+                .try_get_tile(i)
+                .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e.to_string()))?;
+            let bm = s3a_core::DeletionBitmap::decode(payload)
+                .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+            match map.entry(bm.target_tile_id) {
+                std::collections::hash_map::Entry::Vacant(v) => {
+                    v.insert(bm);
+                }
+                std::collections::hash_map::Entry::Occupied(mut o) => {
+                    o.get_mut()
+                        .merge(&bm)
+                        .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+                }
+            }
+        }
+        Ok(map)
+    }
+
+    /// Loads and unions all deletion bitmaps targeting `target_tile_id`.
+    pub fn read_deletion_bitmap(
+        &self,
+        target_tile_id: u64,
+    ) -> io::Result<Option<s3a_core::DeletionBitmap>> {
+        let mut bitmaps = self.read_deletion_bitmaps()?;
+        Ok(bitmaps.remove(&target_tile_id))
     }
 
     pub fn active_slot(&self) -> usize {
@@ -6997,6 +7066,7 @@ impl<'a> QuerySieve<'a> {
         sensor_id: Option<u32>,
         metric_id: Option<u32>,
     ) -> io::Result<Vec<(TelemetryRecord, S3ACoordinate)>> {
+        let deletion_bitmaps = self.reader.read_deletion_bitmaps()?;
         let tile_count = self.reader.tile_count() as usize;
         let mut all_records: Vec<(TelemetryRecord, S3ACoordinate)> = Vec::new();
 
@@ -7037,7 +7107,11 @@ impl<'a> QuerySieve<'a> {
                     }
 
                     let records = decode_columnar_telemetry(payload)?;
+                    let del_bm = deletion_bitmaps.get(&header.tile_id);
                     for (rec_idx, rec) in records.iter().enumerate() {
+                        if del_bm.is_some_and(|bm| bm.is_deleted(rec_idx as u32)) {
+                            continue;
+                        }
                         if !self.include_hidden
                             && self.is_record_hidden(
                                 header.tile_type,
@@ -7077,7 +7151,11 @@ impl<'a> QuerySieve<'a> {
             }
 
             let records: &[TelemetryRecord] = bytemuck::cast_slice(payload);
+            let del_bm = deletion_bitmaps.get(&header.tile_id);
             for (rec_idx, rec) in records.iter().enumerate() {
+                if del_bm.is_some_and(|bm| bm.is_deleted(rec_idx as u32)) {
+                    continue;
+                }
                 if !self.include_hidden
                     && self.is_record_hidden(header.tile_type, header.tile_id, rec_idx as u32)
                 {
@@ -7124,6 +7202,10 @@ impl<'a> QuerySieve<'a> {
         sensor_id: Option<u32>,
         metric_id: Option<u32>,
     ) -> Vec<(TelemetryRecord, S3ACoordinate)> {
+        let deletion_bitmaps = self
+            .reader
+            .read_deletion_bitmaps()
+            .expect("corrupt deletion bitmap tile");
         let candidate_tiles = bvh.sift_time(min_ts, max_ts);
         let mut all_records: Vec<(TelemetryRecord, S3ACoordinate)> = Vec::new();
 
@@ -7138,7 +7220,11 @@ impl<'a> QuerySieve<'a> {
             }
 
             let records: &[TelemetryRecord] = bytemuck::cast_slice(payload);
+            let del_bm = deletion_bitmaps.get(&header.tile_id);
             for (rec_idx, rec) in records.iter().enumerate() {
+                if del_bm.is_some_and(|bm| bm.is_deleted(rec_idx as u32)) {
+                    continue;
+                }
                 if !self.include_hidden
                     && self.is_record_hidden(header.tile_type, header.tile_id, rec_idx as u32)
                 {
@@ -8159,6 +8245,12 @@ impl Compactor {
         let mut input_marks: Vec<(usize, MarkRecord)> = Vec::new();
         let mut input_consent_records: Vec<(usize, ConsentRecord)> = Vec::new();
         let mut input_erasure_records: Vec<(usize, ErasureRecord)> = Vec::new();
+        let mut input_deletion_bitmaps: std::collections::HashMap<
+            (usize, u64),
+            s3a_core::DeletionBitmap,
+        > = std::collections::HashMap::new();
+        let mut input_pos_to_tile_id: std::collections::HashMap<(usize, usize), u64> =
+            std::collections::HashMap::new();
         let mut about_trailer: Option<Vec<u8>> = None;
         let mut custom_schemas_map: std::collections::HashMap<u32, SchemaTypeDefinition> =
             std::collections::HashMap::new();
@@ -8186,6 +8278,7 @@ impl Compactor {
                     preflight.verify_and_register_tile(input_path, gen, i, header, payload)?;
 
                     if header.tile_type == TileType::TELEMETRY {
+                        input_pos_to_tile_id.insert((input_idx, i), header.tile_id);
                         let records: &[TelemetryRecord] = bytemuck::cast_slice(payload);
                         let rc = records.len() as u32;
                         input_tiles_by_type_id
@@ -8254,7 +8347,21 @@ impl Compactor {
                         for e in erasures {
                             input_erasure_records.push((input_idx, *e));
                         }
+                    } else if header.tile_type == TileType::DELETION_BITMAP {
+                        let bm = s3a_core::DeletionBitmap::decode(payload)
+                            .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+                        match input_deletion_bitmaps.entry((input_idx, bm.target_tile_id)) {
+                            std::collections::hash_map::Entry::Vacant(v) => {
+                                v.insert(bm);
+                            }
+                            std::collections::hash_map::Entry::Occupied(mut o) => {
+                                o.get_mut()
+                                    .merge(&bm)
+                                    .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+                            }
+                        }
                     } else if header.tile_type == TileType::COLUMNAR {
+                        input_pos_to_tile_id.insert((input_idx, i), header.tile_id);
                         let view =
                             crate::validate_columnar_hyper_tile(header, payload).map_err(|e| {
                                 io::Error::new(
@@ -8537,6 +8644,10 @@ impl Compactor {
             let is_erased = input_erasure_records
                 .iter()
                 .any(|(_, e)| e.erased_record_hash == rec_hash);
+            let is_bitmap_deleted = input_pos_to_tile_id
+                .get(&(orig_inp, orig_pos))
+                .and_then(|tid| input_deletion_bitmaps.get(&(orig_inp, *tid)))
+                .is_some_and(|bm| bm.is_deleted(orig_idx));
 
             if is_erased && under_hold {
                 return Err(io::Error::new(
@@ -8545,7 +8656,7 @@ impl Compactor {
                 ));
             }
 
-            if rec.is_tombstone() || is_erased {
+            if rec.is_tombstone() || is_erased || is_bitmap_deleted {
                 if under_hold {
                     telemetry_map.entry(key).or_default().push((rec, origin)); // Retain under legal hold!
                 } else {
@@ -8769,6 +8880,12 @@ impl Compactor {
             output_tile_types.insert(header.tile_type);
             let new_tile_id = writer.write_copy_through_tile(&header, &payload, erased)?;
             copy_tile_remap.insert((input_idx, tile_pos), (header.tile_type, new_tile_id));
+            if let Some(bm) = input_deletion_bitmaps.get(&(input_idx, header.tile_id)) {
+                let mut remapped = bm.clone();
+                remapped.target_tile_id = new_tile_id;
+                output_tile_types.insert(TileType::DELETION_BITMAP);
+                writer.write_deletion_bitmap(&remapped)?;
+            }
 
             if header.record_count > 0 && header.payload_bytes > 0 {
                 let rec_size = header.payload_bytes as usize / header.record_count as usize;
