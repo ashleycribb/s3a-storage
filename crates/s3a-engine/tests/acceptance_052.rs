@@ -8,9 +8,7 @@ use s3a_core::{
     MARK_TARGET_ALL_RECORDS,
 };
 use s3a_engine::lrs_store::LrsStore;
-use s3a_engine::{
-    compute_tile_header_crc32, Compactor, MmapReader, QuerySieve, TileWriter,
-};
+use s3a_engine::{compute_tile_header_crc32, Compactor, MmapReader, QuerySieve, TileWriter};
 
 struct TempDirGuard {
     path: PathBuf,
@@ -76,11 +74,29 @@ fn marks_follow_sorted_records() {
     // Mark (tid1, index 1 -> sensor 13, ts=1000) as LEGAL_HOLD
     write_mark(
         &mut writer,
-        MarkRecord::new(TileType::TELEMETRY, tid0, 0, 100, MARK_QUARANTINE, MARK_SET, 1, 11),
+        MarkRecord::new(
+            TileType::TELEMETRY,
+            tid0,
+            0,
+            100,
+            MARK_QUARANTINE,
+            MARK_SET,
+            1,
+            11,
+        ),
     );
     write_mark(
         &mut writer,
-        MarkRecord::new(TileType::TELEMETRY, tid1, 1, 101, MARK_LEGAL_HOLD, MARK_SET, 2, 22),
+        MarkRecord::new(
+            TileType::TELEMETRY,
+            tid1,
+            1,
+            101,
+            MARK_LEGAL_HOLD,
+            MARK_SET,
+            2,
+            22,
+        ),
     );
     drop(writer);
 
@@ -101,10 +117,30 @@ fn marks_follow_sorted_records() {
     let all = sieve_all.query_telemetry_with_coords(0, u64::MAX, None, None);
     assert_eq!(all.len(), 4);
     for (rec, coord) in &all {
-        let q = sieve.is_marked(TileType::TELEMETRY, coord.tile_id as u64 + 1, coord.record_offset, MARK_QUARANTINE);
-        let h = sieve.is_marked(TileType::TELEMETRY, coord.tile_id as u64 + 1, coord.record_offset, MARK_LEGAL_HOLD);
-        assert_eq!(q, rec.sensor_id == 10, "quarantine mismatch for sensor {}", rec.sensor_id);
-        assert_eq!(h, rec.sensor_id == 13, "legal_hold mismatch for sensor {}", rec.sensor_id);
+        let q = sieve.is_marked(
+            TileType::TELEMETRY,
+            coord.tile_id as u64 + 1,
+            coord.record_offset,
+            MARK_QUARANTINE,
+        );
+        let h = sieve.is_marked(
+            TileType::TELEMETRY,
+            coord.tile_id as u64 + 1,
+            coord.record_offset,
+            MARK_LEGAL_HOLD,
+        );
+        assert_eq!(
+            q,
+            rec.sensor_id == 10,
+            "quarantine mismatch for sensor {}",
+            rec.sensor_id
+        );
+        assert_eq!(
+            h,
+            rec.sensor_id == 13,
+            "legal_hold mismatch for sensor {}",
+            rec.sensor_id
+        );
     }
 }
 
@@ -133,11 +169,29 @@ fn marks_across_output_chunks() {
         // Mark record 0 (first chunk) and record 5 of second tile (second chunk)
         write_mark(
             &mut w1,
-            MarkRecord::new(TileType::TELEMETRY, tid1_a, 0, 1, MARK_QUARANTINE, MARK_SET, 1, 1),
+            MarkRecord::new(
+                TileType::TELEMETRY,
+                tid1_a,
+                0,
+                1,
+                MARK_QUARANTINE,
+                MARK_SET,
+                1,
+                1,
+            ),
         );
         write_mark(
             &mut w1,
-            MarkRecord::new(TileType::TELEMETRY, tid1_b, 5, 2, MARK_QUARANTINE, MARK_SET, 2, 2),
+            MarkRecord::new(
+                TileType::TELEMETRY,
+                tid1_b,
+                5,
+                2,
+                MARK_QUARANTINE,
+                MARK_SET,
+                2,
+                2,
+            ),
         );
         drop(w1);
 
@@ -179,8 +233,12 @@ fn marks_across_output_chunks() {
             "use_columnar={}: wrong visible count",
             use_columnar
         );
-        assert!(!vis.iter().any(|r| r.sensor_id == 100 || r.sensor_id == 100 + (cap + 5) as u32));
-        assert!(!vis.iter().any(|r| r.sensor_id == 9001 || r.sensor_id == 9002));
+        assert!(!vis
+            .iter()
+            .any(|r| r.sensor_id == 100 || r.sensor_id == 100 + (cap + 5) as u32));
+        assert!(!vis
+            .iter()
+            .any(|r| r.sensor_id == 9001 || r.sensor_id == 9002));
         assert!(vis.iter().any(|r| r.sensor_id == 101));
     }
 }
@@ -221,11 +279,29 @@ fn marks_preserve_overrides_and_removed_records() {
     );
     write_mark(
         &mut writer,
-        MarkRecord::new(TileType::TELEMETRY, tid, 0, 2, MARK_QUARANTINE, MARK_CLEAR, 2, 1),
+        MarkRecord::new(
+            TileType::TELEMETRY,
+            tid,
+            0,
+            2,
+            MARK_QUARANTINE,
+            MARK_CLEAR,
+            2,
+            1,
+        ),
     );
     write_mark(
         &mut writer,
-        MarkRecord::new(TileType::TELEMETRY, tid, 2, 3, MARK_LEGAL_HOLD, MARK_SET, 3, 1),
+        MarkRecord::new(
+            TileType::TELEMETRY,
+            tid,
+            2,
+            3,
+            MARK_LEGAL_HOLD,
+            MARK_SET,
+            3,
+            1,
+        ),
     );
 
     // Also embedding tile with 1 marked record
@@ -246,7 +322,16 @@ fn marks_preserve_overrides_and_removed_records() {
         .unwrap();
     write_mark(
         &mut writer,
-        MarkRecord::new(TileType::EMBEDDING, emb_tid, 1, 4, MARK_QUARANTINE, MARK_SET, 4, 1),
+        MarkRecord::new(
+            TileType::EMBEDDING,
+            emb_tid,
+            1,
+            4,
+            MARK_QUARANTINE,
+            MARK_SET,
+            4,
+            1,
+        ),
     );
     drop(writer);
 
@@ -313,7 +398,10 @@ fn marks_copy_through_and_multiple_inputs() {
         .filter(|m| m.target_tile_type == custom_type)
         .collect();
     assert_eq!(custom_marks.len(), 2);
-    assert_ne!(custom_marks[0].target_tile_id, custom_marks[1].target_tile_id);
+    assert_ne!(
+        custom_marks[0].target_tile_id,
+        custom_marks[1].target_tile_id
+    );
 }
 
 #[test]
@@ -342,12 +430,8 @@ fn logical_lrs_marks_survive() {
         let store = LrsStore::open_or_create(&in_path).unwrap();
         id1 = store.store_statement(&s1, &[]).unwrap();
         id2 = store.store_statement(&s2, &[]).unwrap();
-        store
-            .mark_statement(id1, MARK_LEGAL_HOLD, true, 0)
-            .unwrap();
-        store
-            .mark_statement(id2, MARK_QUARANTINE, true, 0)
-            .unwrap();
+        store.mark_statement(id1, MARK_LEGAL_HOLD, true, 0).unwrap();
+        store.mark_statement(id2, MARK_QUARANTINE, true, 0).unwrap();
     }
 
     Compactor::compact(&[&in_path], &out_path).unwrap();
@@ -368,16 +452,34 @@ fn unmappable_mark_refuses() {
         let in_p = guard.path.join("missing_tile.s3a");
         let out_p = guard.path.join("missing_tile_out.s3a");
         let mut w = TileWriter::create(&in_p).unwrap();
-        w.write_hyper_tile(TileType::TELEMETRY, &[tel(10, 1, 1.0, 0)], Some(&[10]), None)
-            .unwrap();
+        w.write_hyper_tile(
+            TileType::TELEMETRY,
+            &[tel(10, 1, 1.0, 0)],
+            Some(&[10]),
+            None,
+        )
+        .unwrap();
         write_mark(
             &mut w,
-            MarkRecord::new(TileType::TELEMETRY, 999, 0, 1, MARK_QUARANTINE, MARK_SET, 1, 1),
+            MarkRecord::new(
+                TileType::TELEMETRY,
+                999,
+                0,
+                1,
+                MARK_QUARANTINE,
+                MARK_SET,
+                1,
+                1,
+            ),
         );
         drop(w);
         let before = std::fs::read(&in_p).unwrap();
         let err = Compactor::compact(&[&in_p], &out_p).expect_err("missing tile must refuse");
-        assert!(err.to_string().starts_with("Compaction refused:"), "got: {}", err);
+        assert!(
+            err.to_string().starts_with("Compaction refused:"),
+            "got: {}",
+            err
+        );
         assert_eq!(std::fs::read(&in_p).unwrap(), before);
         assert!(!out_p.exists());
     }
@@ -388,15 +490,33 @@ fn unmappable_mark_refuses() {
         let out_p = guard.path.join("oob_idx_out.s3a");
         let mut w = TileWriter::create(&in_p).unwrap();
         let tid = w
-            .write_hyper_tile(TileType::TELEMETRY, &[tel(10, 1, 1.0, 0)], Some(&[10]), None)
+            .write_hyper_tile(
+                TileType::TELEMETRY,
+                &[tel(10, 1, 1.0, 0)],
+                Some(&[10]),
+                None,
+            )
             .unwrap();
         write_mark(
             &mut w,
-            MarkRecord::new(TileType::TELEMETRY, tid, 5, 1, MARK_QUARANTINE, MARK_SET, 1, 1),
+            MarkRecord::new(
+                TileType::TELEMETRY,
+                tid,
+                5,
+                1,
+                MARK_QUARANTINE,
+                MARK_SET,
+                1,
+                1,
+            ),
         );
         drop(w);
         let err = Compactor::compact(&[&in_p], &out_p).expect_err("OOB index must refuse");
-        assert!(err.to_string().starts_with("Compaction refused:"), "got: {}", err);
+        assert!(
+            err.to_string().starts_with("Compaction refused:"),
+            "got: {}",
+            err
+        );
     }
 
     // 3. Wrong tile type
@@ -405,15 +525,33 @@ fn unmappable_mark_refuses() {
         let out_p = guard.path.join("wrong_type_out.s3a");
         let mut w = TileWriter::create(&in_p).unwrap();
         let tid = w
-            .write_hyper_tile(TileType::TELEMETRY, &[tel(10, 1, 1.0, 0)], Some(&[10]), None)
+            .write_hyper_tile(
+                TileType::TELEMETRY,
+                &[tel(10, 1, 1.0, 0)],
+                Some(&[10]),
+                None,
+            )
             .unwrap();
         write_mark(
             &mut w,
-            MarkRecord::new(TileType::EMBEDDING, tid, 0, 1, MARK_QUARANTINE, MARK_SET, 1, 1),
+            MarkRecord::new(
+                TileType::EMBEDDING,
+                tid,
+                0,
+                1,
+                MARK_QUARANTINE,
+                MARK_SET,
+                1,
+                1,
+            ),
         );
         drop(w);
         let err = Compactor::compact(&[&in_p], &out_p).expect_err("wrong type must refuse");
-        assert!(err.to_string().starts_with("Compaction refused:"), "got: {}", err);
+        assert!(
+            err.to_string().starts_with("Compaction refused:"),
+            "got: {}",
+            err
+        );
     }
 }
 
@@ -436,7 +574,16 @@ fn different_marked_archives_differ() {
         .unwrap();
     write_mark(
         &mut wa,
-        MarkRecord::new(TileType::TELEMETRY, tid_a, 0, 1, MARK_QUARANTINE, MARK_SET, 1, 1),
+        MarkRecord::new(
+            TileType::TELEMETRY,
+            tid_a,
+            0,
+            1,
+            MARK_QUARANTINE,
+            MARK_SET,
+            1,
+            1,
+        ),
     );
     drop(wa);
 
@@ -451,7 +598,16 @@ fn different_marked_archives_differ() {
         .unwrap();
     write_mark(
         &mut wb,
-        MarkRecord::new(TileType::TELEMETRY, tid_b, 1, 1, MARK_QUARANTINE, MARK_SET, 1, 1),
+        MarkRecord::new(
+            TileType::TELEMETRY,
+            tid_b,
+            1,
+            1,
+            MARK_QUARANTINE,
+            MARK_SET,
+            1,
+            1,
+        ),
     );
     drop(wb);
 
