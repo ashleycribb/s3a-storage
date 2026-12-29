@@ -431,6 +431,7 @@ fn logical_lrs_marks_survive() {
         id1 = store.store_statement(&s1, &[]).unwrap();
         id2 = store.store_statement(&s2, &[]).unwrap();
         store.mark_statement(id1, MARK_LEGAL_HOLD, true, 0).unwrap();
+        store.mark_statement(id2, MARK_LEGAL_HOLD, true, 0).unwrap();
         store.mark_statement(id2, MARK_QUARANTINE, true, 0).unwrap();
     }
 
@@ -439,8 +440,8 @@ fn logical_lrs_marks_survive() {
     let reopened = LrsStore::open_or_create(&out_path).unwrap();
     assert!(reopened.has_mark(&id1, MARK_LEGAL_HOLD));
     assert!(!reopened.has_mark(&id1, MARK_QUARANTINE));
+    assert!(reopened.has_mark(&id2, MARK_LEGAL_HOLD));
     assert!(reopened.has_mark(&id2, MARK_QUARANTINE));
-    assert!(!reopened.has_mark(&id2, MARK_LEGAL_HOLD));
 }
 
 #[test]
