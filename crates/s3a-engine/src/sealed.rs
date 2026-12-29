@@ -1,4 +1,3 @@
-#[cfg(not(target_arch = "wasm32"))]
 use std::fs::File;
 use std::fs::OpenOptions;
 use std::io::{self, Read, Seek, SeekFrom, Write};
