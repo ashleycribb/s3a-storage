@@ -5272,3 +5272,7 @@ mod tests {
         assert!(other_body.contains("other_device_5555"));
     }
 }
+
+#[cfg(test)]
+#[path = "lrs_store_retention_tests_051.rs"]
+mod retention_051_tests;
