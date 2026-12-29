@@ -1,0 +1,437 @@
+// NA-48/49 Blood spec — 5 P0 invariants.
+// Base P0-1 from Muse's blood-test-dec28 spec/s3a_p0.blood; P0-2..P0-5
+// completed from the inline spec comments; Statechart + Named impls added
+// for witness trace rendering.
+namespace s3a.p0
+
+type CodecId = u8 where self <= 3
+type Generation = u64 where self >= 1
+type HumanName = str where self.len() > 0
+
+// ---- P0-1 sealed-compaction (claims L3-21, L3-33) ----
+@derive(Eq, Ord, Hash, Copy, verify.Statechart)
+pub struct SealState {
+    pub exists: bool,
+    pub sealed: bool,
+    pub manifest: bool,
+    pub root: bool,
+    pub ever_sealed: bool,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum SealAct { Create, Append, Seal, Compact, DaemonCompact, ResealCompact }
+
+@derive(Copy)
+pub struct SealModel { pub bug: bool }  // bug: compact drops manifest/root, unseals
+
+impl verify.Named<SealAct> for SealModel {
+    fn action_name(_m: Self, a: SealAct) -> str {
+        match a {
+            SealAct.Create => "create",
+            SealAct.Append => "append",
+            SealAct.Seal => "seal",
+            SealAct.Compact => "compact",
+            SealAct.DaemonCompact => "daemon_compact",
+            SealAct.ResealCompact => "reseal_compact",
+        }
+    }
+}
+
+pub fn seal_step(bug: bool, s: SealState, a: SealAct) -> Option<SealState> {
+    match (a) {
+        SealAct.Create => Option.Some { value: SealState { exists: true, sealed: false, manifest: false, root: false, ever_sealed: false } },
+        SealAct.Append => Option.Some { value: s },
+        SealAct.Seal => Option.Some { value: SealState { exists: true, sealed: true, manifest: true, root: true, ever_sealed: true } },
+        SealAct.Compact => seal_compact(bug, s),
+        SealAct.DaemonCompact => seal_compact(bug, s),
+        SealAct.ResealCompact => Option.Some { value: SealState { exists: s.exists, sealed: s.sealed, manifest: s.manifest, root: s.root, ever_sealed: s.ever_sealed } },
+    }
+}
+
+pub fn seal_compact(bug: bool, s: SealState) -> Option<SealState> {
+    if s.sealed && bug {
+        Option.Some { value: SealState { exists: true, sealed: false, manifest: false, root: false, ever_sealed: true } }
+    } else if s.sealed {
+        Option.None  // refuse: compaction never silently unseals
+    } else {
+        Option.Some { value: s }
+    }
+}
+
+pub fn seal_check(s: SealState, mut broken: Vec<verify.FailureId>) {
+    if s.sealed && !(s.manifest && s.root) {
+        broken.push(verify.FailureId.invariant("seal", verify.FailureKind.Custom("sealed-without-manifest-root")))
+    }
+    if s.ever_sealed && !s.sealed {
+        broken.push(verify.FailureId.invariant("seal", verify.FailureKind.Custom("silently-unsealed")))
+    }
+}
+
+impl verify.Model<SealState, SealAct> for SealModel {
+    fn init(_m: Self, mut out: Vec<SealState>) {
+        out.push(SealState { exists: false, sealed: false, manifest: false, root: false, ever_sealed: false })
+    }
+    fn actions(_m: Self, s: SealState, mut out: Vec<SealAct>) {
+        if !s.exists { out.push(SealAct.Create) }
+        if s.exists && !s.sealed { out.push(SealAct.Append); out.push(SealAct.Seal) }
+        if s.exists { out.push(SealAct.Compact); out.push(SealAct.DaemonCompact); out.push(SealAct.ResealCompact) }
+    }
+    fn step(m: Self, s: SealState, a: SealAct) -> Option<SealState> { seal_step(m.bug, s, a) }
+    fn check(_m: Self, s: SealState, mut broken: Vec<verify.FailureId>) { seal_check(s, mut broken) }
+}
+
+// ---- P0-2 lock-before-destroy + generation CAS (L2-28, L2-29) ----
+// State: exists, intact, lock (0 none, 1 A, 2 B), gen, destroyed, stale_commit.
+// Correct: create only by lock holder; commit requires expected == gen.
+// Mutant: create truncates before lock; stale commit accepted (no CAS).
+@derive(Eq, Ord, Hash, Copy, verify.Statechart)
+pub struct LockState {
+    pub exists: bool,
+    pub intact: bool,
+    pub lock: u8,
+    pub gen: u64,
+    pub destroyed: bool,
+    pub stale_commit: bool,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum LockAct {
+    AcquireA,
+    AcquireB,
+    ReleaseA,
+    ReleaseB,
+    CreateA,
+    CreateB,
+    CommitA { expected: u64 },
+}
+
+@derive(Copy)
+pub struct LockModel { pub bug: bool }
+
+impl verify.Named<LockAct> for LockModel {
+    fn action_name(_m: Self, a: LockAct) -> str {
+        match a {
+            LockAct.AcquireA => "acquire_a",
+            LockAct.AcquireB => "acquire_b",
+            LockAct.ReleaseA => "release_a",
+            LockAct.ReleaseB => "release_b",
+            LockAct.CreateA => "create_a",
+            LockAct.CreateB => "create_b",
+            LockAct.CommitA { expected } => "commit_a(exp=${expected})",
+        }
+    }
+}
+
+pub fn lock_create(bug: bool, s: LockState, caller: u8) -> Option<LockState> {
+    if s.lock == caller {
+        Option.Some { value: LockState { exists: true, intact: true, lock: s.lock, gen: s.gen + 1, destroyed: s.destroyed, stale_commit: s.stale_commit } }
+    } else if bug && s.exists && s.intact {
+        // Mutant: truncates/destroys existing intact store before acquiring lock
+        Option.Some { value: LockState { exists: true, intact: false, lock: s.lock, gen: s.gen + 1, destroyed: true, stale_commit: s.stale_commit } }
+    } else {
+        Option.None
+    }
+}
+
+pub fn lock_commit(bug: bool, s: LockState, expected: u64) -> Option<LockState> {
+    if s.lock != 1 {
+        return Option.None
+    }
+    if expected == s.gen {
+        Option.Some { value: LockState { exists: s.exists, intact: s.intact, lock: s.lock, gen: s.gen + 1, destroyed: s.destroyed, stale_commit: s.stale_commit } }
+    } else if bug {
+        // Mutant: accepts stale expected generation without CAS check
+        Option.Some { value: LockState { exists: s.exists, intact: s.intact, lock: s.lock, gen: s.gen + 1, destroyed: s.destroyed, stale_commit: true } }
+    } else {
+        Option.None
+    }
+}
+
+impl verify.Model<LockState, LockAct> for LockModel {
+    fn init(_m: Self, mut out: Vec<LockState>) {
+        out.push(LockState { exists: true, intact: true, lock: 0, gen: 1, destroyed: false, stale_commit: false })
+    }
+    fn actions(_m: Self, s: LockState, mut out: Vec<LockAct>) {
+        if s.lock == 0 {
+            out.push(LockAct.AcquireA)
+            out.push(LockAct.AcquireB)
+        }
+        if s.lock == 1 {
+            out.push(LockAct.ReleaseA)
+            out.push(LockAct.CommitA { expected: 1 })
+            if s.gen > 1 { out.push(LockAct.CommitA { expected: s.gen }) }
+        }
+        if s.lock == 2 {
+            out.push(LockAct.ReleaseB)
+        }
+        out.push(LockAct.CreateA)
+        out.push(LockAct.CreateB)
+    }
+    fn step(m: Self, s: LockState, a: LockAct) -> Option<LockState> {
+        match a {
+            LockAct.AcquireA => if s.lock == 0 { Option.Some { value: LockState { exists: s.exists, intact: s.intact, lock: 1, gen: s.gen, destroyed: s.destroyed, stale_commit: s.stale_commit } } } else { Option.None },
+            LockAct.AcquireB => if s.lock == 0 { Option.Some { value: LockState { exists: s.exists, intact: s.intact, lock: 2, gen: s.gen, destroyed: s.destroyed, stale_commit: s.stale_commit } } } else { Option.None },
+            LockAct.ReleaseA => if s.lock == 1 { Option.Some { value: LockState { exists: s.exists, intact: s.intact, lock: 0, gen: s.gen, destroyed: s.destroyed, stale_commit: s.stale_commit } } } else { Option.None },
+            LockAct.ReleaseB => if s.lock == 2 { Option.Some { value: LockState { exists: s.exists, intact: s.intact, lock: 0, gen: s.gen, destroyed: s.destroyed, stale_commit: s.stale_commit } } } else { Option.None },
+            LockAct.CreateA => if s.gen < 4 { lock_create(m.bug, s, 1) } else { Option.None },
+            LockAct.CreateB => if s.gen < 4 { lock_create(m.bug, s, 2) } else { Option.None },
+            LockAct.CommitA { expected } => if s.gen < 4 { lock_commit(m.bug, s, expected) } else { Option.None },
+        }
+    }
+    fn check(_m: Self, s: LockState, mut broken: Vec<verify.FailureId>) {
+        if s.destroyed {
+            broken.push(verify.FailureId.invariant("lock_destroy", verify.FailureKind.Custom("destroy-without-lock")))
+        }
+        if s.stale_commit {
+            broken.push(verify.FailureId.invariant("cas", verify.FailureKind.Custom("stale-generation-commit")))
+        }
+    }
+}
+
+// ---- P0-3 fail-closed codec (L1-30) ----
+// CodecId refinement above; decode fails { UnknownCodec }, no raw default.
+// Mutant: unknown codec id reads payload as raw.
+@derive(Eq, Ord, Hash, Copy, verify.Statechart)
+pub struct CodecState {
+    pub has_payload: bool,
+    pub codec_id: u8,
+    pub decoded_raw: bool,
+    pub rejected: bool,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum CodecAct { WriteKnown, WriteUnknown, Decode }
+
+@derive(Copy)
+pub struct CodecModel { pub bug: bool }
+
+impl verify.Named<CodecAct> for CodecModel {
+    fn action_name(_m: Self, a: CodecAct) -> str {
+        match a {
+            CodecAct.WriteKnown => "write_known(1)",
+            CodecAct.WriteUnknown => "write_unknown(99)",
+            CodecAct.Decode => "decode",
+        }
+    }
+}
+
+impl verify.Model<CodecState, CodecAct> for CodecModel {
+    fn init(_m: Self, mut out: Vec<CodecState>) {
+        out.push(CodecState { has_payload: false, codec_id: 0, decoded_raw: false, rejected: false })
+    }
+    fn actions(_m: Self, s: CodecState, mut out: Vec<CodecAct>) {
+        out.push(CodecAct.WriteKnown)
+        out.push(CodecAct.WriteUnknown)
+        if s.has_payload {
+            out.push(CodecAct.Decode)
+        }
+    }
+    fn step(m: Self, s: CodecState, a: CodecAct) -> Option<CodecState> {
+        match a {
+            CodecAct.WriteKnown => Option.Some { value: CodecState { has_payload: true, codec_id: 1, decoded_raw: false, rejected: false } },
+            CodecAct.WriteUnknown => Option.Some { value: CodecState { has_payload: true, codec_id: 99, decoded_raw: false, rejected: false } },
+            CodecAct.Decode => {
+                if s.codec_id <= 3 {
+                    Option.Some { value: CodecState { has_payload: s.has_payload, codec_id: s.codec_id, decoded_raw: false, rejected: false } }
+                } else if m.bug {
+                    // Mutant: unknown codec id falls back to reading payload as raw
+                    Option.Some { value: CodecState { has_payload: s.has_payload, codec_id: s.codec_id, decoded_raw: true, rejected: false } }
+                } else {
+                    // Fail closed: UnknownCodec
+                    Option.Some { value: CodecState { has_payload: s.has_payload, codec_id: s.codec_id, decoded_raw: false, rejected: true } }
+                }
+            },
+        }
+    }
+    fn check(_m: Self, s: CodecState, mut broken: Vec<verify.FailureId>) {
+        if s.codec_id > 3 && s.decoded_raw {
+            broken.push(verify.FailureId.invariant("codec", verify.FailureKind.Custom("unknown-codec-raw-fallback")))
+        }
+    }
+}
+
+// ---- P0-4 purge honesty (L3-26) ----
+// enum PurgeOutcome { ZeroedOnDisk, MarkedOnly, CacheOnly }
+// ensures { r => r.claim == r.outcome }; Receipt(Zeroed) => disk bytes == 0.
+// Mutant: cache-only zero, receipt claims ZeroedOnDisk.
+@derive(Eq, Ord, Hash, Copy, verify.Statechart)
+pub enum PurgeOutcome { None, ZeroedOnDisk, MarkedOnly, CacheOnly }
+
+@derive(Eq, Ord, Hash, Copy, verify.Statechart)
+pub struct PurgeState {
+    pub purged: bool,
+    pub disk_zeroed: bool,
+    pub cache_zeroed: bool,
+    pub outcome: PurgeOutcome,
+    pub claim: PurgeOutcome,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum PurgeAct { PurgeDisk, PurgeCacheOnly, MarkOnly }
+
+@derive(Copy)
+pub struct PurgeModel { pub bug: bool }
+
+impl verify.Named<PurgeAct> for PurgeModel {
+    fn action_name(_m: Self, a: PurgeAct) -> str {
+        match a {
+            PurgeAct.PurgeDisk => "purge_disk",
+            PurgeAct.PurgeCacheOnly => "purge_cache_only",
+            PurgeAct.MarkOnly => "mark_only",
+        }
+    }
+}
+
+impl verify.Model<PurgeState, PurgeAct> for PurgeModel {
+    fn init(_m: Self, mut out: Vec<PurgeState>) {
+        out.push(PurgeState { purged: false, disk_zeroed: false, cache_zeroed: false, outcome: PurgeOutcome.None, claim: PurgeOutcome.None })
+    }
+    fn actions(_m: Self, _s: PurgeState, mut out: Vec<PurgeAct>) {
+        out.push(PurgeAct.PurgeDisk)
+        out.push(PurgeAct.PurgeCacheOnly)
+        out.push(PurgeAct.MarkOnly)
+    }
+    fn step(m: Self, _s: PurgeState, a: PurgeAct) -> Option<PurgeState> {
+        match a {
+            PurgeAct.PurgeDisk => Option.Some { value: PurgeState { purged: true, disk_zeroed: true, cache_zeroed: true, outcome: PurgeOutcome.ZeroedOnDisk, claim: PurgeOutcome.ZeroedOnDisk } },
+            PurgeAct.MarkOnly => Option.Some { value: PurgeState { purged: true, disk_zeroed: false, cache_zeroed: false, outcome: PurgeOutcome.MarkedOnly, claim: PurgeOutcome.MarkedOnly } },
+            PurgeAct.PurgeCacheOnly => {
+                let claim: PurgeOutcome = if m.bug { PurgeOutcome.ZeroedOnDisk } else { PurgeOutcome.CacheOnly }
+                Option.Some { value: PurgeState { purged: true, disk_zeroed: false, cache_zeroed: true, outcome: PurgeOutcome.CacheOnly, claim } }
+            },
+        }
+    }
+    fn check(_m: Self, s: PurgeState, mut broken: Vec<verify.FailureId>) {
+        if s.claim != s.outcome {
+            broken.push(verify.FailureId.invariant("purge", verify.FailureKind.Custom("dishonest-purge-receipt")))
+        }
+        if s.claim is PurgeOutcome.ZeroedOnDisk && !s.disk_zeroed {
+            broken.push(verify.FailureId.invariant("purge", verify.FailureKind.Custom("zeroed-claim-with-nonzero-disk")))
+        }
+    }
+}
+
+// ---- P0-5 mark remap-or-refuse (L3-22) ----
+// Marks (tile_id, record_index); check: after Compact, mark resolves to same
+// record identity or compaction refused. Mutant: alias to last chunk.
+@derive(Eq, Ord, Hash, Copy, verify.Statechart)
+pub struct MarkState {
+    pub has_records: bool,
+    pub has_mark: bool,
+    pub compacted: bool,
+    pub refused: bool,
+    pub expected_id: u64,
+    pub mark_target_id: u64,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum MarkAct { WriteRecords, PlaceMark, Compact }
+
+@derive(Copy)
+pub struct MarkModel { pub bug: bool }
+
+impl verify.Named<MarkAct> for MarkModel {
+    fn action_name(_m: Self, a: MarkAct) -> str {
+        match a {
+            MarkAct.WriteRecords => "write_records",
+            MarkAct.PlaceMark => "place_mark",
+            MarkAct.Compact => "compact",
+        }
+    }
+}
+
+impl verify.Model<MarkState, MarkAct> for MarkModel {
+    fn init(_m: Self, mut out: Vec<MarkState>) {
+        out.push(MarkState { has_records: false, has_mark: false, compacted: false, refused: false, expected_id: 0, mark_target_id: 0 })
+    }
+    fn actions(_m: Self, s: MarkState, mut out: Vec<MarkAct>) {
+        out.push(MarkAct.WriteRecords)
+        if s.has_records {
+            out.push(MarkAct.PlaceMark)
+        }
+        if s.has_mark {
+            out.push(MarkAct.Compact)
+        }
+    }
+    fn step(m: Self, s: MarkState, a: MarkAct) -> Option<MarkState> {
+        match a {
+            MarkAct.WriteRecords => Option.Some { value: MarkState { has_records: true, has_mark: false, compacted: false, refused: false, expected_id: 1, mark_target_id: 0 } },
+            MarkAct.PlaceMark => Option.Some { value: MarkState { has_records: true, has_mark: true, compacted: false, refused: false, expected_id: s.expected_id, mark_target_id: s.expected_id } },
+            MarkAct.Compact => {
+                if m.bug {
+                    // Mutant: aliases mark to last chunk (id 2) instead of remapping or refusing
+                    Option.Some { value: MarkState { has_records: true, has_mark: true, compacted: true, refused: false, expected_id: s.expected_id, mark_target_id: 2 } }
+                } else {
+                    // Remap to same record identity
+                    Option.Some { value: MarkState { has_records: true, has_mark: true, compacted: true, refused: false, expected_id: s.expected_id, mark_target_id: s.expected_id } }
+                }
+            },
+        }
+    }
+    fn check(_m: Self, s: MarkState, mut broken: Vec<verify.FailureId>) {
+        if s.has_mark && s.compacted && !s.refused && s.mark_target_id != s.expected_id {
+            broken.push(verify.FailureId.invariant("mark", verify.FailureKind.Custom("mark-aliased-after-compact")))
+        }
+    }
+}
+
+priv fn out(s: str) needs { std.sys.Stdio } {
+    try { let _ = std.sys.Stdio.write_out("${s}\n")? } catch { std.sys.IoError { .. } => () }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    let p1_sound = verify.spec<SealModel, SealState, SealAct>(SealModel { bug: false })
+    let p1_s_ex = p1_sound.try_explore(.{ name: "p0_1_sealed_compaction", deadlock: true })
+    let p1_mut = verify.spec<SealModel, SealState, SealAct>(SealModel { bug: true })
+    let p1_m_ex = p1_mut.try_explore(.{ name: "p0_1_sealed_compaction", deadlock: true })
+    let b1 = verify.breaks("p0_1_sealed_compaction", p1_m_ex.verdict.clone(), op: .Some("seal"), kind: .Some(.Custom("silently-unsealed")))
+    out("=== P0-1 sealed-compaction ===")
+    out("sound: ${p1_sound.format_proof("p0_1_sound", p1_s_ex.verdict, .Some(8))}")
+    out("gate: ${b1.render()}")
+    out("mutant_witness:\n${p1_mut.format_proof("p0_1_mutant", p1_m_ex.verdict, .Some(8))}")
+
+    let p2_sound = verify.spec<LockModel, LockState, LockAct>(LockModel { bug: false })
+    let p2_s_ex = p2_sound.try_explore(.{ name: "p0_2_lock_before_destroy_cas", deadlock: true })
+    let p2_mut = verify.spec<LockModel, LockState, LockAct>(LockModel { bug: true })
+    let p2_m_ex = p2_mut.try_explore(.{ name: "p0_2_lock_before_destroy_cas", deadlock: true })
+    let b2 = verify.breaks("p0_2_lock_before_destroy_cas", p2_m_ex.verdict.clone(), op: .Some("lock_destroy"), kind: .Some(.Custom("destroy-without-lock")))
+    out("=== P0-2 lock-before-destroy+CAS ===")
+    out("sound: ${p2_sound.format_proof("p0_2_sound", p2_s_ex.verdict, .Some(8))}")
+    out("gate: ${b2.render()}")
+    out("mutant_witness:\n${p2_mut.format_proof("p0_2_mutant", p2_m_ex.verdict, .Some(8))}")
+
+    let p3_sound = verify.spec<CodecModel, CodecState, CodecAct>(CodecModel { bug: false })
+    let p3_s_ex = p3_sound.try_explore(.{ name: "p0_3_fail_closed_codec", deadlock: true })
+    let p3_mut = verify.spec<CodecModel, CodecState, CodecAct>(CodecModel { bug: true })
+    let p3_m_ex = p3_mut.try_explore(.{ name: "p0_3_fail_closed_codec", deadlock: true })
+    let b3 = verify.breaks("p0_3_fail_closed_codec", p3_m_ex.verdict.clone(), op: .Some("codec"), kind: .Some(.Custom("unknown-codec-raw-fallback")))
+    out("=== P0-3 fail-closed codec ===")
+    out("sound: ${p3_sound.format_proof("p0_3_sound", p3_s_ex.verdict, .Some(8))}")
+    out("gate: ${b3.render()}")
+    out("mutant_witness:\n${p3_mut.format_proof("p0_3_mutant", p3_m_ex.verdict, .Some(8))}")
+
+    let p4_sound = verify.spec<PurgeModel, PurgeState, PurgeAct>(PurgeModel { bug: false })
+    let p4_s_ex = p4_sound.try_explore(.{ name: "p0_4_purge_honesty", deadlock: true })
+    let p4_mut = verify.spec<PurgeModel, PurgeState, PurgeAct>(PurgeModel { bug: true })
+    let p4_m_ex = p4_mut.try_explore(.{ name: "p0_4_purge_honesty", deadlock: true })
+    let b4 = verify.breaks("p0_4_purge_honesty", p4_m_ex.verdict.clone(), op: .Some("purge"), kind: .Some(.Custom("dishonest-purge-receipt")))
+    out("=== P0-4 purge honesty ===")
+    out("sound: ${p4_sound.format_proof("p0_4_sound", p4_s_ex.verdict, .Some(8))}")
+    out("gate: ${b4.render()}")
+    out("mutant_witness:\n${p4_mut.format_proof("p0_4_mutant", p4_m_ex.verdict, .Some(8))}")
+
+    let p5_sound = verify.spec<MarkModel, MarkState, MarkAct>(MarkModel { bug: false })
+    let p5_s_ex = p5_sound.try_explore(.{ name: "p0_5_mark_remap_or_refuse", deadlock: true })
+    let p5_mut = verify.spec<MarkModel, MarkState, MarkAct>(MarkModel { bug: true })
+    let p5_m_ex = p5_mut.try_explore(.{ name: "p0_5_mark_remap_or_refuse", deadlock: true })
+    let b5 = verify.breaks("p0_5_mark_remap_or_refuse", p5_m_ex.verdict.clone(), op: .Some("mark"), kind: .Some(.Custom("mark-aliased-after-compact")))
+    out("=== P0-5 mark remap-or-refuse ===")
+    out("sound: ${p5_sound.format_proof("p0_5_sound", p5_s_ex.verdict, .Some(8))}")
+    out("gate: ${b5.render()}")
+    out("mutant_witness:\n${p5_mut.format_proof("p0_5_mutant", p5_m_ex.verdict, .Some(8))}")
+
+    match verify.all_break([b1, b2, b3, b4, b5]) {
+        Result.Ok(n) => out("ALL_BREAK: OK (${n} mutants caught)"),
+        Result.Err(why) => out("ALL_BREAK: ERR: ${why}"),
+    }
+}

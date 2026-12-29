@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "files": {
+    "CHARTER.md": "4b461377d57fac40bc0d134d92fb59fd749463e1e40e7382727045cdb9b7aca5",
+    "s3a_p0.blood": "8a38f87965fd902246222e4366498678e430d607a6bdb54e11b1f21b27c39e20"
+  },
+  "clauses": {
+    "S3A-1": {
+      "title": "sealed-compaction",
+      "owner": "Ashley Cribb",
+      "model": "s3a.p0.SealModel",
+      "mutant": "p0_1_sealed_compaction",
+      "fixture": "fixtures/p0_1_sealed_compaction.json"
+    },
+    "S3A-2": {
+      "title": "lock-before-destroy+CAS",
+      "owner": "Ashley Cribb",
+      "model": "s3a.p0.LockModel",
+      "mutant": "p0_2_lock_before_destroy_cas",
+      "fixture": "fixtures/p0_2_lock_before_destroy_cas.json"
+    },
+    "S3A-3": {
+      "title": "fail-closed codec",
+      "owner": "Ashley Cribb",
+      "model": "s3a.p0.CodecModel",
+      "mutant": "p0_3_fail_closed_codec",
+      "fixture": "fixtures/p0_3_fail_closed_codec.json"
+    },
+    "S3A-4": {
+      "title": "purge honesty",
+      "owner": "Ashley Cribb",
+      "model": "s3a.p0.PurgeModel",
+      "mutant": "p0_4_purge_honesty",
+      "fixture": "fixtures/p0_4_purge_honesty.json"
+    },
+    "S3A-5": {
+      "title": "mark remap-or-refuse",
+      "owner": "Ashley Cribb",
+      "model": "s3a.p0.MarkModel",
+      "mutant": "p0_5_mark_remap_or_refuse",
+      "fixture": "fixtures/p0_5_mark_remap_or_refuse.json"
+    }
+  }
+}

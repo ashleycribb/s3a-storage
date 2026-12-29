@@ -1,0 +1,10 @@
+{
+  "clause_id": "S3A-3",
+  "model_name": "s3a.p0.CodecModel",
+  "mutant_name": "p0_3_fail_closed_codec",
+  "shortest_witness_actions": [
+    "write_unknown(99)",
+    "decode"
+  ],
+  "expected_violated_invariant": "Decoding an unknown codec ID must fail closed with UnknownCodec and never fall back to reading the payload as raw."
+}

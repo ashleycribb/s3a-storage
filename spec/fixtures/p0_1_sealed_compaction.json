@@ -1,0 +1,11 @@
+{
+  "clause_id": "S3A-1",
+  "model_name": "s3a.p0.SealModel",
+  "mutant_name": "p0_1_sealed_compaction",
+  "shortest_witness_actions": [
+    "create",
+    "seal",
+    "compact"
+  ],
+  "expected_violated_invariant": "Compaction must never silently unseal a sealed archive or drop its manifest and root."
+}
