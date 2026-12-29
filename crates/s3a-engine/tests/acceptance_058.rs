@@ -17,12 +17,8 @@ struct TempDir {
 impl TempDir {
     fn new(prefix: &str) -> Self {
         let id = NEXT_DIR_ID.fetch_add(1, Ordering::SeqCst);
-        let path = std::env::temp_dir().join(format!(
-            "s3a_058_{}_{}_{}",
-            prefix,
-            std::process::id(),
-            id
-        ));
+        let path =
+            std::env::temp_dir().join(format!("s3a_058_{}_{}_{}", prefix, std::process::id(), id));
         let _ = fs::remove_dir_all(&path);
         fs::create_dir_all(&path).unwrap();
         Self { path }

@@ -3045,12 +3045,14 @@ impl TileFusionEngine {
             target_uuid = generate_file_uuid();
         }
         let mut writer = TileWriter::create_with_uuid(output_path, target_uuid)?;
+        let mut merged_addon_mask: u32 = 0;
         let mut fused_records: Vec<TelemetryRecord> = Vec::new();
         let mut passthrough_tiles: Vec<(HyperTileHeader, Vec<u8>)> = Vec::new();
 
         for path in input_paths {
             let reader = MmapReader::open(path)?;
             let gen = reader.generation();
+            merged_addon_mask |= reader.addon_mask();
             refuse_unreadable_input(&reader, path.as_ref())?;
             for i in 0..reader.tile_count() as usize {
                 if let Ok((header, payload)) = reader.try_get_tile_unverified(i) {
@@ -3071,10 +3073,12 @@ impl TileFusionEngine {
             }
         }
 
+        if merged_addon_mask != 0 {
+            writer.enable_addon(merged_addon_mask)?;
+        }
+
         for (header, payload) in passthrough_tiles {
-            let mut h = header;
-            h.file_uuid = writer.file_uuid();
-            writer.write_raw_hyper_tile(&h, &payload)?;
+            writer.write_copy_through_tile(&header, &payload, false)?;
         }
 
         // Filter out tombstones and deduplicate versioned updates
