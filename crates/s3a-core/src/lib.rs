@@ -20,6 +20,7 @@ use core::str::FromStr;
 
 pub mod algorithms;
 pub mod array;
+pub mod aux_index;
 pub mod blob;
 pub mod columnar;
 pub mod consent;
@@ -35,6 +36,7 @@ pub mod registry;
 pub mod schema;
 
 pub use array::*;
+pub use aux_index::*;
 pub use blob::*;
 pub use columnar::*;
 pub use consent::*;
@@ -730,6 +732,8 @@ impl TileType {
     pub const GRAPH_EDGE: u32 = 87;
     /// Core Compact Deletion Bitmap Tile (Tile 88 / 0x0058)
     pub const DELETION_BITMAP: u32 = 88;
+    /// Core Disjoint-Segment Auxiliary Index Tile (Tile 89 / 0x0059)
+    pub const AUX_INDEX_SEGMENT: u32 = 89;
     /// Deprecated: Tile 9 is strictly reserved for boundary markers (no user writes permitted).
     /// Greenfield LRS records belong in Scholar Pack (Tile 10, `HumanLrsRecord`).
     #[deprecated(

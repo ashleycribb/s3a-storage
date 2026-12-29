@@ -500,6 +500,9 @@ pub fn resolve_type_name(type_id: u32) -> &'static str {
         82 => "vcs_resolution",
         85 => "gate_directory",
         86 => "gate_mailbox",
+        87 => "graph_edge",
+        88 => "deletion_bitmap",
+        89 => "aux_index_segment",
         _ => "custom",
     }
 }

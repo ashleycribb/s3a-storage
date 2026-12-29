@@ -60,6 +60,7 @@ fn entry(key: u64, tile_id: u64, row_ordinal: u32) -> AuxIndexEntry {
         key,
         tile_id,
         row_ordinal,
+        _reserved: 0,
     }
 }
 

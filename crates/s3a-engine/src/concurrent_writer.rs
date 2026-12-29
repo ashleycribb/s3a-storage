@@ -239,6 +239,16 @@ impl ConcurrentTileWriter {
         writer.write_deletion_bitmap(bitmap)
     }
 
+    /// Writes a disjoint auxiliary index segment (`TileType::AUX_INDEX_SEGMENT`, Tile 89).
+    pub fn write_aux_index_segment(&self, segment: &s3a_core::AuxIndexSegment) -> io::Result<u64> {
+        let mut writer = self
+            .writer
+            .lock()
+            .map_err(|_| io::Error::other("Failed to acquire TileWriter lock"))?;
+        writer.verify_expected_header_cas()?;
+        writer.write_aux_index_segment(segment)
+    }
+
     /// Internal test helper: advances the on-disk header generation through the held handle
     /// without updating the writer's in-memory expected generation.
     #[doc(hidden)]

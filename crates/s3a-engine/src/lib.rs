@@ -2052,6 +2052,61 @@ impl TileWriter {
         self.write_raw_hyper_tile(&hdr, &payload)
     }
 
+    /// Writes a disjoint auxiliary index segment (`TileType::AUX_INDEX_SEGMENT`, Tile 89).
+    ///
+    /// Refuses sealed archives and ranges overlapping an existing segment,
+    /// fail-closed before mutating any state. Existing segments are discovered
+    /// from the committed archive bytes and CRC/header verified first.
+    pub fn write_aux_index_segment(
+        &mut self,
+        segment: &s3a_core::AuxIndexSegment,
+    ) -> io::Result<u64> {
+        if self.unseal_on_write.is_some() {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "Refusing to write aux index segment to sealed archive",
+            ));
+        }
+        self.ensure_writable()?;
+        let payload = segment
+            .encode()
+            .map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?;
+        if self.tile_count > 0 {
+            let bytes = self.read_all_bytes()?;
+            let reader = MmapReader::from_bytes(&bytes)?;
+            for (_, existing) in reader.aux_index_segment_headers()? {
+                if existing.overlaps_range(segment.start_tile_id, segment.end_tile_id) {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidInput,
+                        format!(
+                            "aux index segment range [{}, {}] overlaps existing segment [{}, {}]",
+                            segment.start_tile_id,
+                            segment.end_tile_id,
+                            existing.start_tile_id,
+                            existing.end_tile_id
+                        ),
+                    ));
+                }
+            }
+        }
+        let mut hdr = HyperTileHeader::new(0, TileType::AUX_INDEX_SEGMENT);
+        hdr.record_count = u32::try_from(segment.entries.len()).map_err(|_| {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "aux index entry count overflows u32",
+            )
+        })?;
+        hdr.record_layout_version = 1;
+        hdr.payload_bytes = u32::try_from(payload.len()).map_err(|_| {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "aux index payload overflows u32",
+            )
+        })?;
+        hdr.data_crc32 = crc32c::crc32c(&payload);
+        self.write_raw_hyper_tile(&hdr, &payload)
+    }
+
     /// Writes telemetry records as a Tile 65 columnar tile with an
     /// explicit structural layout. Refuses sealed archives fail-closed.
     pub fn write_columnar_with_layout(
@@ -2496,6 +2551,14 @@ impl std::ops::Deref for ReaderBacking {
     }
 }
 
+/// One hit from [`MmapReader::query_telemetry_indexed`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct IndexedTelemetryHit {
+    pub tile_id: u64,
+    pub row_ordinal: u32,
+    pub record: TelemetryRecord,
+}
+
 impl MmapReader {
     pub fn open<P: AsRef<Path>>(path: P) -> io::Result<Self> {
         let file = File::open(path)?;
@@ -2821,6 +2884,227 @@ impl MmapReader {
     ) -> io::Result<Option<s3a_core::DeletionBitmap>> {
         let mut bitmaps = self.read_deletion_bitmaps()?;
         Ok(bitmaps.remove(&target_tile_id))
+    }
+
+    /// Discovers auxiliary index segment headers on demand.
+    ///
+    /// `open` never decodes segment payloads; this header pass verifies each
+    /// segment tile's CRC32C and fixed header, and rejects overlapping ranges.
+    /// Postings are decoded only by queries whose key falls in a segment's
+    /// key bounds. Any corruption fails closed.
+    pub fn aux_index_segment_headers(
+        &self,
+    ) -> io::Result<Vec<(usize, s3a_core::AuxIndexSegmentHeader)>> {
+        let mut out = Vec::new();
+        for i in 0..self.tile_count() as usize {
+            let (unverified_hdr, _) = self
+                .try_get_tile_unverified(i)
+                .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e.to_string()))?;
+            if unverified_hdr.tile_type != TileType::AUX_INDEX_SEGMENT {
+                continue;
+            }
+            let (_hdr, payload) = self
+                .try_get_tile(i)
+                .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e.to_string()))?;
+            let seg_hdr = s3a_core::AuxIndexSegmentHeader::decode_header(payload)
+                .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+            out.push((i, seg_hdr));
+        }
+        out.sort_by_key(|(_, h)| (h.start_tile_id, h.end_tile_id));
+        for pair in out.windows(2) {
+            if pair[0]
+                .1
+                .overlaps_range(pair[1].1.start_tile_id, pair[1].1.end_tile_id)
+            {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!(
+                        "overlapping aux index segments [{}, {}] and [{}, {}]",
+                        pair[0].1.start_tile_id,
+                        pair[0].1.end_tile_id,
+                        pair[1].1.start_tile_id,
+                        pair[1].1.end_tile_id
+                    ),
+                ));
+            }
+        }
+        Ok(out)
+    }
+
+    fn telemetry_tiles_by_id(
+        &self,
+    ) -> io::Result<std::collections::BTreeMap<u64, Vec<TelemetryRecord>>> {
+        let mut best: std::collections::BTreeMap<u64, (u32, usize, Vec<TelemetryRecord>)> =
+            std::collections::BTreeMap::new();
+        for i in 0..self.tile_count() as usize {
+            let (unverified_hdr, _) = self
+                .try_get_tile_unverified(i)
+                .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e.to_string()))?;
+            if !matches!(
+                unverified_hdr.tile_type,
+                TileType::TELEMETRY | TileType::HYBRID | TileType::COLUMNAR
+            ) {
+                continue;
+            }
+            let (header, payload) = self
+                .try_get_tile(i)
+                .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e.to_string()))?;
+            let records = match header.tile_type {
+                TileType::TELEMETRY | TileType::HYBRID => {
+                    if payload.len() % std::mem::size_of::<TelemetryRecord>() != 0 {
+                        return Err(io::Error::new(
+                            io::ErrorKind::InvalidData,
+                            format!(
+                                "telemetry tile {} payload not record-aligned",
+                                header.tile_id
+                            ),
+                        ));
+                    }
+                    bytemuck::cast_slice::<u8, TelemetryRecord>(payload).to_vec()
+                }
+                TileType::COLUMNAR => {
+                    let view = crate::validate_columnar_hyper_tile(header, payload)?;
+                    if view.header.source_tile_type != TileType::TELEMETRY {
+                        continue;
+                    }
+                    decode_columnar_telemetry(payload)?
+                }
+                _ => continue,
+            };
+            let replace = match best.get(&header.tile_id) {
+                None => true,
+                Some((seq, idx, _)) => {
+                    header.sequence_number > *seq || (header.sequence_number == *seq && i >= *idx)
+                }
+            };
+            if replace {
+                best.insert(header.tile_id, (header.sequence_number, i, records));
+            }
+        }
+        Ok(best
+            .into_iter()
+            .map(|(id, (_, _, recs))| (id, recs))
+            .collect())
+    }
+
+    /// Builds (does not write) an auxiliary index segment over telemetry
+    /// tiles in `[start_tile_id, end_tile_id]`, keyed by `sensor_id`.
+    pub fn build_aux_index_segment(
+        &self,
+        start_tile_id: u64,
+        end_tile_id: u64,
+    ) -> io::Result<s3a_core::AuxIndexSegment> {
+        if start_tile_id > end_tile_id {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "aux index segment range start > end",
+            ));
+        }
+        let mut entries = Vec::new();
+        for (tile_id, records) in self.telemetry_tiles_by_id()? {
+            if tile_id < start_tile_id || tile_id > end_tile_id {
+                continue;
+            }
+            for (ord, rec) in records.iter().enumerate() {
+                entries.push(s3a_core::AuxIndexEntry {
+                    key: rec.sensor_id as u64,
+                    tile_id,
+                    row_ordinal: ord as u32,
+                    _reserved: 0,
+                });
+            }
+        }
+        entries.sort();
+        s3a_core::AuxIndexSegment::new(start_tile_id, end_tile_id, entries)
+            .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
+    }
+
+    /// Lazy hybrid telemetry query by `sensor_id`.
+    ///
+    /// Covering index segments answer indexed tile ranges (CRC32C + decode
+    /// verified, fail-closed on corruption or overlap; never a silent
+    /// full-scan fallback). Only unindexed gap/tail tiles are scanned
+    /// directly. Indexed and scanned hits merge deterministically by
+    /// `(tile_id, row_ordinal)`; deletion-bitmap rows and tombstones are
+    /// excluded from both paths.
+    pub fn query_telemetry_indexed(&self, sensor_id: u32) -> io::Result<Vec<IndexedTelemetryHit>> {
+        let key = sensor_id as u64;
+        let segment_headers = self.aux_index_segment_headers()?;
+        let deletions = self.read_deletion_bitmaps()?;
+        let tiles = self.telemetry_tiles_by_id()?;
+        let mut hits: Vec<IndexedTelemetryHit> = Vec::new();
+        let mut push = |tile_id: u64, row_ordinal: u32, record: TelemetryRecord| {
+            if record.is_tombstone() {
+                return;
+            }
+            if deletions
+                .get(&tile_id)
+                .is_some_and(|bm| bm.is_deleted(row_ordinal))
+            {
+                return;
+            }
+            hits.push(IndexedTelemetryHit {
+                tile_id,
+                row_ordinal,
+                record,
+            });
+        };
+
+        for (tile_index, seg_hdr) in &segment_headers {
+            if seg_hdr.entry_count == 0 || key < seg_hdr.min_key || key > seg_hdr.max_key {
+                continue;
+            }
+            let (_hdr, payload) = self
+                .try_get_tile(*tile_index)
+                .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e.to_string()))?;
+            let segment = s3a_core::AuxIndexSegment::decode(payload)
+                .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+            for posting in segment.lookup(key) {
+                let records = tiles.get(&posting.tile_id).ok_or_else(|| {
+                    io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        format!(
+                            "aux index posting references missing telemetry tile {}",
+                            posting.tile_id
+                        ),
+                    )
+                })?;
+                let record = records.get(posting.row_ordinal as usize).ok_or_else(|| {
+                    io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        format!(
+                            "aux index posting row {} out of range for tile {}",
+                            posting.row_ordinal, posting.tile_id
+                        ),
+                    )
+                })?;
+                if record.sensor_id != sensor_id {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        format!(
+                            "aux index posting ({}, {}) key mismatch: record sensor_id {}",
+                            posting.tile_id, posting.row_ordinal, record.sensor_id
+                        ),
+                    ));
+                }
+                push(posting.tile_id, posting.row_ordinal, *record);
+            }
+        }
+
+        for (tile_id, records) in &tiles {
+            if segment_headers.iter().any(|(_, h)| h.covers(*tile_id)) {
+                continue;
+            }
+            for (ord, record) in records.iter().enumerate() {
+                if record.sensor_id == sensor_id {
+                    push(*tile_id, ord as u32, *record);
+                }
+            }
+        }
+
+        hits.sort_by_key(|h| (h.tile_id, h.row_ordinal));
+        hits.dedup_by_key(|h| (h.tile_id, h.row_ordinal));
+        Ok(hits)
     }
 
     fn columnar_tile_payload(&self, tile_id: u64) -> io::Result<&[u8]> {
@@ -8571,6 +8855,13 @@ impl Compactor {
                                     .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
                             }
                         }
+                    } else if header.tile_type == TileType::AUX_INDEX_SEGMENT {
+                        // Auxiliary segments point at input tile IDs that
+                        // compaction rewrites/renumbers; drop them rather than
+                        // copying stale pointers forward. Validate first so a
+                        // corrupt segment fails closed instead of vanishing.
+                        s3a_core::AuxIndexSegment::decode(payload)
+                            .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
                     } else if header.tile_type == TileType::COLUMNAR {
                         input_pos_to_tile_id.insert((input_idx, i), header.tile_id);
                         let view =
