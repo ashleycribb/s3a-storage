@@ -224,29 +224,64 @@ pub fn project_columnar_to_arrow(
 
         match desc.data_type {
             x if x == ColumnDataType::UInt32 as u16 => {
-                let slice: &[u32] = view.read_column_slice(desc)?;
-                arrow_columns.push(ArrowColumnVector::UInt32(slice.to_vec()));
+                let bytes = view.read_column_bytes(desc)?;
+                let values: Vec<u32> = bytes
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .copied()
+                    .map(|c| bytemuck::pod_read_unaligned(&c))
+                    .collect();
+                arrow_columns.push(ArrowColumnVector::UInt32(values));
             }
             x if x == ColumnDataType::UInt64 as u16 => {
-                let slice: &[u64] = view.read_column_slice(desc)?;
-                arrow_columns.push(ArrowColumnVector::UInt64(slice.to_vec()));
+                let bytes = view.read_column_bytes(desc)?;
+                let values: Vec<u64> = bytes
+                    .as_chunks::<8>()
+                    .0
+                    .iter()
+                    .copied()
+                    .map(|c| bytemuck::pod_read_unaligned(&c))
+                    .collect();
+                arrow_columns.push(ArrowColumnVector::UInt64(values));
             }
             x if x == ColumnDataType::Int32 as u16 => {
-                let slice: &[i32] = view.read_column_slice(desc)?;
-                arrow_columns.push(ArrowColumnVector::Int32(slice.to_vec()));
+                let bytes = view.read_column_bytes(desc)?;
+                let values: Vec<i32> = bytes
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .copied()
+                    .map(|c| bytemuck::pod_read_unaligned(&c))
+                    .collect();
+                arrow_columns.push(ArrowColumnVector::Int32(values));
             }
             x if x == ColumnDataType::Float32 as u16 => {
-                let slice: &[f32] = view.read_column_slice(desc)?;
-                arrow_columns.push(ArrowColumnVector::Float32(slice.to_vec()));
+                let bytes = view.read_column_bytes(desc)?;
+                let values: Vec<f32> = bytes
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .copied()
+                    .map(|c| bytemuck::pod_read_unaligned(&c))
+                    .collect();
+                arrow_columns.push(ArrowColumnVector::Float32(values));
             }
             x if x == ColumnDataType::Float64 as u16 => {
-                let slice: &[f64] = view.read_column_slice(desc)?;
-                arrow_columns.push(ArrowColumnVector::Float64(slice.to_vec()));
+                let bytes = view.read_column_bytes(desc)?;
+                let values: Vec<f64> = bytes
+                    .as_chunks::<8>()
+                    .0
+                    .iter()
+                    .copied()
+                    .map(|c| bytemuck::pod_read_unaligned(&c))
+                    .collect();
+                arrow_columns.push(ArrowColumnVector::Float64(values));
             }
             _ => {
-                let bytes = view.read_column_data(desc)?;
+                let bytes = view.read_column_bytes(desc)?;
                 arrow_columns.push(ArrowColumnVector::FixedSizeBinary {
-                    data: bytes.to_vec(),
+                    data: bytes,
                     byte_width: 1,
                 });
             }

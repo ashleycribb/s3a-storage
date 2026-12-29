@@ -72,7 +72,18 @@ pub use tiering::{
 
 /// Encodes a slice of TelemetryRecords into a Columnar Tile payload.
 pub fn encode_columnar_telemetry(records: &[TelemetryRecord]) -> Vec<u8> {
-    let mut builder = ColumnarTileBuilder::new(records.len() as u32, TileType::TELEMETRY);
+    encode_columnar_telemetry_with_layout(records, ColumnarLayout::LegacyFlat)
+}
+
+/// Encodes telemetry into a Columnar Tile payload with an explicit
+/// structural layout (`MiniBlock` or `FullZip`; `LegacyFlat` is the
+/// pre-PR3 contiguous-column layout).
+pub fn encode_columnar_telemetry_with_layout(
+    records: &[TelemetryRecord],
+    layout: ColumnarLayout,
+) -> Vec<u8> {
+    let mut builder =
+        ColumnarTileBuilder::new_with_layout(records.len() as u32, TileType::TELEMETRY, layout);
     let n = records.len();
     let mut ts = Vec::with_capacity(n);
     let mut sensor = Vec::with_capacity(n);
@@ -216,10 +227,38 @@ pub fn decode_columnar_telemetry(payload: &[u8]) -> io::Result<Vec<TelemetryReco
     })?;
     let desc_flags = view.find_column("flags");
 
-    let col_ts: &[u64] = view.read_column_slice(desc_ts)?;
-    let col_sensor: &[u32] = view.read_column_slice(desc_sensor)?;
-    let col_metric: &[u32] = view.read_column_slice(desc_metric)?;
-    let col_val: &[f64] = view.read_column_slice(desc_val)?;
+    let bytes_ts = view.read_column_bytes(desc_ts)?;
+    let bytes_sensor = view.read_column_bytes(desc_sensor)?;
+    let bytes_metric = view.read_column_bytes(desc_metric)?;
+    let bytes_val = view.read_column_bytes(desc_val)?;
+    let col_ts: Vec<u64> = bytes_ts
+        .as_chunks::<8>()
+        .0
+        .iter()
+        .copied()
+        .map(|c| bytemuck::pod_read_unaligned(&c))
+        .collect();
+    let col_sensor: Vec<u32> = bytes_sensor
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .copied()
+        .map(|c| bytemuck::pod_read_unaligned(&c))
+        .collect();
+    let col_metric: Vec<u32> = bytes_metric
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .copied()
+        .map(|c| bytemuck::pod_read_unaligned(&c))
+        .collect();
+    let col_val: Vec<f64> = bytes_val
+        .as_chunks::<8>()
+        .0
+        .iter()
+        .copied()
+        .map(|c| bytemuck::pod_read_unaligned(&c))
+        .collect();
     if col_ts.len() != n || col_sensor.len() != n || col_metric.len() != n || col_val.len() != n {
         return Err(io::Error::from(
             s3a_core::columnar::ColumnarError::InvalidColumn(
@@ -227,9 +266,16 @@ pub fn decode_columnar_telemetry(payload: &[u8]) -> io::Result<Vec<TelemetryReco
             ),
         ));
     }
-    let col_flags: Option<&[u64]> = if let Some(df) = desc_flags {
-        let cf: &[u64] = view.read_column_slice(df)?;
-        if cf.len() != n {
+    let col_flags: Option<Vec<u64>> = if let Some(df) = desc_flags {
+        let bytes_flags = view.read_column_bytes(df)?;
+        let cf: Vec<u64> = bytes_flags
+            .as_chunks::<8>()
+            .0
+            .iter()
+            .copied()
+            .map(|c| bytemuck::pod_read_unaligned(&c))
+            .collect();
+        if cf.len() != n || bytes_flags.len() != n * 8 {
             return Err(io::Error::from(
                 s3a_core::columnar::ColumnarError::InvalidColumn(format!(
                     "'flags' column length {} != record_count {}",
@@ -250,10 +296,67 @@ pub fn decode_columnar_telemetry(payload: &[u8]) -> io::Result<Vec<TelemetryReco
         rec.sensor_id = col_sensor[i];
         rec.metric_id = col_metric[i];
         rec.value = col_val[i];
-        rec.flags = col_flags.map(|cf| cf[i]).unwrap_or(1);
+        rec.flags = col_flags.as_ref().map(|cf| cf[i]).unwrap_or(1);
         records.push(rec);
     }
     Ok(records)
+}
+
+/// Point lookup of one telemetry row by ordinal in a columnar payload.
+/// Returns `Ok(None)` when `deletion` marks the ordinal deleted;
+/// out-of-range ordinals and unknown layouts/flags/codecs error.
+pub fn read_columnar_row(
+    payload: &[u8],
+    ordinal: u32,
+    deletion: Option<&s3a_core::DeletionBitmap>,
+) -> io::Result<Option<TelemetryRecord>> {
+    let view = ColumnarTileView::parse(payload)?;
+    if ordinal as usize >= view.header.record_count as usize {
+        return Err(io::Error::from(
+            s3a_core::columnar::ColumnarError::InvalidBounds(format!(
+                "ordinal {} >= record_count {}",
+                ordinal, view.header.record_count
+            )),
+        ));
+    }
+    if deletion.is_some_and(|bm| bm.is_deleted(ordinal)) {
+        return Ok(None);
+    }
+    // Decode only the requested row's cells, not the whole tile.
+    let cell = |name: &str| -> io::Result<&[u8]> {
+        let desc = view.find_column(name).ok_or_else(|| {
+            io::Error::from(s3a_core::columnar::ColumnarError::InvalidColumn(format!(
+                "Missing '{}' column in columnar telemetry",
+                name
+            )))
+        })?;
+        view.read_cell(desc, ordinal as usize)
+    };
+    let mut rec = TelemetryRecord::default();
+    rec.timestamp = bytemuck::pod_read_unaligned(cell("timestamp")?);
+    rec.sensor_id = bytemuck::pod_read_unaligned(cell("sensor_id")?);
+    rec.metric_id = bytemuck::pod_read_unaligned(cell("metric_id")?);
+    rec.value = bytemuck::pod_read_unaligned(cell("value")?);
+    rec.flags = match view.find_column("flags") {
+        Some(desc) => bytemuck::pod_read_unaligned(view.read_cell(desc, ordinal as usize)?),
+        None => 1,
+    };
+    Ok(Some(rec))
+}
+
+/// Full scan of a columnar telemetry payload as `(ordinal, record)` pairs,
+/// skipping ordinals marked in `deletion` when supplied.
+pub fn scan_columnar_telemetry(
+    payload: &[u8],
+    deletion: Option<&s3a_core::DeletionBitmap>,
+) -> io::Result<Vec<(u32, TelemetryRecord)>> {
+    let records = decode_columnar_telemetry(payload)?;
+    Ok(records
+        .into_iter()
+        .enumerate()
+        .filter(|(i, _)| !deletion.is_some_and(|bm| bm.is_deleted(*i as u32)))
+        .map(|(i, r)| (i as u32, r))
+        .collect())
 }
 
 /// Zero-allocation 4 KB Micro-Tile Memory Buffer for embedded microcontrollers (Earbuds, Smart Glasses, Wristbands).
@@ -1949,6 +2052,60 @@ impl TileWriter {
         self.write_raw_hyper_tile(&hdr, &payload)
     }
 
+    /// Writes telemetry records as a Tile 65 columnar tile with an
+    /// explicit structural layout. Refuses sealed archives fail-closed.
+    pub fn write_columnar_with_layout(
+        &mut self,
+        records: &[TelemetryRecord],
+        layout: ColumnarLayout,
+    ) -> io::Result<u64> {
+        if self.unseal_on_write.is_some() {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "Refusing to write columnar tile to sealed archive",
+            ));
+        }
+        self.ensure_writable()?;
+        let payload = encode_columnar_telemetry_with_layout(records, layout);
+        let mut hdr = HyperTileHeader::new(0, TileType::COLUMNAR);
+        hdr.record_count = u32::try_from(records.len()).map_err(|_| {
+            io::Error::new(io::ErrorKind::InvalidInput, "record count overflows u32")
+        })?;
+        hdr.record_layout_version = 1;
+        hdr.payload_bytes = u32::try_from(payload.len()).map_err(|_| {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "columnar payload overflows u32",
+            )
+        })?;
+        hdr.data_crc32 = crc32c::crc32c(&payload);
+        if let (Some(first), Some(last)) = (records.first(), records.last()) {
+            hdr.min_timestamp = records
+                .iter()
+                .map(|r| r.timestamp)
+                .min()
+                .unwrap_or(first.timestamp);
+            hdr.max_timestamp = records
+                .iter()
+                .map(|r| r.timestamp)
+                .max()
+                .unwrap_or(last.timestamp);
+        }
+        for r in records {
+            bloom_filter_insert(
+                &mut hdr.filter.bits,
+                r.sensor_id as u64,
+                hdr.filter.hash_seed,
+            );
+            bloom_filter_insert(
+                &mut hdr.filter.bits,
+                r.metric_id as u64,
+                hdr.filter.hash_seed,
+            );
+        }
+        self.write_raw_hyper_tile(&hdr, &payload)
+    }
+
     pub fn write_raw_hyper_tile(
         &mut self,
         header: &HyperTileHeader,
@@ -2664,6 +2821,60 @@ impl MmapReader {
     ) -> io::Result<Option<s3a_core::DeletionBitmap>> {
         let mut bitmaps = self.read_deletion_bitmaps()?;
         Ok(bitmaps.remove(&target_tile_id))
+    }
+
+    fn columnar_tile_payload(&self, tile_id: u64) -> io::Result<&[u8]> {
+        // Newest COLUMNAR tile with this ID (other tile types may share IDs).
+        let mut best: Option<(u32, usize, &HyperTileHeader, &[u8])> = None;
+        for i in 0..self.tile_count() as usize {
+            if let Some((header, payload)) = self.get_tile(i) {
+                if header.tile_id == tile_id && header.tile_type == TileType::COLUMNAR {
+                    let replace = match best {
+                        None => true,
+                        Some((seq, idx, _, _)) => {
+                            header.sequence_number > seq
+                                || (header.sequence_number == seq && i >= idx)
+                        }
+                    };
+                    if replace {
+                        best = Some((header.sequence_number, i, header, payload));
+                    }
+                }
+            }
+        }
+        let (_, _, header, payload) = best.ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::NotFound,
+                format!("columnar tile {} not found", tile_id),
+            )
+        })?;
+        if crc32c::crc32c(payload) != header.data_crc32 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("columnar tile {} data CRC32C mismatch", tile_id),
+            ));
+        }
+        crate::validate_columnar_hyper_tile(header, payload)?;
+        Ok(payload)
+    }
+
+    /// Point lookup in a columnar tile by tile ID and row ordinal,
+    /// respecting deletion bitmaps targeting that tile.
+    pub fn read_columnar_row(
+        &self,
+        tile_id: u64,
+        ordinal: u32,
+    ) -> io::Result<Option<TelemetryRecord>> {
+        let payload = self.columnar_tile_payload(tile_id)?;
+        let deletion = self.read_deletion_bitmap(tile_id)?;
+        crate::read_columnar_row(payload, ordinal, deletion.as_ref())
+    }
+
+    /// Scan a columnar tile by tile ID, respecting deletion bitmaps.
+    pub fn scan_columnar_tile(&self, tile_id: u64) -> io::Result<Vec<(u32, TelemetryRecord)>> {
+        let payload = self.columnar_tile_payload(tile_id)?;
+        let deletion = self.read_deletion_bitmap(tile_id)?;
+        crate::scan_columnar_telemetry(payload, deletion.as_ref())
     }
 
     pub fn active_slot(&self) -> usize {
@@ -8372,7 +8583,9 @@ impl Compactor {
                                     ),
                                 )
                             })?;
-                        if view.header.source_tile_type == TileType::TELEMETRY {
+                        if view.header.source_tile_type == TileType::TELEMETRY
+                            && view.layout() == ColumnarLayout::LegacyFlat
+                        {
                             let records = decode_columnar_telemetry(payload).map_err(|e| {
                                 io::Error::new(
                                     e.kind(),

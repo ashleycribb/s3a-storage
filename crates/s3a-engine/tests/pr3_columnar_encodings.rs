@@ -48,7 +48,7 @@ fn records(n: usize) -> Vec<TelemetryRecord> {
             sensor_id: 100 + (i % 7) as u32,
             metric_id: 1 + (i % 3) as u32,
             value: i as f64 * 0.5 - 10.0,
-            flags: 0xA500 + i as u64,
+            flags: 0xA500 + (i as u64) * 2,
         })
         .collect()
 }
