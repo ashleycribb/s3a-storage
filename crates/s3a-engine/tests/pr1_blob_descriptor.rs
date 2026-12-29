@@ -135,9 +135,10 @@ fn structured_scan_skips_blob_tiles_and_lazy_fetch_roundtrips_multichunk() {
             .open(&path)
             .unwrap();
         // Flip a byte in the blob payload after the 40-byte BlobChunkHeader.
-        let off =
-            (FILE_HEADER_SIZE + first_blob_tile_idx * HYPER_TILE_SIZE + HYPER_TILE_HEADER_SIZE + 44)
-                as u64;
+        let off = (FILE_HEADER_SIZE
+            + first_blob_tile_idx * HYPER_TILE_SIZE
+            + HYPER_TILE_HEADER_SIZE
+            + 44) as u64;
         f.seek(SeekFrom::Start(off)).unwrap();
         let mut b = [0u8; 1];
         f.read_exact(&mut b).unwrap();

@@ -20,6 +20,7 @@ use core::str::FromStr;
 
 pub mod algorithms;
 pub mod array;
+pub mod blob;
 pub mod columnar;
 pub mod consent;
 pub mod display_layout;
@@ -33,6 +34,7 @@ pub mod registry;
 pub mod schema;
 
 pub use array::*;
+pub use blob::*;
 pub use columnar::*;
 pub use consent::*;
 pub use document::*;
