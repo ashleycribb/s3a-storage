@@ -806,6 +806,19 @@ pub fn register_core_types(reg: &mut TileTypeRegistry) -> Result<(), RegistryErr
         flags: TileTypeFlags::VARIABLE_PAYLOAD | TileTypeFlags::COPY_THROUGH_COMPACT,
     })?;
 
+    // Tile 88: Core Compact Deletion Bitmap Tile
+    reg.register(TileTypeDescriptor {
+        tile_type: crate::TileType::DELETION_BITMAP,
+        name: "deletion_bitmap",
+        owner_pack: "core",
+        lifecycle: TileLifecycle::Active,
+        required_addon: None,
+        record_size: 0,
+        current_layout_version: 1,
+        min_supported_layout_version: 1,
+        flags: TileTypeFlags::VARIABLE_PAYLOAD,
+    })?;
+
     Ok(())
 }
 

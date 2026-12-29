@@ -23,6 +23,7 @@ pub mod array;
 pub mod blob;
 pub mod columnar;
 pub mod consent;
+pub mod deletion_bitmap;
 pub mod display_layout;
 pub mod document;
 pub mod dop;
@@ -37,6 +38,7 @@ pub use array::*;
 pub use blob::*;
 pub use columnar::*;
 pub use consent::*;
+pub use deletion_bitmap::*;
 pub use document::*;
 pub use dop::{toroidal_distance_3d, toroidal_interval_contains, Dop14Hull};
 pub use erasure::*;
@@ -726,6 +728,8 @@ impl TileType {
     pub const GATE_MAILBOX: u32 = 86;
     /// Core Generic Graph Edge Tile (Tile 87 / 0x0057)
     pub const GRAPH_EDGE: u32 = 87;
+    /// Core Compact Deletion Bitmap Tile (Tile 88 / 0x0058)
+    pub const DELETION_BITMAP: u32 = 88;
     /// Deprecated: Tile 9 is strictly reserved for boundary markers (no user writes permitted).
     /// Greenfield LRS records belong in Scholar Pack (Tile 10, `HumanLrsRecord`).
     #[deprecated(
