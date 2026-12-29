@@ -1543,9 +1543,9 @@ impl TileWriter {
         )?;
 
         #[cfg(any(test, feature = "fault-injection"))]
-        if crate::compactor_gates::fault_injection::INJECT_CRASH_BEFORE_COMMIT
-            .load(std::sync::atomic::Ordering::SeqCst)
-        {
+        if crate::compactor_gates::fault_injection::should_inject_crash_before_commit(
+            self.file_uuid,
+        ) {
             return Err(io::Error::new(
                 io::ErrorKind::Interrupted,
                 "Crash simulated between tile write and header commit switch",
@@ -1936,9 +1936,9 @@ impl TileWriter {
         }
 
         #[cfg(any(test, feature = "fault-injection"))]
-        if crate::compactor_gates::fault_injection::INJECT_CRASH_BEFORE_COMMIT
-            .load(std::sync::atomic::Ordering::SeqCst)
-        {
+        if crate::compactor_gates::fault_injection::should_inject_crash_before_commit(
+            self.file_uuid,
+        ) {
             return Err(io::Error::new(
                 io::ErrorKind::Interrupted,
                 "Crash simulated between batch tile write and header commit switch",
