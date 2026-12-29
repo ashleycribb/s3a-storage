@@ -1,17 +1,16 @@
 //! Internal 051 tests that require private `LrsStore.statements` backdating or fault injection.
 
 use super::*;
-use std::sync::atomic::Ordering;
 use std::sync::Mutex;
 
 static FAULT_TEST_LOCK: Mutex<()> = Mutex::new(());
 
-struct CrashHookGuard;
-impl Drop for CrashHookGuard {
-    fn drop(&mut self) {
-        crate::compactor_gates::fault_injection::INJECT_CRASH_BEFORE_COMMIT
-            .store(false, Ordering::SeqCst);
-    }
+pub(crate) fn arm_retention_crash_injection(
+    store: &LrsStore,
+) -> crate::compactor_gates::fault_injection::ScopedCrashBeforeCommitGuard {
+    crate::compactor_gates::fault_injection::ScopedCrashBeforeCommitGuard::new(
+        store.writer().file_uuid(),
+    )
 }
 
 struct TempArchive051(PathBuf);
@@ -64,9 +63,7 @@ fn retention_mark_failure_emits_no_receipt() {
     }
 
     // Inject crash before commit so mark_statement fails.
-    let _crash = CrashHookGuard;
-    crate::compactor_gates::fault_injection::INJECT_CRASH_BEFORE_COMMIT
-        .store(true, Ordering::SeqCst);
+    let _crash = arm_retention_crash_injection(&store);
     let res = store.purge_and_compact_retention(90, "signer-fail");
     drop(_crash);
 

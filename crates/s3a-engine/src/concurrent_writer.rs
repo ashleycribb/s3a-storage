@@ -37,6 +37,14 @@ pub struct ConcurrentTileWriter {
 }
 
 impl ConcurrentTileWriter {
+    /// Returns the unique `[u64; 2]` file UUID of the underlying archive.
+    pub fn file_uuid(&self) -> [u64; 2] {
+        self.writer
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .file_uuid()
+    }
+
     /// Helper to acquire an exclusive OS advisory lock on an open archive file handle.
     fn acquire_lock_on_file(file: &std::fs::File) -> io::Result<()> {
         #[cfg(not(target_arch = "wasm32"))]

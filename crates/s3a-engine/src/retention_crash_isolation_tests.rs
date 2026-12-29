@@ -1,9 +1,11 @@
 //! Regression tests ensuring retention crash injection is isolated from concurrent writers.
 
 use super::*;
+use crate::compactor_gates::fault_injection::ScopedCrashBeforeCommitGuard;
 use crate::{MmapReader, TelemetryRecord, TileWriter};
 use s3a_core::{HyperTileHeader, TileType, MARK_RETENTION_EXPIRED};
 use std::fs;
+use std::io;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Barrier};
@@ -36,23 +38,6 @@ impl TempDirGuard {
 impl Drop for TempDirGuard {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.path);
-    }
-}
-
-struct LegacyGlobalCrashGuard;
-
-impl LegacyGlobalCrashGuard {
-    fn arm() -> Self {
-        crate::compactor_gates::fault_injection::INJECT_CRASH_BEFORE_COMMIT
-            .store(true, Ordering::SeqCst);
-        Self
-    }
-}
-
-impl Drop for LegacyGlobalCrashGuard {
-    fn drop(&mut self) {
-        crate::compactor_gates::fault_injection::INJECT_CRASH_BEFORE_COMMIT
-            .store(false, Ordering::SeqCst);
     }
 }
 
@@ -111,7 +96,8 @@ fn run_retention_isolation_scenario() {
 
         b_done_single.wait();
 
-        write_res.expect("concurrent single-tile write must succeed while retention crash is armed");
+        write_res
+            .expect("concurrent single-tile write must succeed while retention crash is armed");
         let reader = MmapReader::open(&single_path).expect("open single archive");
         assert_eq!(reader.tile_count(), 1);
         let (_hdr, payload) = reader.get_tile(0).expect("read single tile");
@@ -147,7 +133,7 @@ fn run_retention_isolation_scenario() {
         assert_eq!(raw_b, payload_b.as_slice());
     });
 
-    let _crash = LegacyGlobalCrashGuard::arm();
+    let _crash = super::retention_051_tests::arm_retention_crash_injection(&store);
     barrier_active.wait();
     let ret_res = store.purge_and_compact_retention(90, "signer-iso");
     barrier_done.wait();
@@ -201,5 +187,60 @@ fn retention_crash_injection_isolates_concurrent_single_and_batch_writes() {
         output.status.code(),
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+#[test]
+fn scoped_crash_injection_cleared_after_panic() {
+    let dir = TempDirGuard::new("panic_clear");
+    let path = dir.file("panic_recovery.s3a");
+    let mut writer = TileWriter::create(&path).expect("create archive");
+    let uuid = writer.file_uuid();
+
+    let panicked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let _guard = ScopedCrashBeforeCommitGuard::new(uuid);
+        panic!("simulated panic while scoped crash guard is held");
+    }));
+    assert!(panicked.is_err(), "catch_unwind must observe the panic");
+
+    let rec = TelemetryRecord::new(2_000, 9, 1, 99.0);
+    writer
+        .write_hyper_tile(TileType::TELEMETRY, &[rec], Some(&[2_000]), None)
+        .expect("write after panic must succeed because drop guard cleared scoped hook");
+    drop(writer);
+
+    let reader = MmapReader::open(&path).expect("open archive");
+    assert_eq!(reader.tile_count(), 1);
+    let (_hdr, payload) = reader.get_tile(0).expect("read tile");
+    let records: &[TelemetryRecord] = bytemuck::cast_slice(payload);
+    assert_eq!(records.len(), 1);
+    assert_eq!(records[0].timestamp, 2_000);
+}
+
+#[test]
+fn post_crash_same_writer_triggers_header_crc_mismatch() {
+    let dir = TempDirGuard::new("crc_consequence");
+    let path = dir.file("crc_consequence.s3a");
+    let mut writer = TileWriter::create(&path).expect("create archive");
+    let uuid = writer.file_uuid();
+
+    let guard = ScopedCrashBeforeCommitGuard::new(uuid);
+    let rec1 = TelemetryRecord::new(1_000, 1, 1, 10.0);
+    let first_err = writer
+        .write_hyper_tile(TileType::TELEMETRY, &[rec1], Some(&[1_000]), None)
+        .expect_err("first write must fail with simulated crash");
+    assert_eq!(first_err.kind(), io::ErrorKind::Interrupted);
+    drop(guard);
+
+    let rec2 = TelemetryRecord::new(2_000, 2, 1, 20.0);
+    let second_err = writer
+        .write_hyper_tile(TileType::TELEMETRY, &[rec2], Some(&[2_000]), None)
+        .expect_err("second write on same writer must fail verification due to stale data_end");
+    assert_eq!(second_err.kind(), io::ErrorKind::InvalidData);
+    assert!(
+        second_err
+            .to_string()
+            .contains("After-gate output tile header CRC mismatch on disk"),
+        "unexpected error: {second_err}"
     );
 }

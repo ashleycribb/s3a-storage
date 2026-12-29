@@ -293,11 +293,56 @@ impl Default for CompactionPreflight {
 /// Test-only fault-injection hooks for simulating corrupted pipelines, crashes, and drops.
 #[cfg(any(test, feature = "fault-injection"))]
 pub mod fault_injection {
+    use std::collections::HashMap;
     use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Mutex, OnceLock};
 
     pub static INJECT_RECORD_DROP: AtomicBool = AtomicBool::new(false);
     pub static INJECT_RECORD_DUPLICATION: AtomicBool = AtomicBool::new(false);
     pub static INJECT_CRASH_BEFORE_COMMIT: AtomicBool = AtomicBool::new(false);
+
+    static SCOPED_CRASH_BEFORE_COMMIT: OnceLock<Mutex<HashMap<[u64; 2], usize>>> = OnceLock::new();
+
+    fn scoped_crash_map() -> &'static Mutex<HashMap<[u64; 2], usize>> {
+        SCOPED_CRASH_BEFORE_COMMIT.get_or_init(|| Mutex::new(HashMap::new()))
+    }
+
+    /// RAII guard that enables `crash_before_commit` only for the archive identified by `file_uuid`.
+    pub struct ScopedCrashBeforeCommitGuard {
+        file_uuid: [u64; 2],
+    }
+
+    impl ScopedCrashBeforeCommitGuard {
+        pub fn new(file_uuid: [u64; 2]) -> Self {
+            let mut map = scoped_crash_map().lock().unwrap_or_else(|e| e.into_inner());
+            *map.entry(file_uuid).or_insert(0) += 1;
+            Self { file_uuid }
+        }
+    }
+
+    impl Drop for ScopedCrashBeforeCommitGuard {
+        fn drop(&mut self) {
+            let mut map = scoped_crash_map().lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(count) = map.get_mut(&self.file_uuid) {
+                if *count <= 1 {
+                    map.remove(&self.file_uuid);
+                } else {
+                    *count -= 1;
+                }
+            }
+        }
+    }
+
+    /// Returns `true` if crash-before-commit is armed globally or for `file_uuid`.
+    pub fn should_inject_crash_before_commit(file_uuid: [u64; 2]) -> bool {
+        if INJECT_CRASH_BEFORE_COMMIT.load(Ordering::SeqCst) {
+            return true;
+        }
+        scoped_crash_map()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .contains_key(&file_uuid)
+    }
 
     pub fn reset() {
         INJECT_RECORD_DROP.store(false, Ordering::SeqCst);
