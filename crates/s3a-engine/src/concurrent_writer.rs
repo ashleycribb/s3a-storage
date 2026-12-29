@@ -70,6 +70,9 @@ impl ConcurrentTileWriter {
     pub fn create<P: AsRef<Path>>(path: P) -> io::Result<Self> {
         #[cfg(not(target_arch = "wasm32"))]
         {
+            // Intentionally omit `.truncate(true)` so an existing locked archive is not
+            // truncated before we acquire the exclusive OS lock on this handle.
+            #[allow(clippy::suspicious_open_options)]
             let file = std::fs::OpenOptions::new()
                 .read(true)
                 .write(true)
