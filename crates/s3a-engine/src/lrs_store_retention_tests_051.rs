@@ -126,13 +126,23 @@ fn retention_90_days_preserves_unexpired_and_legal_hold() {
     let hold_id = store.store_statement(&hold_json, &[]).unwrap();
     let fresh_id = store.store_statement(&fresh_json, &[]).unwrap();
 
-    store.mark_statement(hold_id, MARK_LEGAL_HOLD, true, 0).unwrap();
+    store
+        .mark_statement(hold_id, MARK_LEGAL_HOLD, true, 0)
+        .unwrap();
 
     let hundred_days_ago = now_ms() - (100 * 24 * 60 * 60 * 1000);
     {
         let mut stmts = store.statements.write().unwrap();
-        stmts.get_mut(&exp_id).unwrap().index_record.stored_timestamp_ms = hundred_days_ago;
-        stmts.get_mut(&hold_id).unwrap().index_record.stored_timestamp_ms = hundred_days_ago;
+        stmts
+            .get_mut(&exp_id)
+            .unwrap()
+            .index_record
+            .stored_timestamp_ms = hundred_days_ago;
+        stmts
+            .get_mut(&hold_id)
+            .unwrap()
+            .index_record
+            .stored_timestamp_ms = hundred_days_ago;
     }
 
     let res = store.purge_and_compact_retention(90, "signer-90").unwrap();

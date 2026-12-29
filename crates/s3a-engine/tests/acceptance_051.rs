@@ -57,7 +57,10 @@ fn retention_receipt_reports_logical_only() {
     {
         let store = LrsStore::open_or_create(&archive_path).unwrap();
         let id = store
-            .store_statement(&make_stmt(stmt_id_str, "mailto:old051@example.com", marker), &[])
+            .store_statement(
+                &make_stmt(stmt_id_str, "mailto:old051@example.com", marker),
+                &[],
+            )
             .unwrap();
 
         thread::sleep(Duration::from_millis(15));
@@ -97,8 +100,7 @@ fn retention_receipt_reports_logical_only() {
             Some("Marked expired per retention policy (MARK_RETENTION_EXPIRED). Logical expiration only; on-disk data was not erased.")
         );
         assert_eq!(
-            receipt_val["context"]["extensions"]["https://s3a.local/ext/physical-erasure"]
-                .as_str(),
+            receipt_val["context"]["extensions"]["https://s3a.local/ext/physical-erasure"].as_str(),
             Some("not_performed")
         );
     }
