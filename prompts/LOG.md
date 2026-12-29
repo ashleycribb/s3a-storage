@@ -1694,7 +1694,8 @@ Tests: `cargo test -p s3a-engine --test acceptance_058 --no-fail-fast`: fail-fir
 Notes: Base SHA `50d9033cd4c7a765db5ec088cb500d47faf85f9d` (`origin/main`). Mutations: M1 (switch `write_copy_through_tile` back to `write_raw_hyper_tile`) -> `acceptance_058` 1 passed, 1 failed (`fusion_preserves_deprecated_retired_and_newer_layout_registered_tiles`); M2 (drop `merged_addon_mask` propagation) -> `acceptance_058` 1 passed, 1 failed (`fusion_preserves_addon_mask_and_pack_passthrough_tile`). New dependencies: none. Windows (`x86_64-pc-windows-gnu`): all tests ran and passed on Windows.
 
 ## PR3-columnar-structural-encodings, 2026-12-29
-Status: done (branch pushed, PR opened for Ashley review; not merged)
+Status: done (branch pushed, PR #389 opened for Ashley review; not merged)
+PR: https://github.com/ashleycribb/s3a-storage/pull/389 (remote commits `8740ab5` fail-first, `9632b38` implementation; tree identical to local `20191fb`/`594cba0`)
 Branch: `feat/pr3-columnar-structural-encodings` (base `6e8f946`, `origin/main`, PR2 #388)
 Changed: `crates/s3a-core/src/columnar.rs`, `crates/s3a-engine/src/lib.rs`, `crates/s3a-engine/src/lakehouse.rs`, `crates/s3a-engine/tests/pr3_columnar_encodings.rs`, `prompts/LOG.md`
 Scope: explicit `ColumnarLayout` (`LegacyFlat=0`, `MiniBlock=1`, `FullZip=2`) in header `layout_flags` low byte (high byte reserved flags, must be 0); MiniBlock 64-row blocks + per-column block-offset directory; FullZip interleaved rows + row-offset index (`directory_offset`); engine `encode_columnar_telemetry_with_layout`, `read_columnar_row`, `scan_columnar_telemetry`, `TileWriter::write_columnar_with_layout`, `MmapReader::read_columnar_row`/`scan_columnar_tile` respecting PR2 deletion bitmaps and tile CRC; compaction copy-through preserves MiniBlock/FullZip payloads intact; legacy tiles byte-identical.
