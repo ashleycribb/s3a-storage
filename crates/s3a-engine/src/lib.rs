@@ -1740,6 +1740,167 @@ impl TileWriter {
         Ok(committed_tile_id)
     }
 
+    /// Compaction-only copy-through write path (S3A-TILE-SPEC §7.2).
+    ///
+    /// Bypasses only `Deprecated`, `Retired`, and layout-version bounds checks
+    /// while still enforcing `Reserved` and `required_addon` checks, verifying
+    /// input framing and CRCs, and preserving non-relocation header fields and
+    /// payload bytes verbatim.
+    pub(crate) fn write_copy_through_tile(
+        &mut self,
+        orig_header: &HyperTileHeader,
+        payload: &[u8],
+        erased_during_compaction: bool,
+    ) -> io::Result<u64> {
+        self.ensure_writable()?;
+
+        // 1. Enforce ReservedTile and required_addon checks regardless of lifecycle/layout.
+        {
+            let registry = s3a_core::registry::global_registry();
+            if let Some(desc) = registry.get(orig_header.tile_type) {
+                if desc
+                    .flags
+                    .contains(s3a_core::registry::TileTypeFlags::RESERVED)
+                {
+                    return Err(io::Error::new(
+                        io::ErrorKind::PermissionDenied,
+                        format!(
+                            "{}",
+                            s3a_core::registry::RegistryError::ReservedTile(orig_header.tile_type)
+                        ),
+                    ));
+                }
+                if let Some(mask) = desc.required_addon {
+                    if (self.addon_mask & mask) == 0 {
+                        return Err(io::Error::new(
+                            io::ErrorKind::PermissionDenied,
+                            format!(
+                                "{}",
+                                s3a_core::registry::RegistryError::MissingAddon {
+                                    tile_type: orig_header.tile_type,
+                                    pack: desc.owner_pack,
+                                    required_mask: mask,
+                                    actual_mask: self.addon_mask,
+                                }
+                            ),
+                        ));
+                    }
+                }
+            } else if let Some((pack_name, required_mask)) =
+                s3a_core::required_addon_for_tile(orig_header.tile_type)
+            {
+                if (self.addon_mask & required_mask) == 0 {
+                    return Err(io::Error::new(
+                        io::ErrorKind::PermissionDenied,
+                        format!(
+                            "Tile type {} belongs to {} but addon bit 0x{:04x} is not enabled on archive (addon_mask: 0x{:04x})",
+                            orig_header.tile_type, pack_name, required_mask, self.addon_mask
+                        ),
+                    ));
+                }
+            }
+        }
+
+        // 2. Verify framing: payload_bytes must match payload.len() and fit in output slot.
+        let expected_payload_len = usize::try_from(orig_header.payload_bytes).map_err(|_| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!(
+                    "Copy-through tile {} payload_bytes {} overflows usize",
+                    orig_header.tile_id, orig_header.payload_bytes
+                ),
+            )
+        })?;
+        if expected_payload_len != payload.len() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!(
+                    "Copy-through tile {} payload_bytes {} does not match payload length {}",
+                    orig_header.tile_id,
+                    orig_header.payload_bytes,
+                    payload.len()
+                ),
+            ));
+        }
+        let total_bytes = HYPER_TILE_HEADER_SIZE
+            .checked_add(payload.len())
+            .ok_or_else(|| {
+                io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "Copy-through tile size overflow",
+                )
+            })?;
+        let slot_size = self.slot_size_for(payload.len())?;
+        if total_bytes > slot_size {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!(
+                    "Copy-through tile {} size {} exceeds slot size {}",
+                    orig_header.tile_id, total_bytes, slot_size
+                ),
+            ));
+        }
+
+        // 3. Verify original input header CRC (using only existing legacy CRC rules).
+        let is_legacy = is_legacy_tile(orig_header);
+        if orig_header.header_crc32 == 0 {
+            if !is_legacy {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!(
+                        "Copy-through tile {} has zero header CRC but is not marked as legacy",
+                        orig_header.tile_id
+                    ),
+                ));
+            }
+        } else {
+            let expected_hdr_crc = compute_tile_header_crc32(orig_header);
+            if orig_header.header_crc32 != expected_hdr_crc {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!(
+                        "Copy-through tile {} header CRC mismatch (expected 0x{:08X}, calculated 0x{:08X})",
+                        orig_header.tile_id, orig_header.header_crc32, expected_hdr_crc
+                    ),
+                ));
+            }
+        }
+
+        // 4. Verify data CRC (or recompute ONLY when explicit erasure zeroed part of payload).
+        let actual_data_crc = crc32c::crc32c(payload);
+        if !erased_during_compaction && actual_data_crc != orig_header.data_crc32 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!(
+                    "Copy-through tile {} data CRC mismatch (expected 0x{:08X}, calculated 0x{:08X})",
+                    orig_header.tile_id, orig_header.data_crc32, actual_data_crc
+                ),
+            ));
+        }
+
+        // 5. Preserve original metadata and payload; update only §7.2 relocation fields.
+        let committed_tile_id = self.current_tile_id;
+        let mut new_header = *orig_header;
+        new_header.tile_id = committed_tile_id;
+        new_header.tile_index = self.tile_count;
+        new_header.generation = self.generation;
+        new_header.file_uuid = self.file_uuid;
+        if erased_during_compaction {
+            new_header.data_crc32 = actual_data_crc;
+        }
+        new_header.header_crc32 = compute_tile_header_crc32(&new_header);
+
+        self.write_tile_slot(&new_header, payload)?;
+
+        self.current_tile_id = committed_tile_id.checked_add(1).ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                "Archive tile ID counter overflow",
+            )
+        })?;
+        Ok(committed_tile_id)
+    }
+
     pub fn file_uuid(&self) -> [u64; 2] {
         self.file_uuid
     }
@@ -7579,7 +7740,8 @@ impl Compactor {
         let mut accumulated_addon_mask: u32 = 0;
         let mut telemetry_buffer: Vec<(TelemetryRecord, RecordOrigin)> = Vec::new();
         let mut embedding_buffer: Vec<(EmbeddingRecord128, RecordOrigin)> = Vec::new();
-        let mut unspecialized_tiles: Vec<(HyperTileHeader, Vec<u8>, usize, usize)> = Vec::new();
+        let mut unspecialized_tiles: Vec<(HyperTileHeader, Vec<u8>, usize, usize, bool)> =
+            Vec::new();
         let mut input_marks: Vec<(usize, MarkRecord)> = Vec::new();
         let mut input_consent_records: Vec<(usize, ConsentRecord)> = Vec::new();
         let mut input_erasure_records: Vec<(usize, ErasureRecord)> = Vec::new();
@@ -7722,7 +7884,13 @@ impl Compactor {
                                 .or_default()
                                 .push((TileType::COLUMNAR, i, header.record_count));
                             copy_through_tile_keys.insert((input_idx, TileType::COLUMNAR, i));
-                            unspecialized_tiles.push((*header, payload.to_vec(), input_idx, i));
+                            unspecialized_tiles.push((
+                                *header,
+                                payload.to_vec(),
+                                input_idx,
+                                i,
+                                false,
+                            ));
                         }
                     } else if header.tile_type == TileType::RECORD_ROOT
                         || header.tile_type == TileType::MANIFEST
@@ -7759,7 +7927,7 @@ impl Compactor {
                             .or_default()
                             .push((header.tile_type, i, header.record_count));
                         copy_through_tile_keys.insert((input_idx, header.tile_type, i));
-                        unspecialized_tiles.push((*header, payload.to_vec(), input_idx, i));
+                        unspecialized_tiles.push((*header, payload.to_vec(), input_idx, i, false));
                     }
                 }
             }
@@ -7915,7 +8083,7 @@ impl Compactor {
             + embedding_buffer.len()
             + unspecialized_tiles
                 .iter()
-                .map(|(h, _, _, _)| h.record_count as usize)
+                .map(|(h, _, _, _, _)| h.record_count as usize)
                 .sum::<usize>();
         let mut removed_by_policy = 0usize;
         for (rec, origin) in telemetry_buffer {
@@ -7994,10 +8162,11 @@ impl Compactor {
         });
 
         // Zero out erased records in unspecialized tiles
-        for (header, payload, _input_idx, _tile_pos) in &mut unspecialized_tiles {
+        for (header, payload, _input_idx, _tile_pos, erased) in &mut unspecialized_tiles {
             if header.record_count > 0 && header.payload_bytes > 0 {
                 let rec_size = header.payload_bytes as usize / header.record_count as usize;
                 if rec_size > 0 {
+                    let pre_erase_crc = crc32c::crc32c(payload);
                     for (rec_idx, chunk) in payload[..header.payload_bytes as usize]
                         .chunks_exact_mut(rec_size)
                         .enumerate()
@@ -8014,7 +8183,17 @@ impl Compactor {
                         });
 
                         if is_erased {
+                            if !*erased && pre_erase_crc != header.data_crc32 {
+                                return Err(io::Error::new(
+                                    io::ErrorKind::InvalidData,
+                                    format!(
+                                        "Copy-through tile {} pre-erasure data CRC mismatch",
+                                        header.tile_id
+                                    ),
+                                ));
+                            }
                             chunk.fill(0);
+                            *erased = true;
                         }
                     }
                 }
@@ -8028,7 +8207,7 @@ impl Compactor {
         for (rec, _) in &embedding_buffer {
             input_acc.push_record(rec);
         }
-        for (header, payload, _input_idx, _tile_pos) in &unspecialized_tiles {
+        for (header, payload, _input_idx, _tile_pos, _erased) in &unspecialized_tiles {
             if header.record_count > 0 && header.payload_bytes > 0 {
                 let rec_size = header.payload_bytes as usize / header.record_count as usize;
                 if rec_size > 0 {
@@ -8172,13 +8351,10 @@ impl Compactor {
         }
 
         // Copy through all unspecialized / pack tiles intact, recording tile ID remappings
-        for (header, payload, input_idx, tile_pos) in unspecialized_tiles {
-            let mut h = header;
-            output_tile_types.insert(h.tile_type);
-            h.tile_id = 0; // Assign fresh unique sequential tile ID in the compacted archive.
-            h.file_uuid = writer.file_uuid();
-            let new_tile_id = writer.write_raw_hyper_tile(&h, &payload)?;
-            copy_tile_remap.insert((input_idx, tile_pos), (h.tile_type, new_tile_id));
+        for (header, payload, input_idx, tile_pos, erased) in unspecialized_tiles {
+            output_tile_types.insert(header.tile_type);
+            let new_tile_id = writer.write_copy_through_tile(&header, &payload, erased)?;
+            copy_tile_remap.insert((input_idx, tile_pos), (header.tile_type, new_tile_id));
 
             if header.record_count > 0 && header.payload_bytes > 0 {
                 let rec_size = header.payload_bytes as usize / header.record_count as usize;
@@ -9782,5 +9958,42 @@ mod tests {
         let tile99_v2_payload = migrate_tile_payload(99, 1, 2, &tile99_v1_record).unwrap();
         assert_eq!(tile99_v2_payload.len(), 20);
         assert_eq!(&tile99_v2_payload[16..], &[0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn test_write_copy_through_tile_rejects_mismatched_and_oversized_before_writing() {
+        let dir = std::env::temp_dir().join(format!("s3a_053_internal_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("internal.s3a");
+
+        let mut writer = TileWriter::create(&path).unwrap();
+        let initial_tile_count = writer.tile_count();
+
+        // 1. Mismatched payload_bytes
+        let payload = vec![0x42u8; 64];
+        let mut h_mismatch = HyperTileHeader::new(1, 61_099);
+        h_mismatch.payload_bytes = 32; // disagrees with payload.len() == 64
+        h_mismatch.data_crc32 = crc32c::crc32c(&payload);
+        h_mismatch.header_crc32 = compute_tile_header_crc32(&h_mismatch);
+        assert!(writer
+            .write_copy_through_tile(&h_mismatch, &payload, false)
+            .is_err());
+        assert_eq!(writer.tile_count(), initial_tile_count);
+
+        // 2. Oversized payload
+        let max_payload = HYPER_TILE_SIZE - HYPER_TILE_HEADER_SIZE;
+        let oversized = vec![0x43u8; max_payload + 1];
+        let mut h_oversized = HyperTileHeader::new(1, 61_099);
+        h_oversized.payload_bytes = oversized.len() as u32;
+        h_oversized.data_crc32 = crc32c::crc32c(&oversized);
+        h_oversized.header_crc32 = compute_tile_header_crc32(&h_oversized);
+        assert!(writer
+            .write_copy_through_tile(&h_oversized, &oversized, false)
+            .is_err());
+        assert_eq!(writer.tile_count(), initial_tile_count);
+
+        drop(writer);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
