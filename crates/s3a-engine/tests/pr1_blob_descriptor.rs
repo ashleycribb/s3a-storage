@@ -3,10 +3,10 @@ use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use bytemuck::{cast_slice, Pod, Zeroable};
+use bytemuck::{bytes_of, cast_slice, Pod, Zeroable};
 use s3a_core::{
-    BlobDescriptor, HyperTileHeader, TileType, FILE_HEADER_SIZE, HYPER_TILE_HEADER_SIZE,
-    HYPER_TILE_SIZE,
+    BlobChunkHeader, BlobDescriptor, HyperTileHeader, TileType, FILE_HEADER_SIZE,
+    HYPER_TILE_HEADER_SIZE, HYPER_TILE_SIZE,
 };
 use s3a_engine::{seal_archive_v2, Compactor, MmapReader, SealOptionsV2, TileWriter};
 
@@ -250,4 +250,81 @@ fn sealed_and_compacted_archives_preserve_blobs() {
         assert_eq!(rs.read_blob(&desc_1).unwrap(), blob_1);
         assert_eq!(rs.read_blob(&desc_2).unwrap(), blob_2);
     }
+}
+
+#[test]
+fn duplicate_identical_blob_succeeds_across_writes_and_compaction() {
+    let dir = TempDir::new("dup_identical");
+    let same_archive = dir.file("same.s3a");
+    let in1 = dir.file("in1.s3a");
+    let in2 = dir.file("in2.s3a");
+    let compacted = dir.file("compacted.s3a");
+
+    let blob = pattern_bytes(140_000, 0x61); // 2 chunks
+
+    // 1. Write the same blob twice into one archive.
+    let (d1, d2) = {
+        let mut w = TileWriter::create(&same_archive).unwrap();
+        let d1 = w.write_blob(&blob, 1).unwrap();
+        let d2 = w.write_blob(&blob, 1).unwrap();
+        assert_eq!(d1, d2);
+        (d1, d2)
+    };
+    {
+        let r = MmapReader::open(&same_archive).unwrap();
+        assert_eq!(r.read_blob(&d1).unwrap(), blob);
+        assert_eq!(r.read_blob(&d2).unwrap(), blob);
+    }
+
+    // 2. Write the same blob into two archives and compact them together.
+    {
+        let mut w1 = TileWriter::create(&in1).unwrap();
+        w1.write_blob(&blob, 1).unwrap();
+        let mut w2 = TileWriter::create(&in2).unwrap();
+        w2.write_blob(&blob, 1).unwrap();
+    }
+    Compactor::compact(&[&in1, &in2], &compacted).unwrap();
+    let rc = MmapReader::open(&compacted).unwrap();
+    rc.verify_checksums().unwrap();
+    assert_eq!(rc.read_blob(&d1).unwrap(), blob);
+}
+
+#[test]
+fn conflicting_duplicate_blob_chunk_fails_closed() {
+    let dir = TempDir::new("dup_conflict");
+    let path = dir.file("conflict.s3a");
+
+    let data_a = pattern_bytes(64, 0x22);
+    let data_b = pattern_bytes(64, 0x99);
+
+    let desc = {
+        let mut w = TileWriter::create(&path).unwrap();
+        let desc = w.write_blob(&data_a, 1).unwrap();
+
+        // Append a second valid Tile 68 chunk with the same (blob_key, chunk_index=0)
+        // but conflicting payload bytes.
+        let chunk_hdr = BlobChunkHeader {
+            blob_key: desc.blob_key,
+            chunk_index: 0,
+            total_chunks: 1,
+        };
+        let mut payload = Vec::with_capacity(BlobChunkHeader::SIZE + data_b.len());
+        payload.extend_from_slice(bytes_of(&chunk_hdr));
+        payload.extend_from_slice(&data_b);
+
+        let mut tile_hdr = HyperTileHeader::new(0, TileType::BLOB);
+        tile_hdr.record_count = 1;
+        tile_hdr.payload_bytes = payload.len() as u32;
+        tile_hdr.data_crc32 = crc32c::crc32c(&payload);
+        w.write_raw_hyper_tile(&tile_hdr, &payload).unwrap();
+
+        desc
+    };
+
+    let r = MmapReader::open(&path).unwrap();
+    r.verify_checksums().unwrap();
+    let err = r
+        .read_blob(&desc)
+        .expect_err("conflicting duplicate chunk must fail closed");
+    assert_eq!(err.kind(), std::io::ErrorKind::InvalidData);
 }
