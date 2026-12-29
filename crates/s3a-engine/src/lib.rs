@@ -7586,14 +7586,12 @@ impl Compactor {
         let mut about_trailer: Option<Vec<u8>> = None;
         let mut custom_schemas_map: std::collections::HashMap<u32, SchemaTypeDefinition> =
             std::collections::HashMap::new();
+        type TileByTypeIdMap = std::collections::HashMap<(usize, u32, u64), Vec<(usize, u32)>>;
+        type TileByIdMap = std::collections::HashMap<(usize, u64), Vec<(u32, usize, u32)>>;
         // (input_idx, tile_type, tile_id) -> Vec<(tile_pos, record_count)>
-        let mut input_tiles_by_type_id: std::collections::HashMap<
-            (usize, u32, u64),
-            Vec<(usize, u32)>,
-        > = std::collections::HashMap::new();
+        let mut input_tiles_by_type_id: TileByTypeIdMap = std::collections::HashMap::new();
         // (input_idx, tile_id) -> Vec<(tile_type, tile_pos, record_count)>
-        let mut input_tiles_by_id: std::collections::HashMap<(usize, u64), Vec<(u32, usize, u32)>> =
-            std::collections::HashMap::new();
+        let mut input_tiles_by_id: TileByIdMap = std::collections::HashMap::new();
         let mut rewritten_tile_counts: std::collections::BTreeMap<(usize, u32, usize), u32> =
             std::collections::BTreeMap::new();
         let mut copy_through_tile_keys: std::collections::BTreeSet<(usize, u32, usize)> =
@@ -8070,6 +8068,8 @@ impl Compactor {
 
         let mut origin_to_output: std::collections::HashMap<RecordOrigin, (u32, u64, u32)> =
             std::collections::HashMap::new();
+        let mut output_tile_record_counts: std::collections::HashMap<(u32, u64), u32> =
+            std::collections::HashMap::new();
         let mut copy_tile_remap: std::collections::HashMap<(usize, usize), (u32, u64)> =
             std::collections::HashMap::new();
         let mut output_tile_types: std::collections::BTreeSet<u32> =
@@ -8128,6 +8128,7 @@ impl Compactor {
                     None,
                 )?
             };
+            output_tile_record_counts.insert((out_tt, new_tile_id), chunk.len() as u32);
             for (out_idx, (rec, origin)) in chunk.iter().enumerate() {
                 origin_to_output.insert(*origin, (out_tt, new_tile_id, out_idx as u32));
                 output_acc.push_record(rec);
@@ -8161,6 +8162,8 @@ impl Compactor {
                 Some(&timestamps),
                 Some(hull),
             )?;
+            output_tile_record_counts
+                .insert((TileType::EMBEDDING, new_tile_id), chunk.len() as u32);
             for (out_idx, (rec, origin)) in chunk.iter().enumerate() {
                 origin_to_output
                     .insert(*origin, (TileType::EMBEDDING, new_tile_id, out_idx as u32));
@@ -8238,6 +8241,51 @@ impl Compactor {
             } else if let Some(&rec_count) =
                 rewritten_tile_counts.get(&(input_idx, tile_type, tile_pos))
             {
+                let can_keep_whole_tile = whole.is_some_and(|w| w.is_set())
+                    && per_rec.is_none_or(|m| m.is_empty())
+                    && rec_count > 0
+                    && {
+                        let first = origin_to_output.get(&(input_idx, tile_pos, 0));
+                        first.is_some_and(|&(out_tt, out_tid, _)| {
+                            output_tile_record_counts.get(&(out_tt, out_tid)).copied()
+                                == Some(rec_count)
+                                && (0..rec_count).all(|idx| {
+                                    origin_to_output
+                                        .get(&(input_idx, tile_pos, idx))
+                                        .is_some_and(|&(tt, tid, _)| tt == out_tt && tid == out_tid)
+                                })
+                        })
+                    };
+
+                if can_keep_whole_tile {
+                    let m = whole.unwrap();
+                    let &(out_tt, out_tid, _) =
+                        origin_to_output.get(&(input_idx, tile_pos, 0)).unwrap();
+                    if !emitted_output_keys.insert((
+                        out_tt,
+                        out_tid,
+                        MARK_TARGET_ALL_RECORDS,
+                        mark_kind,
+                    )) {
+                        return Err(io::Error::new(
+                            io::ErrorKind::InvalidData,
+                            MarkRemapError::ConflictingMarks {
+                                target_tile_type: out_tt,
+                                target_tile_id: out_tid,
+                                record_index: MARK_TARGET_ALL_RECORDS,
+                                mark_kind,
+                            },
+                        ));
+                    }
+                    let mut remapped = *m;
+                    remapped.target_tile_type = out_tt;
+                    remapped.target_tile_id = out_tid;
+                    remapped.record_index = MARK_TARGET_ALL_RECORDS;
+                    remapped.generation = out_gen;
+                    output_marks.push(remapped);
+                    continue;
+                }
+
                 for rec_idx in 0..rec_count {
                     let effective = per_rec.and_then(|map| map.get(&rec_idx)).or(whole);
                     if let Some(m) = effective {
