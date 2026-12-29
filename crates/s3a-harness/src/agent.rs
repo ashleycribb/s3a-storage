@@ -273,6 +273,9 @@ impl ResearchLoopEngine {
         human_coord: S3ACoordinate,
         hilbert_index: u32,
     ) -> Result<S3ACoordinate, std::io::Error> {
+        crate::named_agent::ensure_s3a_writable(engine.file_path()).map_err(|e| {
+            std::io::Error::new(std::io::ErrorKind::PermissionDenied, e.to_string())
+        })?;
         let ts = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap_or_default()
@@ -301,6 +304,9 @@ impl ResearchLoopEngine {
         ai_coord: S3ACoordinate,
         target_object_id: u32,
     ) -> Result<S3ACoordinate, std::io::Error> {
+        crate::named_agent::ensure_s3a_writable(engine.file_path()).map_err(|e| {
+            std::io::Error::new(std::io::ErrorKind::PermissionDenied, e.to_string())
+        })?;
         let ts = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap_or_default()

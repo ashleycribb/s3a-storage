@@ -995,9 +995,78 @@ Notes:
   - Verified the spec doc contains the grants-nothing sentence once, all 15 schema strings, all 16 key prefixes, both fixed keys, both pin keys, and all 8 error classes.
 
 
-## NA-11-sealed-write-doors
-Status: not started; PR: pending
-Notes: Reserved placeholder. The NA-11 run must fill in this entry in place (add the date to the heading and replace these lines). Do not append a new entry and do not move or rewrite other entries.
+## NA-11-sealed-write-doors, 2026-12-28 21:27
+Status: PASS
+OS: Windows (`x86_64-pc-windows-gnu`)
+Base SHA: `9a0664b` (`origin/main`)
+Branch: `feat/na-11-sealed-write-doors`
+Commits:
+- `59cec80` — fail-first tests (`crates/s3a-harness/tests/sealed_write_doors_test.rs`) and prompt file (`prompts/named-agents/NA-11-sealed-write-doors.md`)
+- `5e5b958` — implementation (`ensure_s3a_writable`, `LocalStore`, `seal_named_agent_file`, `mcp_scholar.rs`, `agent.rs`, `agent_scholar.rs`, `srs.rs`, `agent_certification.rs`, `tools.rs`, `main.rs`, `lib.rs`, test path fix)
+- docs/log commit (this update to `crates/s3a-harness/README.md`, `crates/s3a-harness/CHANGELOG.md`, `prompts/LOG.md`)
+Files changed:
+- `prompts/named-agents/NA-11-sealed-write-doors.md`
+- `crates/s3a-harness/tests/sealed_write_doors_test.rs`
+- `crates/s3a-harness/src/named_agent.rs` (added `pub fn ensure_s3a_writable`; added already-sealed & unverifiable refusal in `seal_named_agent_file`; kept `ensure_agent_file_writable` behavior/messages unchanged)
+- `crates/s3a-harness/src/lib.rs` (re-exported `ensure_s3a_writable`)
+- `crates/s3a-harness/src/store.rs` (`LocalStore::record_xapi_statement` calls `ensure_s3a_writable` for unnamed stores and `ensure_agent_file_writable` for named-agent stores)
+- `crates/s3a-harness/src/mcp_scholar.rs` (added `ensure_s3a_writable(live_db)` before `S3ACrudEngine::open_or_create` in `s3a_export_srs`, `record_human_decision`, `record_ai_step`)
+- `crates/s3a-harness/src/agent.rs` (added `ensure_s3a_writable(engine.file_path())` in `record_ai_step`, `record_human_decision`)
+- `crates/s3a-harness/src/agent_scholar.rs` (added `ensure_s3a_writable(engine.file_path())` in `register_paper`, `link_evidence`)
+- `crates/s3a-harness/src/srs.rs` (added `ensure_s3a_writable` in `SrsContainerManager::package_project`)
+- `crates/s3a-harness/src/agent_certification.rs` (added `ensure_s3a_writable(&cert_path)` before `verify_and_load_certifications` / `write_document_record_kind`)
+- `crates/s3a-harness/src/tools.rs` (`S3aWriteTool::execute` checks `verify_sealed_archive` on existing target and refuses when `is_sealed == true`, while allowing repeated plain-text appends)
+- `crates/s3a-harness/src/main.rs` (added `ensure_s3a_writable(&temp_db)` before `S3ACrudEngine::open_or_create` in `run_autonomous_loop_demo`)
+- `crates/s3a-harness/README.md`, `crates/s3a-harness/CHANGELOG.md`, `prompts/LOG.md`
+Door inventory (`crates/s3a-harness/src/`):
+- **Newly guarded (NA-11):**
+  - `store.rs:149` (`LocalStore::record_xapi_statement` for `!is_named_agent`, covering `tools.rs:1456`, `mcp_scholar.rs:627`, `runtime.rs:466/531/564`, `decision.rs:356/492`)
+  - `named_agent.rs:297` (`seal_named_agent_file` re-seal & unverifiable refusal)
+  - `mcp_scholar.rs:557, 725, 773` (`s3a_export_srs`, `record_human_decision`, `record_ai_step` via `S3ACrudEngine::open_or_create`)
+  - `agent.rs:275, 304` (`record_ai_step`, `record_human_decision` via `&S3ACrudEngine`)
+  - `agent_scholar.rs:155, 178` (`register_paper`, `link_evidence` via `&S3ACrudEngine`)
+  - `srs.rs:21` (`SrsContainerManager::package_project` via `S3ACrudEngine::open_or_create`)
+  - `agent_certification.rs:896` (`write_document_record_kind` at line 946)
+  - `tools.rs:394` (`S3aWriteTool::execute` plain-text `OpenOptions` append at line 414)
+  - `main.rs:686` (`run_autonomous_loop_demo` via `S3ACrudEngine::open_or_create`)
+- **Already guarded (`ensure_agent_file_writable`):**
+  - `agent_assessment.rs:636, 692, 772` (`write_document_record_kind` at 672, 751, 864)
+  - `agent_charter.rs:127` (`write_document_record_kind` at 190, 217)
+  - `agent_install.rs:380` (`write_document_record_kind` at 436)
+  - `agent_limits.rs:462` (`write_document_record_kind` at 531)
+  - `agent_manifest.rs:401` (`write_document_record_kind` at 512)
+  - `agent_memory.rs:274` (`write_document_record_kind` at 352)
+  - `client_identity.rs:224` (`write_document_record_kind` at 259)
+  - `human_keys.rs:305, 361` (`write_document_record_kind` at 346, 396)
+  - `job_certificate.rs:579` (`write_document_record_kind` at 743, 795)
+  - `job_contract.rs:515` (`write_document_record_kind` at 664, 700)
+  - `memory_amendment.rs:501` (`write_document_record_kind` at 672)
+- **Brand-new file creation only:** `named_agent.rs:121` (`init_named_agent_file`), `agent_install.rs:551/558` (install to new destination), `stack.rs:1395` (`if !vault_path.exists()`).
+- **Test-only (`#[cfg(test)]`):** `vcs.rs:82, 98, 115`; `lib.rs:389, 448, 483, 571`.
+- **Non-`.s3a` writes (out of scope):** `runtime.rs` (`runs/<run_id>.json`, trajectory exports), `enforcement.rs:235` (audit log), `store.rs:486` (`LrsStore::record_xapi_statement` remote HTTP LRS).
+Confirmations:
+- No MCP/tool name, schema, or description changed.
+- `ensure_agent_file_writable` behavior and error messages are unchanged.
+- Nothing in `s3a-engine` was changed.
+- Behavior change flagged: callers that previously appended to or re-sealed an already-sealed `.s3a` archive now receive an explicit refusal error.
+Fail-first result (`cargo test -p s3a-harness --test sealed_write_doors_test --no-fail-fast` on `59cec80`):
+- 2 passed, 6 failed (`case1_store_unnamed_path_refuses_sealed_archive`, `case3_mcp_door_refuses_sealed_archive`, `case4_runtime_door_refuses_sealed_archive`, `case5_reseal_refused_and_no_temp_files`, `case6_unverifiable_junk_file_refused`, `case7_inventory_enforced_and_s3a_write_rule` failed; `case2` and `case8` passed).
+Test results (baseline on `9a0664b` -> after implementation):
+- `cargo test -p s3a-harness --no-fail-fast`: baseline `54 suites, 364 passed, 0 failed, 0 ignored` -> after `55 suites, 372 passed, 0 failed, 0 ignored` (0 pre-existing failures).
+- `cargo test -p s3a-core -p s3a-engine -p s3a-pack-scholar -p s3a-agent-registry`: baseline `53 suites, 446 passed, 0 failed, 3 ignored` -> after `53 suites, 446 passed, 0 failed, 3 ignored` (0 pre-existing failures).
+Clippy & rustfmt:
+- `cargo fmt -p s3a-harness --check`: clean (exit 0).
+- `cargo clippy --no-deps -p s3a-harness --lib --bins --tests -- -D warnings`: clean (exit 0, 0 warnings).
+Mutation checks (`cargo test -p s3a-harness --test sealed_write_doors_test --no-fail-fast`):
+1. Keep `is_named_agent` condition around store guard: `4 passed; 4 failed` (`case1_store_unnamed_path_refuses_sealed_archive`, `case3_mcp_door_refuses_sealed_archive`, `case4_runtime_door_refuses_sealed_archive`, `case6_unverifiable_junk_file_refused` failed).
+2. Make `ensure_s3a_writable` refuse missing files: `3 passed; 5 failed` (`case1_store_unnamed_path_refuses_sealed_archive`, `case2_store_missing_path_still_creates`, `case3_mcp_door_refuses_sealed_archive`, `case4_runtime_door_refuses_sealed_archive`, `case7_inventory_enforced_and_s3a_write_rule` failed).
+3. Remove guard from MCP path in `mcp_scholar.rs`: `6 passed; 2 failed` (`case3_mcp_door_refuses_sealed_archive`, `case7_inventory_enforced_and_s3a_write_rule` failed).
+4. Remove guard from runtime/store path: `4 passed; 4 failed` (`case1_store_unnamed_path_refuses_sealed_archive`, `case3_mcp_door_refuses_sealed_archive`, `case4_runtime_door_refuses_sealed_archive`, `case6_unverifiable_junk_file_refused` failed).
+5. Remove already-sealed check from `seal_named_agent_file`: `7 passed; 1 failed` (`case5_reseal_refused_and_no_temp_files` failed).
+6. Treat unverifiable file as unsealed in `ensure_s3a_writable`: `7 passed; 1 failed` (`case6_unverifiable_junk_file_refused` failed).
+7. Add new `open_append` call in `config.rs` without a guard: `7 passed; 1 failed` (`case7_inventory_enforced_and_s3a_write_rule` failed).
+Anti-fabrication grep (`git grep -n -E "na11-|Na11Agent|na11_|sealed_target\.s3a|plain_notes\.s3a|brand_new_store\.s3a" crates/s3a-harness/src/`): 0 matches.
+Test changes: none (no existing tests, fixtures, or frozen vectors were edited).
 
 ## NA-12-registry-signoffs
 Status: not started; PR: pending

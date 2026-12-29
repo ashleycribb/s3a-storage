@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Security
+- Sealed `.s3a` archives and unverifiable `.s3a` files are now refused across all `s3a-harness` write paths (`LocalStore`, MCP tools `record_xapi_statement` / `record_human_decision` / `record_ai_step` / `s3a_export_srs`, `S3aWriteTool`, `AgentRuntime`, `DecisionEngine`, `ResearchLoopEngine`, `SrsContainerManager`, `agent_certification`, and `s3a-harness agent seal` re-sealing). Behaviour change: callers that previously appended to or re-sealed an already-sealed `.s3a` archive now receive an explicit refusal error.
 - The `s3a_viewer_*` tools and `resources/read` for `ui://viewer` / `ui://record-viewer` now confine their `file` / `path` argument to the sandbox root and refuse anything else with a `Sandbox violation:` result. Behaviour change: a caller that passed a path outside the root, or a path relative to the process working directory, now gets a refusal or a root-relative read.
 
 ## [0.1.0] - 2026-10-06

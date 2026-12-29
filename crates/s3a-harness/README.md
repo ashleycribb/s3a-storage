@@ -307,11 +307,15 @@ Executes strictly read-only in-process queries over Tile 10 (`HumanLrsRecord`), 
 
 ---
 
-### Sealed Archive Writes (placeholder)
+### Sealed Archive Writes
 
-Status: not started; PR: pending
+All `.s3a` write paths in `s3a-harness` fail closed when targeting a sealed or unverifiable archive:
 
-Reserved placeholder for the NA-11 README note that writes to sealed archives are refused. The NA-11 run must fill in this heading and block in place. Do not append a new section and do not move the other placeholders.
+- `ensure_s3a_writable(path)` allows missing paths (which will be created) and unsealed verified archives (`is_sealed == false`), and refuses sealed (`Refusing to write: <path> is sealed`) or unverifiable (`Refusing to write: cannot verify seal state of '<path>' (<err>)`) files.
+- `LocalStore::record_xapi_statement` enforces `ensure_s3a_writable` on all local store paths (named and unnamed alike) before any validation side effect, closing store, MCP (`record_xapi_statement`), tool-logging, and runtime (`AgentRuntime` / `DecisionEngine`) write doors.
+- Direct-engine MCP tools (`record_human_decision`, `record_ai_step`, `s3a_export_srs`), `ResearchLoopEngine` (`agent.rs`, `agent_scholar.rs`), `SrsContainerManager::package_project`, and `agent_certification` also enforce `ensure_s3a_writable`.
+- `S3aWriteTool` (`s3a_write`) refuses sealed `.s3a` archives (`Refusing to write: <path> is sealed`) while continuing to allow repeated appends to its plain-text export logs.
+- `s3a-harness agent seal` (`seal_named_agent_file`) refuses to re-seal an already-sealed or unverifiable agent file (`Refusing to seal: <path> is already sealed`), leaving bytes unchanged and no temporary files behind.
 
 ---
 

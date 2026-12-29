@@ -177,6 +177,27 @@ pub fn load_matching_tile18_record(
         })
 }
 
+/// Shared sealed-write guard for all harness writes to any `.s3a` file.
+/// A missing file is writable (it will be created); an existing file is writable only if
+/// `verify_sealed_archive` succeeds with `is_sealed == false`.
+pub fn ensure_s3a_writable(path: &Path) -> Result<(), StoreError> {
+    if !path.exists() {
+        return Ok(());
+    }
+    match verify_sealed_archive(path, None) {
+        Ok(report) if report.is_sealed => Err(StoreError::Validation(format!(
+            "Refusing to write: {} is sealed",
+            path.display()
+        ))),
+        Ok(_) => Ok(()),
+        Err(e) => Err(StoreError::Validation(format!(
+            "Refusing to write: cannot verify seal state of '{}' ({})",
+            path.display(),
+            e
+        ))),
+    }
+}
+
 /// Shared sealed-write guard for all harness writes to a named agent `.s3a` file.
 /// Fails closed if the file is sealed OR if `verify_sealed_archive` cannot parse/verify it.
 pub fn ensure_agent_file_writable(path: &Path) -> Result<(), StoreError> {
@@ -255,6 +276,22 @@ pub fn seal_named_agent_file(root: &Path, name: &str) -> Result<PathBuf, StoreEr
             "Agent file not found: {}",
             path.display()
         )));
+    }
+    match verify_sealed_archive(&path, None) {
+        Ok(report) if report.is_sealed => {
+            return Err(StoreError::Validation(format!(
+                "Refusing to seal: {} is already sealed",
+                path.display()
+            )));
+        }
+        Ok(_) => {}
+        Err(e) => {
+            return Err(StoreError::Validation(format!(
+                "Refusing to seal: cannot verify seal state of '{}' ({})",
+                path.display(),
+                e
+            )));
+        }
     }
 
     let unique = uuid::Uuid::now_v7();

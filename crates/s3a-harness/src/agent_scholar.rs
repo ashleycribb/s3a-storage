@@ -152,7 +152,12 @@ impl ScholarLoopExt for ResearchLoopEngine {
             0,
             paper_id >> 32,
         );
-        let tile_id = engine.create_academic_papers(&[paper])?;
+        let tile_id = {
+            crate::named_agent::ensure_s3a_writable(engine.file_path()).map_err(|e| {
+                std::io::Error::new(std::io::ErrorKind::PermissionDenied, e.to_string())
+            })?;
+            engine.create_academic_papers(&[paper])?
+        };
         Ok(S3ACoordinate::new(0, tile_id as u32, 0))
     }
 
@@ -170,7 +175,12 @@ impl ScholarLoopExt for ResearchLoopEngine {
             .as_secs();
         let edge =
             ResearchGraphEdgeRecord::new(subject_hash, object_hash, ts, 0, predicate_id, weight);
-        let tile_id = engine.create_research_graph_edges(&[edge])?;
+        let tile_id = {
+            crate::named_agent::ensure_s3a_writable(engine.file_path()).map_err(|e| {
+                std::io::Error::new(std::io::ErrorKind::PermissionDenied, e.to_string())
+            })?;
+            engine.create_research_graph_edges(&[edge])?
+        };
         Ok(S3ACoordinate::new(0, tile_id as u32, 0))
     }
 }

@@ -263,7 +263,7 @@ pub use model::{
     ChatMessage, CompletionRequest, CompletionResponse, MockModel, Model, ModelError,
     OpenAiHttpAdapter,
 };
-pub use named_agent::ensure_agent_file_writable;
+pub use named_agent::{ensure_agent_file_writable, ensure_s3a_writable};
 
 pub use profile::{
     known_profile_ids, parse_profile_id, profile_for, McpToolPack, Profile, ProfileError,

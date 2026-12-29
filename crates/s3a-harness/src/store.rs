@@ -145,6 +145,8 @@ impl Store for LocalStore {
         }
         if self.is_named_agent {
             crate::named_agent::ensure_agent_file_writable(&self.db_path)?;
+        } else {
+            crate::named_agent::ensure_s3a_writable(&self.db_path)?;
         }
 
         // 1. Validate with the selected profile. A missing validator refuses
