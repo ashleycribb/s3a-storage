@@ -8,8 +8,11 @@ use std::sync::{Arc, Barrier};
 use std::thread;
 
 use fs2::FileExt;
-use s3a_core::{TelemetryRecord, TileType};
-use s3a_engine::{unique_compact_temp_path, ConcurrentTileWriter, MmapReader, QuerySieve};
+use s3a_core::{HyperTileHeader, TelemetryRecord, TileType};
+use s3a_engine::{
+    unique_compact_temp_path, CommitConflict, ConcurrentTileWriter, MmapReader, QuerySieve,
+    TileWriter,
+};
 
 struct TempDirGuard {
     path: PathBuf,
@@ -76,7 +79,12 @@ fn second_create_preserves_locked_archive() {
     let writer1 = ConcurrentTileWriter::create(&path).expect("first create");
     let recs = telemetry_records(101, 1_700_000_000, 5);
     writer1
-        .write_hyper_tile(TileType::TELEMETRY, &recs, Some(&timestamps_of(&recs)), None)
+        .write_hyper_tile(
+            TileType::TELEMETRY,
+            &recs,
+            Some(&timestamps_of(&recs)),
+            None,
+        )
         .expect("write initial tile");
     let before_bytes = writer1.read_all_bytes().expect("read_all_bytes");
 
@@ -111,7 +119,9 @@ fn second_create_preserves_locked_archive() {
         String::from_utf8_lossy(&out.stderr)
     );
     assert_eq!(
-        writer1.read_all_bytes().expect("read_all_bytes after child"),
+        writer1
+            .read_all_bytes()
+            .expect("read_all_bytes after child"),
         before_bytes,
         "locked archive bytes changed after child create"
     );
@@ -146,7 +156,12 @@ fn open_append_locks_before_recovery() {
     let writer = ConcurrentTileWriter::create(&path).expect("create");
     let recs = telemetry_records(201, 1_700_001_000, 4);
     writer
-        .write_hyper_tile(TileType::TELEMETRY, &recs, Some(&timestamps_of(&recs)), None)
+        .write_hyper_tile(
+            TileType::TELEMETRY,
+            &recs,
+            Some(&timestamps_of(&recs)),
+            None,
+        )
         .expect("write");
     drop(writer);
 
@@ -253,8 +268,13 @@ fn parallel_clones_still_commit() {
         handles.push(thread::spawn(move || {
             b.wait();
             let recs = telemetry_records(400 + t as u32, 1_700_004_000 + (t as u64) * 100, 3);
-            w.write_hyper_tile(TileType::TELEMETRY, &recs, Some(&timestamps_of(&recs)), None)
-                .expect("parallel clone write")
+            w.write_hyper_tile(
+                TileType::TELEMETRY,
+                &recs,
+                Some(&timestamps_of(&recs)),
+                None,
+            )
+            .expect("parallel clone write")
         }));
     }
 
@@ -266,4 +286,97 @@ fn parallel_clones_still_commit() {
     assert_eq!(writer.tile_count().unwrap(), threads as u32);
     assert_eq!(writer.generation().unwrap(), 1 + threads as u64);
     assert_eq!(gens, vec![1, 2, 3, 4]);
+}
+
+#[test]
+fn stale_generation_commit_conflict() {
+    let guard = TempDirGuard::new("acc049_cas");
+
+    for (label, manifest_slots) in [("legacy", false), ("na19", true)] {
+        let path = guard.path.join(format!("{}.s3a", label));
+        if manifest_slots {
+            TileWriter::create_with_manifest_slots(&path).unwrap();
+        } else {
+            TileWriter::create(&path).unwrap();
+        }
+
+        let writer = ConcurrentTileWriter::open_append(&path).unwrap();
+        let recs = telemetry_records(501, 1_700_005_000, 2);
+
+        // Matching generation still commits.
+        writer
+            .write_hyper_tile(
+                TileType::TELEMETRY,
+                &recs,
+                Some(&timestamps_of(&recs)),
+                None,
+            )
+            .expect("matching generation must commit");
+        assert_eq!(writer.generation().unwrap(), 2);
+
+        // Advance on-disk committed header generation to 3 without updating writer's expected generation (2).
+        let actual_gen = writer.bump_on_disk_generation_for_test().unwrap();
+        assert_eq!(actual_gen, 3);
+        let before_bytes = writer.read_all_bytes().unwrap();
+
+        // 1. write_hyper_tile
+        let err1 = writer
+            .write_hyper_tile(
+                TileType::TELEMETRY,
+                &recs,
+                Some(&timestamps_of(&recs)),
+                None,
+            )
+            .expect_err("stale write_hyper_tile must return CommitConflict");
+        let c1 = err1
+            .get_ref()
+            .and_then(|e| e.downcast_ref::<CommitConflict>())
+            .expect("downcast CommitConflict for write_hyper_tile");
+        assert_eq!(
+            *c1,
+            CommitConflict {
+                expected: 2,
+                actual: 3
+            }
+        );
+        assert_eq!(writer.read_all_bytes().unwrap(), before_bytes);
+
+        // 2. write_raw_hyper_tile
+        let mut raw_hdr = HyperTileHeader::new(99, TileType::TELEMETRY);
+        raw_hdr.payload_bytes = 0;
+        raw_hdr.data_crc32 = crc32c::crc32c(&[]);
+        raw_hdr.header_crc32 = s3a_engine::compute_tile_header_crc32(&raw_hdr);
+        let err2 = writer
+            .write_raw_hyper_tile(&raw_hdr, &[])
+            .expect_err("stale write_raw_hyper_tile must return CommitConflict");
+        let c2 = err2
+            .get_ref()
+            .and_then(|e| e.downcast_ref::<CommitConflict>())
+            .expect("downcast CommitConflict for write_raw_hyper_tile");
+        assert_eq!(
+            *c2,
+            CommitConflict {
+                expected: 2,
+                actual: 3
+            }
+        );
+        assert_eq!(writer.read_all_bytes().unwrap(), before_bytes);
+
+        // 3. enable_addon
+        let err3 = writer
+            .enable_addon(s3a_core::ADDON_EDU)
+            .expect_err("stale enable_addon must return CommitConflict");
+        let c3 = err3
+            .get_ref()
+            .and_then(|e| e.downcast_ref::<CommitConflict>())
+            .expect("downcast CommitConflict for enable_addon");
+        assert_eq!(
+            *c3,
+            CommitConflict {
+                expected: 2,
+                actual: 3
+            }
+        );
+        assert_eq!(writer.read_all_bytes().unwrap(), before_bytes);
+    }
 }
