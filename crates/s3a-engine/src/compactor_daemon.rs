@@ -120,19 +120,25 @@ impl BackgroundCompactor {
                     // Periodic stratified compaction / tombstone purging
                     if let Some(compact_interval) = auto_compact_interval {
                         if last_compaction.elapsed() >= compact_interval {
-                            let temp_path = fsutil::unique_compact_temp_path(&archive_path);
-                            match Compactor::compact(&[&archive_path], &temp_path) {
-                                Ok(_) => {
-                                    if fsutil::atomic_replace(&temp_path, &archive_path).is_ok() {
-                                        let mut s = stats.lock().unwrap();
-                                        s.compaction_runs += 1;
-                                        s.last_compaction_time = Some(Instant::now());
-                                    } else {
+                            if crate::sealed::ensure_not_sealed_target(&archive_path).is_ok() {
+                                let temp_path = fsutil::unique_compact_temp_path(&archive_path);
+                                match Compactor::compact(&[&archive_path], &temp_path) {
+                                    Ok(_) => {
+                                        if crate::sealed::ensure_not_sealed_target(&archive_path)
+                                            .is_ok()
+                                            && fsutil::atomic_replace(&temp_path, &archive_path)
+                                                .is_ok()
+                                        {
+                                            let mut s = stats.lock().unwrap();
+                                            s.compaction_runs += 1;
+                                            s.last_compaction_time = Some(Instant::now());
+                                        } else {
+                                            let _ = std::fs::remove_file(&temp_path);
+                                        }
+                                    }
+                                    Err(_) => {
                                         let _ = std::fs::remove_file(&temp_path);
                                     }
-                                }
-                                Err(_) => {
-                                    let _ = std::fs::remove_file(&temp_path);
                                 }
                             }
                             last_compaction = Instant::now();

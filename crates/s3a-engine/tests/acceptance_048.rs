@@ -150,7 +150,13 @@ fn daemon_never_replaces_sealed_v1_v2_and_na19() {
     dmg_bytes[len - 1] ^= 0xFF;
     std::fs::write(&damaged_cap, &dmg_bytes).unwrap();
 
-    for sealed_path in [&v1_sealed, &v2_sealed, &na19_sealed, &na19_slot_only, &damaged_cap] {
+    for sealed_path in [
+        &v1_sealed,
+        &v2_sealed,
+        &na19_sealed,
+        &na19_slot_only,
+        &damaged_cap,
+    ] {
         let before_hash = sha256_file(sealed_path);
         let rb = Arc::new(L0RingBuffer::new(64, BackpressurePolicy::Error));
         let mut daemon = BackgroundCompactor::new(
@@ -184,7 +190,9 @@ fn daemon_never_replaces_sealed_v1_v2_and_na19() {
     write_telemetry_archive(&unsealed_a, 201, 3, false);
     write_telemetry_archive(&unsealed_b, 202, 7, false);
 
-    for (path, expected_sensor, expected_count) in [(&unsealed_a, 201u32, 3usize), (&unsealed_b, 202u32, 7usize)] {
+    for (path, expected_sensor, expected_count) in
+        [(&unsealed_a, 201u32, 3usize), (&unsealed_b, 202u32, 7usize)]
+    {
         let rb = Arc::new(L0RingBuffer::new(64, BackpressurePolicy::Error));
         let mut daemon = BackgroundCompactor::new(
             path,
@@ -265,7 +273,10 @@ fn sealed_output_destination_refused_without_deletion() {
     let err1 = Compactor::compact(&[&unsealed_in], &sealed_out)
         .expect_err("Compactor::compact onto existing sealed output must refuse");
     assert_compaction_refused(&err1, &sealed_out);
-    assert!(sealed_out.exists(), "pre-existing sealed output was deleted");
+    assert!(
+        sealed_out.exists(),
+        "pre-existing sealed output was deleted"
+    );
     assert_eq!(sha256_file(&sealed_out), sealed_hash);
 
     // Case B: same sealed file as both input and output
@@ -302,73 +313,46 @@ fn manual_compact_sealed_to_separate_output_still_works() {
 
     let reader_a = MmapReader::open(&out_a).unwrap();
     let sieve_a = QuerySieve::new(&reader_a);
-    assert_eq!(sieve_a.query_telemetry(0, u64::MAX, Some(501), None).len(), 3);
-    assert_eq!(sieve_a.query_telemetry(0, u64::MAX, Some(502), None).len(), 0);
+    assert_eq!(
+        sieve_a.query_telemetry(0, u64::MAX, Some(501), None).len(),
+        3
+    );
+    assert_eq!(
+        sieve_a.query_telemetry(0, u64::MAX, Some(502), None).len(),
+        0
+    );
 
     let reader_b = MmapReader::open(&out_b).unwrap();
     let sieve_b = QuerySieve::new(&reader_b);
-    assert_eq!(sieve_b.query_telemetry(0, u64::MAX, Some(502), None).len(), 5);
-    assert_eq!(sieve_b.query_telemetry(0, u64::MAX, Some(501), None).len(), 0);
+    assert_eq!(
+        sieve_b.query_telemetry(0, u64::MAX, Some(502), None).len(),
+        5
+    );
+    assert_eq!(
+        sieve_b.query_telemetry(0, u64::MAX, Some(501), None).len(),
+        0
+    );
 }
 
 #[test]
 fn replacement_rechecks_seal() {
     let guard = TempDirGuard::new("acc048_recheck");
     let target = guard.path.join("race_target.s3a");
+    write_telemetry_archive(&target, 601, 6, false);
 
-    // Write enough tiles so compaction takes long enough for the watcher to seal before atomic_replace.
-    let mut writer = TileWriter::create(&target).unwrap();
-    for tile_i in 0..120u64 {
-        let recs: Vec<TelemetryRecord> = (0..10)
-            .map(|j| TelemetryRecord {
-                timestamp: 1_700_000_000 + tile_i * 10 + j,
-                sensor_id: 601,
-                metric_id: 1,
-                value: j as f64,
-                flags: 0,
-            })
-            .collect();
-        let ts: Vec<u64> = recs.iter().map(|r| r.timestamp).collect();
-        writer
-            .write_hyper_tile(TileType::TELEMETRY, &recs, Some(&ts), None)
+    s3a_engine::set_pre_replace_seal_hook_for_test(|path| {
+        let mut f = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(path)
             .unwrap();
-    }
-    drop(writer);
-
-    let dir_clone = guard.path.clone();
-    let target_clone = target.clone();
-    let watcher = thread::spawn(move || {
-        let deadline = Instant::now() + Duration::from_secs(5);
-        while Instant::now() < deadline {
-            if let Ok(entries) = std::fs::read_dir(&dir_clone) {
-                let has_tmp = entries
-                    .flatten()
-                    .any(|e| e.file_name().to_string_lossy().contains(".compact."));
-                if has_tmp {
-                    let mut f = std::fs::OpenOptions::new()
-                        .read(true)
-                        .write(true)
-                        .open(&target_clone)
-                        .unwrap();
-                    s3a_engine::seal_archive_from_file(&mut f, DEFAULT_SEAL_K, DEFAULT_SEAL_M)
-                        .unwrap();
-                    return true;
-                }
-            }
-            thread::sleep(Duration::from_millis(1));
-        }
-        false
+        s3a_engine::seal_archive_from_file(&mut f, DEFAULT_SEAL_K, DEFAULT_SEAL_M).unwrap();
     });
 
     let engine = S3ACrudEngine::open_or_create(&target).unwrap();
     let res = engine.purge_and_compact_with_columnar_opt_in(&[]);
     drop(engine);
 
-    let sealed_during_compact = watcher.join().unwrap();
-    assert!(
-        sealed_during_compact,
-        "watcher did not observe compact temp file in time"
-    );
     let err = res.expect_err("pre-atomic_replace recheck must refuse newly-sealed target");
     assert_compaction_refused(&err, &target);
     assert!(
