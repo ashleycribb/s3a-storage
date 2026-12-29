@@ -7370,6 +7370,92 @@ impl S3ACrudEngine {
     }
 }
 
+/// Error returned when a `MarkRecord` cannot be unambiguously remapped during compaction.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MarkRemapError {
+    MissingTarget {
+        target_tile_type: u32,
+        target_tile_id: u64,
+    },
+    AmbiguousTarget {
+        input_idx: usize,
+        target_tile_type: u32,
+        target_tile_id: u64,
+    },
+    RecordIndexOutOfRange {
+        target_tile_type: u32,
+        target_tile_id: u64,
+        record_index: u32,
+        record_count: u32,
+    },
+    MismatchedTargetType {
+        expected: u32,
+        actual: u32,
+        target_tile_id: u64,
+    },
+    ConflictingMarks {
+        target_tile_type: u32,
+        target_tile_id: u64,
+        record_index: u32,
+        mark_kind: u32,
+    },
+}
+
+impl std::fmt::Display for MarkRemapError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::MissingTarget {
+                target_tile_type,
+                target_tile_id,
+            } => write!(
+                f,
+                "Compaction refused: mark target tile (type {}, id {}) not found in input",
+                target_tile_type, target_tile_id
+            ),
+            Self::AmbiguousTarget {
+                input_idx,
+                target_tile_type,
+                target_tile_id,
+            } => write!(
+                f,
+                "Compaction refused: mark target tile (type {}, id {}) is ambiguous in input {}",
+                target_tile_type, target_tile_id, input_idx
+            ),
+            Self::RecordIndexOutOfRange {
+                target_tile_type,
+                target_tile_id,
+                record_index,
+                record_count,
+            } => write!(
+                f,
+                "Compaction refused: mark record_index {} out of range (record_count {}) for tile (type {}, id {})",
+                record_index, record_count, target_tile_type, target_tile_id
+            ),
+            Self::MismatchedTargetType {
+                expected,
+                actual,
+                target_tile_id,
+            } => write!(
+                f,
+                "Compaction refused: mark target tile id {} has type {}, expected {}",
+                target_tile_id, actual, expected
+            ),
+            Self::ConflictingMarks {
+                target_tile_type,
+                target_tile_id,
+                record_index,
+                mark_kind,
+            } => write!(
+                f,
+                "Compaction refused: conflicting marks (kind {}) mapped onto output (type {}, id {}, idx {})",
+                mark_kind, target_tile_type, target_tile_id, record_index
+            ),
+        }
+    }
+}
+
+impl std::error::Error for MarkRemapError {}
+
 /// S3A Compactor for merging and compacting sparse/uncompressed hyper-tiles into stratified blocks.
 pub struct Compactor;
 
@@ -7489,18 +7575,27 @@ impl Compactor {
         }
         let mut writer = TileWriter::create_with_uuid(output_path, target_uuid)?;
 
+        type RecordOrigin = (usize, usize, u32);
         let mut accumulated_addon_mask: u32 = 0;
-        let mut telemetry_buffer: Vec<TelemetryRecord> = Vec::new();
-        let mut telemetry_input_tile_ids: Vec<(usize, u64)> = Vec::new();
-        let mut embedding_buffer: Vec<EmbeddingRecord128> = Vec::new();
-        let mut embedding_input_tile_ids: Vec<(usize, u64)> = Vec::new();
-        let mut unspecialized_tiles: Vec<(HyperTileHeader, Vec<u8>, usize)> = Vec::new();
+        let mut telemetry_buffer: Vec<(TelemetryRecord, RecordOrigin)> = Vec::new();
+        let mut embedding_buffer: Vec<(EmbeddingRecord128, RecordOrigin)> = Vec::new();
+        let mut unspecialized_tiles: Vec<(HyperTileHeader, Vec<u8>, usize, usize)> = Vec::new();
         let mut input_marks: Vec<(usize, MarkRecord)> = Vec::new();
         let mut input_consent_records: Vec<(usize, ConsentRecord)> = Vec::new();
         let mut input_erasure_records: Vec<(usize, ErasureRecord)> = Vec::new();
         let mut about_trailer: Option<Vec<u8>> = None;
         let mut custom_schemas_map: std::collections::HashMap<u32, SchemaTypeDefinition> =
             std::collections::HashMap::new();
+        type TileByTypeIdMap = std::collections::HashMap<(usize, u32, u64), Vec<(usize, u32)>>;
+        type TileByIdMap = std::collections::HashMap<(usize, u64), Vec<(u32, usize, u32)>>;
+        // (input_idx, tile_type, tile_id) -> Vec<(tile_pos, record_count)>
+        let mut input_tiles_by_type_id: TileByTypeIdMap = std::collections::HashMap::new();
+        // (input_idx, tile_id) -> Vec<(tile_type, tile_pos, record_count)>
+        let mut input_tiles_by_id: TileByIdMap = std::collections::HashMap::new();
+        let mut rewritten_tile_counts: std::collections::BTreeMap<(usize, u32, usize), u32> =
+            std::collections::BTreeMap::new();
+        let mut copy_through_tile_keys: std::collections::BTreeSet<(usize, u32, usize)> =
+            std::collections::BTreeSet::new();
 
         for (input_idx, input_path) in input_paths.iter().enumerate() {
             let reader = MmapReader::open(input_path)?;
@@ -7515,24 +7610,70 @@ impl Compactor {
                     preflight.verify_and_register_tile(input_path, gen, i, header, payload)?;
 
                     if header.tile_type == TileType::TELEMETRY {
-                        telemetry_input_tile_ids.push((input_idx, header.tile_id));
                         let records: &[TelemetryRecord] = bytemuck::cast_slice(payload);
-                        telemetry_buffer.extend_from_slice(records);
+                        let rc = records.len() as u32;
+                        input_tiles_by_type_id
+                            .entry((input_idx, TileType::TELEMETRY, header.tile_id))
+                            .or_default()
+                            .push((i, rc));
+                        input_tiles_by_id
+                            .entry((input_idx, header.tile_id))
+                            .or_default()
+                            .push((TileType::TELEMETRY, i, rc));
+                        rewritten_tile_counts.insert((input_idx, TileType::TELEMETRY, i), rc);
+                        for (rec_idx, rec) in records.iter().enumerate() {
+                            telemetry_buffer.push((*rec, (input_idx, i, rec_idx as u32)));
+                        }
                     } else if header.tile_type == TileType::EMBEDDING {
-                        embedding_input_tile_ids.push((input_idx, header.tile_id));
                         let records: &[EmbeddingRecord128] = bytemuck::cast_slice(payload);
-                        embedding_buffer.extend_from_slice(records);
+                        let rc = records.len() as u32;
+                        input_tiles_by_type_id
+                            .entry((input_idx, TileType::EMBEDDING, header.tile_id))
+                            .or_default()
+                            .push((i, rc));
+                        input_tiles_by_id
+                            .entry((input_idx, header.tile_id))
+                            .or_default()
+                            .push((TileType::EMBEDDING, i, rc));
+                        rewritten_tile_counts.insert((input_idx, TileType::EMBEDDING, i), rc);
+                        for (rec_idx, rec) in records.iter().enumerate() {
+                            embedding_buffer.push((*rec, (input_idx, i, rec_idx as u32)));
+                        }
                     } else if header.tile_type == TileType::MARKS {
+                        input_tiles_by_type_id
+                            .entry((input_idx, TileType::MARKS, header.tile_id))
+                            .or_default()
+                            .push((i, header.record_count));
+                        input_tiles_by_id
+                            .entry((input_idx, header.tile_id))
+                            .or_default()
+                            .push((TileType::MARKS, i, header.record_count));
                         let marks: &[MarkRecord] = bytemuck::cast_slice(payload);
                         for m in marks {
                             input_marks.push((input_idx, *m));
                         }
                     } else if header.tile_type == TileType::CONSENT {
+                        input_tiles_by_type_id
+                            .entry((input_idx, TileType::CONSENT, header.tile_id))
+                            .or_default()
+                            .push((i, header.record_count));
+                        input_tiles_by_id
+                            .entry((input_idx, header.tile_id))
+                            .or_default()
+                            .push((TileType::CONSENT, i, header.record_count));
                         let consents: &[ConsentRecord] = bytemuck::cast_slice(payload);
                         for c in consents {
                             input_consent_records.push((input_idx, *c));
                         }
                     } else if header.tile_type == TileType::ERASURE {
+                        input_tiles_by_type_id
+                            .entry((input_idx, TileType::ERASURE, header.tile_id))
+                            .or_default()
+                            .push((i, header.record_count));
+                        input_tiles_by_id
+                            .entry((input_idx, header.tile_id))
+                            .or_default()
+                            .push((TileType::ERASURE, i, header.record_count));
                         let erasures: &[ErasureRecord] = bytemuck::cast_slice(payload);
                         for e in erasures {
                             input_erasure_records.push((input_idx, *e));
@@ -7558,10 +7699,30 @@ impl Compactor {
                                     ),
                                 )
                             })?;
-                            telemetry_input_tile_ids.push((input_idx, header.tile_id));
-                            telemetry_buffer.extend(records);
+                            let rc = records.len() as u32;
+                            input_tiles_by_type_id
+                                .entry((input_idx, TileType::COLUMNAR, header.tile_id))
+                                .or_default()
+                                .push((i, rc));
+                            input_tiles_by_id
+                                .entry((input_idx, header.tile_id))
+                                .or_default()
+                                .push((TileType::COLUMNAR, i, rc));
+                            rewritten_tile_counts.insert((input_idx, TileType::COLUMNAR, i), rc);
+                            for (rec_idx, rec) in records.into_iter().enumerate() {
+                                telemetry_buffer.push((rec, (input_idx, i, rec_idx as u32)));
+                            }
                         } else {
-                            unspecialized_tiles.push((*header, payload.to_vec(), input_idx));
+                            input_tiles_by_type_id
+                                .entry((input_idx, TileType::COLUMNAR, header.tile_id))
+                                .or_default()
+                                .push((i, header.record_count));
+                            input_tiles_by_id
+                                .entry((input_idx, header.tile_id))
+                                .or_default()
+                                .push((TileType::COLUMNAR, i, header.record_count));
+                            copy_through_tile_keys.insert((input_idx, TileType::COLUMNAR, i));
+                            unspecialized_tiles.push((*header, payload.to_vec(), input_idx, i));
                         }
                     } else if header.tile_type == TileType::RECORD_ROOT
                         || header.tile_type == TileType::MANIFEST
@@ -7570,6 +7731,14 @@ impl Compactor {
                         // file it was written into, so it is stale in a rewritten (unsealed)
                         // output; `seal` regenerates both (TILE-SPEC §14.5.5, Appendix).
                     } else if header.tile_type == TileType::SCHEMA {
+                        input_tiles_by_type_id
+                            .entry((input_idx, TileType::SCHEMA, header.tile_id))
+                            .or_default()
+                            .push((i, header.record_count));
+                        input_tiles_by_id
+                            .entry((input_idx, header.tile_id))
+                            .or_default()
+                            .push((TileType::SCHEMA, i, header.record_count));
                         // §14.5.4: the first input's about entry survives the rebuild verbatim.
                         if about_trailer.is_none() {
                             about_trailer =
@@ -7581,9 +7750,118 @@ impl Compactor {
                             }
                         }
                     } else {
-                        unspecialized_tiles.push((*header, payload.to_vec(), input_idx));
+                        input_tiles_by_type_id
+                            .entry((input_idx, header.tile_type, header.tile_id))
+                            .or_default()
+                            .push((i, header.record_count));
+                        input_tiles_by_id
+                            .entry((input_idx, header.tile_id))
+                            .or_default()
+                            .push((header.tile_type, i, header.record_count));
+                        copy_through_tile_keys.insert((input_idx, header.tile_type, i));
+                        unspecialized_tiles.push((*header, payload.to_vec(), input_idx, i));
                     }
                 }
+            }
+        }
+
+        // Resolve all input marks against their exact original targets before moving any records.
+        type TileKindKey = (usize, u32, usize, u32); // (input_idx, tile_type, tile_pos, mark_kind)
+        let mut physical_whole_tile_marks: std::collections::BTreeMap<TileKindKey, MarkRecord> =
+            std::collections::BTreeMap::new();
+        let mut physical_per_record_marks: std::collections::BTreeMap<
+            TileKindKey,
+            std::collections::BTreeMap<u32, MarkRecord>,
+        > = std::collections::BTreeMap::new();
+        // Logical LRS marks: (target_tile_type, _reserved, mark_kind) -> latest MarkRecord
+        let mut logical_lrs_marks: std::collections::BTreeMap<(u32, [u64; 2], u32), MarkRecord> =
+            std::collections::BTreeMap::new();
+
+        for &(input_idx, m) in &input_marks {
+            let is_logical_lrs = (m.target_tile_type == s3a_core::TILE_STATEMENT_INDEX
+                || m.target_tile_type == s3a_core::TILE_ELR_PERSON)
+                && m.target_tile_id == 0
+                && m.record_index == 0;
+            if is_logical_lrs {
+                if input_tiles_by_type_id.contains_key(&(
+                    input_idx,
+                    m.target_tile_type,
+                    m.target_tile_id,
+                )) {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        MarkRemapError::AmbiguousTarget {
+                            input_idx,
+                            target_tile_type: m.target_tile_type,
+                            target_tile_id: m.target_tile_id,
+                        },
+                    ));
+                }
+                logical_lrs_marks.insert((m.target_tile_type, m._reserved, m.mark_kind), m);
+                continue;
+            }
+
+            let matches = match input_tiles_by_type_id.get(&(
+                input_idx,
+                m.target_tile_type,
+                m.target_tile_id,
+            )) {
+                Some(v) => v,
+                None => {
+                    if let Some(other) = input_tiles_by_id.get(&(input_idx, m.target_tile_id)) {
+                        if let Some(&(actual_tt, _, _)) = other.first() {
+                            return Err(io::Error::new(
+                                io::ErrorKind::InvalidData,
+                                MarkRemapError::MismatchedTargetType {
+                                    expected: m.target_tile_type,
+                                    actual: actual_tt,
+                                    target_tile_id: m.target_tile_id,
+                                },
+                            ));
+                        }
+                    }
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        MarkRemapError::MissingTarget {
+                            target_tile_type: m.target_tile_type,
+                            target_tile_id: m.target_tile_id,
+                        },
+                    ));
+                }
+            };
+
+            if matches.len() > 1 {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    MarkRemapError::AmbiguousTarget {
+                        input_idx,
+                        target_tile_type: m.target_tile_type,
+                        target_tile_id: m.target_tile_id,
+                    },
+                ));
+            }
+
+            let (tile_pos, rec_count) = matches[0];
+            if m.record_index != MARK_TARGET_ALL_RECORDS && m.record_index >= rec_count {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    MarkRemapError::RecordIndexOutOfRange {
+                        target_tile_type: m.target_tile_type,
+                        target_tile_id: m.target_tile_id,
+                        record_index: m.record_index,
+                        record_count: rec_count,
+                    },
+                ));
+            }
+
+            let tk_key = (input_idx, m.target_tile_type, tile_pos, m.mark_kind);
+            if m.record_index == MARK_TARGET_ALL_RECORDS {
+                physical_whole_tile_marks.insert(tk_key, m);
+            } else {
+                physical_per_record_marks
+                    .entry(tk_key)
+                    .or_default()
+                    .insert(m.record_index, m);
             }
         }
 
@@ -7624,27 +7902,51 @@ impl Compactor {
         // TILE-SPEC §6.1.3/§6.1.7: every live record survives. A key may hold several
         // distinct records (same sensor/metric/timestamp, different values); a tombstone
         // deletes the records with its key that were read before it.
-        let mut telemetry_map: std::collections::HashMap<(u32, u32, u64), Vec<TelemetryRecord>> =
-            std::collections::HashMap::with_capacity(telemetry_buffer.len());
+        let mut telemetry_map: std::collections::HashMap<
+            (u32, u32, u64),
+            Vec<(TelemetryRecord, RecordOrigin)>,
+        > = std::collections::HashMap::with_capacity(telemetry_buffer.len());
         // Safety check inputs, counted before any filtering (checked against the
         // output read back from disk at the end).
         let raw_live_in = telemetry_buffer
             .iter()
-            .filter(|r| !r.is_tombstone())
+            .filter(|(r, _)| !r.is_tombstone())
             .count()
             + embedding_buffer.len()
             + unspecialized_tiles
                 .iter()
-                .map(|(h, _, _)| h.record_count as usize)
+                .map(|(h, _, _, _)| h.record_count as usize)
                 .sum::<usize>();
         let mut removed_by_policy = 0usize;
-        for rec in telemetry_buffer {
+        for (rec, origin) in telemetry_buffer {
             let key = (rec.sensor_id, rec.metric_id, rec.timestamp);
             let sub = actor_id_to_subject_id(rec.sensor_id as u64);
-            let under_hold = legal_hold_subjects.contains(&sub)
-                || legal_hold_marks
-                    .iter()
-                    .any(|(tt, _, _)| *tt == TileType::TELEMETRY);
+            let (orig_inp, orig_pos, orig_idx) = origin;
+            let orig_hold_tel = physical_per_record_marks
+                .get(&(orig_inp, TileType::TELEMETRY, orig_pos, MARK_LEGAL_HOLD))
+                .and_then(|m| m.get(&orig_idx))
+                .or_else(|| {
+                    physical_whole_tile_marks.get(&(
+                        orig_inp,
+                        TileType::TELEMETRY,
+                        orig_pos,
+                        MARK_LEGAL_HOLD,
+                    ))
+                })
+                .is_some_and(|m| m.is_set());
+            let orig_hold_col = physical_per_record_marks
+                .get(&(orig_inp, TileType::COLUMNAR, orig_pos, MARK_LEGAL_HOLD))
+                .and_then(|m| m.get(&orig_idx))
+                .or_else(|| {
+                    physical_whole_tile_marks.get(&(
+                        orig_inp,
+                        TileType::COLUMNAR,
+                        orig_pos,
+                        MARK_LEGAL_HOLD,
+                    ))
+                })
+                .is_some_and(|m| m.is_set());
+            let under_hold = legal_hold_subjects.contains(&sub) || orig_hold_tel || orig_hold_col;
 
             let mut hasher = sha2::Sha256::new();
             sha2::Digest::update(&mut hasher, bytemuck::bytes_of(&rec));
@@ -7663,35 +7965,36 @@ impl Compactor {
 
             if rec.is_tombstone() || is_erased {
                 if under_hold {
-                    telemetry_map.entry(key).or_default().push(rec); // Retain under legal hold!
+                    telemetry_map.entry(key).or_default().push((rec, origin)); // Retain under legal hold!
                 } else {
                     // Deleted by a tombstone or erasure: the only legitimate way a live record leaves.
                     let gone = telemetry_map
                         .remove(&key)
-                        .map(|v| v.iter().filter(|r| !r.is_tombstone()).count())
+                        .map(|v| v.iter().filter(|(r, _)| !r.is_tombstone()).count())
                         .unwrap_or(0);
                     removed_by_policy += gone + usize::from(!rec.is_tombstone());
                 }
             } else {
-                telemetry_map.entry(key).or_default().push(rec);
+                telemetry_map.entry(key).or_default().push((rec, origin));
             }
         }
 
-        let mut deduped_telemetry: Vec<TelemetryRecord> =
+        let mut deduped_telemetry: Vec<(TelemetryRecord, RecordOrigin)> =
             telemetry_map.into_values().flatten().collect();
         // Total order so the output does not depend on HashMap iteration order.
-        deduped_telemetry.sort_by_key(|r| {
+        deduped_telemetry.sort_by_key(|(r, origin)| {
             (
                 r.timestamp,
                 r.sensor_id,
                 r.metric_id,
                 r.value.to_bits(),
                 r.flags,
+                *origin,
             )
         });
 
         // Zero out erased records in unspecialized tiles
-        for (header, payload, _input_idx) in &mut unspecialized_tiles {
+        for (header, payload, _input_idx, _tile_pos) in &mut unspecialized_tiles {
             if header.record_count > 0 && header.payload_bytes > 0 {
                 let rec_size = header.payload_bytes as usize / header.record_count as usize;
                 if rec_size > 0 {
@@ -7719,13 +8022,13 @@ impl Compactor {
         }
 
         // Accumulate input live records
-        for rec in &deduped_telemetry {
+        for (rec, _) in &deduped_telemetry {
             input_acc.push_record(rec);
         }
-        for rec in &embedding_buffer {
+        for (rec, _) in &embedding_buffer {
             input_acc.push_record(rec);
         }
-        for (header, payload, _input_idx) in &unspecialized_tiles {
+        for (header, payload, _input_idx, _tile_pos) in &unspecialized_tiles {
             if header.record_count > 0 && header.payload_bytes > 0 {
                 let rec_size = header.payload_bytes as usize / header.record_count as usize;
                 if rec_size > 0 {
@@ -7763,21 +8066,35 @@ impl Compactor {
             }
         }
 
-        let mut tile_id_remap: std::collections::HashMap<(usize, u64), u64> =
+        let mut origin_to_output: std::collections::HashMap<RecordOrigin, (u32, u64, u32)> =
+            std::collections::HashMap::new();
+        let mut output_tile_record_counts: std::collections::HashMap<(u32, u64), u32> =
+            std::collections::HashMap::new();
+        let mut copy_tile_remap: std::collections::HashMap<(usize, usize), (u32, u64)> =
             std::collections::HashMap::new();
         let mut output_tile_types: std::collections::BTreeSet<u32> =
             std::collections::BTreeSet::new();
 
         // Compact telemetry into full 128 KB tiles (or columnar if opted in)
         let is_columnar_opt_in = opt_in_columnar_types.contains(&TileType::TELEMETRY);
-        let tel_rec_capacity = HYPER_TILE_PAYLOAD_SIZE / std::mem::size_of::<TelemetryRecord>();
+        let tel_rec_capacity = if is_columnar_opt_in {
+            (HYPER_TILE_PAYLOAD_SIZE - 4096) / std::mem::size_of::<TelemetryRecord>()
+        } else {
+            HYPER_TILE_PAYLOAD_SIZE / std::mem::size_of::<TelemetryRecord>()
+        };
         for chunk in output_telemetry.chunks(tel_rec_capacity) {
-            let timestamps: Vec<u64> = chunk.iter().map(|r| r.timestamp).collect();
+            let chunk_records: Vec<TelemetryRecord> = chunk.iter().map(|(r, _)| *r).collect();
+            let timestamps: Vec<u64> = chunk_records.iter().map(|r| r.timestamp).collect();
+            let out_tt = if is_columnar_opt_in {
+                TileType::COLUMNAR
+            } else {
+                TileType::TELEMETRY
+            };
             let new_tile_id = if is_columnar_opt_in {
                 output_tile_types.insert(TileType::COLUMNAR);
-                let col_payload = encode_columnar_telemetry(chunk);
-                let mut hdr = HyperTileHeader::new(writer.tile_count() as u64, TileType::COLUMNAR);
-                hdr.record_count = chunk.len() as u32;
+                let col_payload = encode_columnar_telemetry(&chunk_records);
+                let mut hdr = HyperTileHeader::new(0, TileType::COLUMNAR);
+                hdr.record_count = chunk_records.len() as u32;
                 hdr.record_layout_version = 1;
                 hdr.payload_bytes = col_payload.len() as u32;
                 hdr.data_crc32 = crc32c::crc32c(&col_payload);
@@ -7788,7 +8105,7 @@ impl Compactor {
                     hdr.min_timestamp = first;
                     hdr.max_timestamp = last;
                 }
-                for r in chunk {
+                for r in &chunk_records {
                     bloom_filter_insert(
                         &mut hdr.filter.bits,
                         r.sensor_id as u64,
@@ -7804,12 +8121,16 @@ impl Compactor {
                 writer.write_raw_hyper_tile(&hdr, &col_payload)?
             } else {
                 output_tile_types.insert(TileType::TELEMETRY);
-                writer.write_hyper_tile(TileType::TELEMETRY, chunk, Some(&timestamps), None)?
+                writer.write_hyper_tile(
+                    TileType::TELEMETRY,
+                    &chunk_records,
+                    Some(&timestamps),
+                    None,
+                )?
             };
-            for &(inp_idx, old_tid) in &telemetry_input_tile_ids {
-                tile_id_remap.insert((inp_idx, old_tid), new_tile_id);
-            }
-            for rec in chunk {
+            output_tile_record_counts.insert((out_tt, new_tile_id), chunk.len() as u32);
+            for (out_idx, (rec, origin)) in chunk.iter().enumerate() {
+                origin_to_output.insert(*origin, (out_tt, new_tile_id, out_idx as u32));
                 output_acc.push_record(rec);
             }
         }
@@ -7818,11 +8139,12 @@ impl Compactor {
         let emb_rec_capacity = HYPER_TILE_PAYLOAD_SIZE / std::mem::size_of::<EmbeddingRecord128>();
         for chunk in embedding_buffer.chunks(emb_rec_capacity) {
             output_tile_types.insert(TileType::EMBEDDING);
-            let timestamps: Vec<u64> = chunk.iter().map(|r| r.timestamp).collect();
+            let chunk_records: Vec<EmbeddingRecord128> = chunk.iter().map(|(r, _)| *r).collect();
+            let timestamps: Vec<u64> = chunk_records.iter().map(|r| r.timestamp).collect();
             let mut hull = SimplexHull::empty();
             hull.dim = 16; // first 16 dimensions of the bounding hull
 
-            for rec in chunk {
+            for rec in &chunk_records {
                 for d in 0..MAX_HULL_DIMENSIONS {
                     let val = rec.vector[d];
                     if val < hull.min_bounds[d] {
@@ -7836,26 +8158,27 @@ impl Compactor {
 
             let new_tile_id = writer.write_hyper_tile(
                 TileType::EMBEDDING,
-                chunk,
+                &chunk_records,
                 Some(&timestamps),
                 Some(hull),
             )?;
-            for &(inp_idx, old_tid) in &embedding_input_tile_ids {
-                tile_id_remap.insert((inp_idx, old_tid), new_tile_id);
-            }
-            for rec in chunk {
+            output_tile_record_counts
+                .insert((TileType::EMBEDDING, new_tile_id), chunk.len() as u32);
+            for (out_idx, (rec, origin)) in chunk.iter().enumerate() {
+                origin_to_output
+                    .insert(*origin, (TileType::EMBEDDING, new_tile_id, out_idx as u32));
                 output_acc.push_record(rec);
             }
         }
 
         // Copy through all unspecialized / pack tiles intact, recording tile ID remappings
-        for (header, payload, input_idx) in unspecialized_tiles {
-            let old_tile_id = header.tile_id;
+        for (header, payload, input_idx, tile_pos) in unspecialized_tiles {
             let mut h = header;
             output_tile_types.insert(h.tile_type);
+            h.tile_id = 0; // Assign fresh unique sequential tile ID in the compacted archive.
             h.file_uuid = writer.file_uuid();
             let new_tile_id = writer.write_raw_hyper_tile(&h, &payload)?;
-            tile_id_remap.insert((input_idx, old_tile_id), new_tile_id);
+            copy_tile_remap.insert((input_idx, tile_pos), (h.tile_type, new_tile_id));
 
             if header.record_count > 0 && header.payload_bytes > 0 {
                 let rec_size = header.payload_bytes as usize / header.record_count as usize;
@@ -7874,30 +8197,132 @@ impl Compactor {
             }
         }
 
-        // Carry marks forward: latest mark per target wins, remapping target tile IDs
-        let mut latest_marks_map: std::collections::BTreeMap<
-            (u32, usize, u64, u32, u32),
-            MarkRecord,
-        > = std::collections::BTreeMap::new();
-        for (input_idx, m) in input_marks {
-            let key = (
-                m.target_tile_type,
-                input_idx,
-                m.target_tile_id,
-                m.record_index,
-                m.mark_kind,
-            );
-            latest_marks_map.insert(key, m);
-        }
-
+        // Emit remapped marks for surviving rewritten records, copy-through tiles, and logical LRS marks.
         let out_gen = writer.generation();
         let mut output_marks: Vec<MarkRecord> = Vec::new();
-        for ((_tt, input_idx, old_tile_id, _rec_idx, _kind), m) in latest_marks_map {
+        let mut emitted_output_keys: std::collections::HashSet<(u32, u64, u32, u32)> =
+            std::collections::HashSet::new();
+
+        // Collect all (input_idx, tile_type, tile_pos, mark_kind) keys that have any physical mark.
+        let mut all_tile_kind_keys: std::collections::BTreeSet<TileKindKey> =
+            physical_whole_tile_marks.keys().copied().collect();
+        all_tile_kind_keys.extend(physical_per_record_marks.keys().copied());
+
+        for (input_idx, tile_type, tile_pos, mark_kind) in all_tile_kind_keys {
+            let tk_key = (input_idx, tile_type, tile_pos, mark_kind);
+            let whole = physical_whole_tile_marks.get(&tk_key);
+            let per_rec = physical_per_record_marks.get(&tk_key);
+
+            if copy_through_tile_keys.contains(&(input_idx, tile_type, tile_pos)) {
+                let &(out_tt, out_tid) = copy_tile_remap
+                    .get(&(input_idx, tile_pos))
+                    .expect("copy-through tile must be in copy_tile_remap");
+                if let Some(m) = whole {
+                    if m.is_set() {
+                        let mut remapped = *m;
+                        remapped.target_tile_type = out_tt;
+                        remapped.target_tile_id = out_tid;
+                        remapped.generation = out_gen;
+                        output_marks.push(remapped);
+                    }
+                }
+                if let Some(rec_map) = per_rec {
+                    for (&rec_idx, m) in rec_map {
+                        if m.is_set() {
+                            let mut remapped = *m;
+                            remapped.target_tile_type = out_tt;
+                            remapped.target_tile_id = out_tid;
+                            remapped.record_index = rec_idx;
+                            remapped.generation = out_gen;
+                            output_marks.push(remapped);
+                        }
+                    }
+                }
+            } else if let Some(&rec_count) =
+                rewritten_tile_counts.get(&(input_idx, tile_type, tile_pos))
+            {
+                let can_keep_whole_tile = whole.is_some_and(|w| w.is_set())
+                    && per_rec.is_none_or(|m| m.is_empty())
+                    && rec_count > 0
+                    && {
+                        let first = origin_to_output.get(&(input_idx, tile_pos, 0));
+                        first.is_some_and(|&(out_tt, out_tid, _)| {
+                            output_tile_record_counts.get(&(out_tt, out_tid)).copied()
+                                == Some(rec_count)
+                                && (0..rec_count).all(|idx| {
+                                    origin_to_output
+                                        .get(&(input_idx, tile_pos, idx))
+                                        .is_some_and(|&(tt, tid, _)| tt == out_tt && tid == out_tid)
+                                })
+                        })
+                    };
+
+                if can_keep_whole_tile {
+                    let m = whole.unwrap();
+                    let &(out_tt, out_tid, _) =
+                        origin_to_output.get(&(input_idx, tile_pos, 0)).unwrap();
+                    if !emitted_output_keys.insert((
+                        out_tt,
+                        out_tid,
+                        MARK_TARGET_ALL_RECORDS,
+                        mark_kind,
+                    )) {
+                        return Err(io::Error::new(
+                            io::ErrorKind::InvalidData,
+                            MarkRemapError::ConflictingMarks {
+                                target_tile_type: out_tt,
+                                target_tile_id: out_tid,
+                                record_index: MARK_TARGET_ALL_RECORDS,
+                                mark_kind,
+                            },
+                        ));
+                    }
+                    let mut remapped = *m;
+                    remapped.target_tile_type = out_tt;
+                    remapped.target_tile_id = out_tid;
+                    remapped.record_index = MARK_TARGET_ALL_RECORDS;
+                    remapped.generation = out_gen;
+                    output_marks.push(remapped);
+                    continue;
+                }
+
+                for rec_idx in 0..rec_count {
+                    let effective = per_rec.and_then(|map| map.get(&rec_idx)).or(whole);
+                    if let Some(m) = effective {
+                        if m.is_set() {
+                            if let Some(&(out_tt, out_tid, out_idx)) =
+                                origin_to_output.get(&(input_idx, tile_pos, rec_idx))
+                            {
+                                if !emitted_output_keys
+                                    .insert((out_tt, out_tid, out_idx, mark_kind))
+                                {
+                                    return Err(io::Error::new(
+                                        io::ErrorKind::InvalidData,
+                                        MarkRemapError::ConflictingMarks {
+                                            target_tile_type: out_tt,
+                                            target_tile_id: out_tid,
+                                            record_index: out_idx,
+                                            mark_kind,
+                                        },
+                                    ));
+                                }
+                                let mut remapped = *m;
+                                remapped.target_tile_type = out_tt;
+                                remapped.target_tile_id = out_tid;
+                                remapped.record_index = out_idx;
+                                remapped.generation = out_gen;
+                                output_marks.push(remapped);
+                            }
+                            // Else: exact origin was removed by tombstone or erasure -> drop mark.
+                        }
+                    }
+                }
+            }
+        }
+
+        for (_k, m) in logical_lrs_marks {
             if m.is_set() {
                 let mut remapped = m;
-                if let Some(&new_id) = tile_id_remap.get(&(input_idx, old_tile_id)) {
-                    remapped.target_tile_id = new_id;
-                }
                 remapped.generation = out_gen;
                 output_marks.push(remapped);
             }
