@@ -410,6 +410,13 @@ pub fn encode_identity(tile_type: u32, foods: &[FoodRecord]) -> Vec<u8> {
     buf
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FoodIndexEntry {
+    pub identity_key: String,
+    pub fdc_id: u32,
+    pub description: String,
+}
+
 pub fn encode_index(tile_type: u32, foods: &[FoodRecord]) -> Vec<u8> {
     let current: Vec<&FoodRecord> = foods
         .iter()
@@ -422,6 +429,30 @@ pub fn encode_index(tile_type: u32, foods: &[FoodRecord]) -> Vec<u8> {
         put_str(&mut buf, &food.description);
     }
     buf
+}
+
+pub fn decode_index(tile_type: u32, payload: &[u8]) -> Result<Vec<FoodIndexEntry>, FoodError> {
+    let mut cur = Cursor::new(payload);
+    let count = read_header(&mut cur, tile_type)?;
+    // Do not preallocate from an unchecked wire count; grow incrementally.
+    let mut out = Vec::new();
+    for _ in 0..count {
+        let identity_key = cur.string()?;
+        let fdc_id = cur.u32()?;
+        let description = cur.string()?;
+        out.push(FoodIndexEntry {
+            identity_key,
+            fdc_id,
+            description,
+        });
+    }
+    if cur.rest() != 0 {
+        return Err(FoodError::Decode(format!(
+            "trailing {} bytes in food_index",
+            cur.rest()
+        )));
+    }
+    Ok(out)
 }
 
 pub fn payload_hash(payload: &[u8]) -> [u8; 32] {

@@ -2,8 +2,8 @@
 
 use crate::assertion::{assertion_filter_state, subject_content_hash};
 use crate::codec::{
-    decode_assertions, decode_dict, decode_foods, encode_assertions, encode_dict, encode_foods,
-    encode_identity, encode_index, payload_hash,
+    decode_assertions, decode_dict, decode_foods, decode_index, encode_assertions, encode_dict,
+    encode_foods, encode_identity, encode_index, payload_hash, FoodIndexEntry,
 };
 use crate::error::FoodError;
 use crate::identity::{energy_kcal, resolve_canonical};
@@ -16,6 +16,7 @@ use crate::types::{
 };
 use s3a_core::{HyperTileHeader, ADDON_FOOD};
 use s3a_engine::{seal_archive_v2, MmapReader, S3ACrudEngine, SealOptionsV2, TileWriter};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 fn write_tile(writer: &mut TileWriter, tile_type: u32, payload: &[u8]) -> Result<(), FoodError> {
@@ -111,6 +112,8 @@ pub fn seal_catalog<P: AsRef<Path>, Q: AsRef<Path>>(input: P, output: Q) -> Resu
     Ok(())
 }
 
+type FoodIndexMaps = (HashMap<String, usize>, HashMap<u32, usize>);
+
 pub struct FoodArchive {
     path: PathBuf,
     dict: FoodDict,
@@ -119,6 +122,9 @@ pub struct FoodArchive {
     assertions: Vec<FoodAssertion>,
     hot_payload: Vec<u8>,
     has_archive_tile: bool,
+    index: Vec<FoodIndexEntry>,
+    identity_to_hot: HashMap<String, usize>,
+    fdc_to_hot: HashMap<u32, usize>,
 }
 
 impl FoodArchive {
@@ -135,7 +141,7 @@ impl FoodArchive {
         let mut saw_hot = false;
         let mut saw_dict = false;
         let mut saw_assertion = false;
-        let mut saw_index = false;
+        let mut decoded_index: Option<Vec<FoodIndexEntry>> = None;
 
         for i in 0..reader.tile_count() as usize {
             let Some((header, payload)) = reader.get_tile(i) else {
@@ -164,7 +170,10 @@ impl FoodArchive {
                     saw_assertion = true;
                 }
                 FoodTileType::FOOD_INDEX => {
-                    saw_index = true;
+                    if decoded_index.is_some() {
+                        return Err(FoodError::Decode("duplicate food_index tile".into()));
+                    }
+                    decoded_index = Some(decode_index(FoodTileType::FOOD_INDEX, payload)?);
                 }
                 _ => {}
             }
@@ -179,13 +188,14 @@ impl FoodArchive {
         if !saw_assertion {
             return Err(FoodError::MissingField("food_assertion"));
         }
-        if !saw_index {
-            return Err(FoodError::MissingField("food_index"));
-        }
+        let index = decoded_index.ok_or(FoodError::MissingField("food_index"))?;
         let dict = dict.ok_or(FoodError::MissingField("food_dict"))?;
         if hot.is_empty() && !full.is_empty() {
             hot = full;
         }
+
+        let (identity_to_hot, fdc_to_hot) = Self::validate_and_map_index(&hot, &index)?;
+
         Ok(Self {
             path,
             dict,
@@ -194,31 +204,143 @@ impl FoodArchive {
             assertions,
             hot_payload,
             has_archive_tile,
+            index,
+            identity_to_hot,
+            fdc_to_hot,
         })
     }
 
-    fn current_foods_inner(&self) -> Vec<FoodRecord> {
-        self.hot.iter().filter(|f| visible(f)).cloned().collect()
+    fn validate_and_map_index(
+        hot: &[FoodRecord],
+        index: &[FoodIndexEntry],
+    ) -> Result<FoodIndexMaps, FoodError> {
+        let mut visible_by_id: HashMap<&str, (usize, &FoodRecord)> = HashMap::new();
+        for (hot_idx, food) in hot.iter().enumerate() {
+            if visible(food)
+                && visible_by_id
+                    .insert(food.identity_key.as_str(), (hot_idx, food))
+                    .is_some()
+            {
+                return Err(FoodError::Decode(format!(
+                    "duplicate visible identity_key '{}' in food records",
+                    food.identity_key
+                )));
+            }
+        }
+
+        let mut identity_to_hot = HashMap::new();
+        let mut fdc_to_hot = HashMap::new();
+        for entry in index {
+            if identity_to_hot.contains_key(&entry.identity_key) {
+                return Err(FoodError::Decode(format!(
+                    "duplicate identity_key '{}' in food_index",
+                    entry.identity_key
+                )));
+            }
+            let Some(&(hot_idx, food)) = visible_by_id.get(entry.identity_key.as_str()) else {
+                return Err(FoodError::Decode(format!(
+                    "food_index references unknown or non-visible identity_key '{}'",
+                    entry.identity_key
+                )));
+            };
+            if food.fdc_id != entry.fdc_id || food.description != entry.description {
+                return Err(FoodError::Decode(format!(
+                    "food_index mismatch for '{}': expected (fdc={}, desc='{}'), got (fdc={}, desc='{}')",
+                    entry.identity_key,
+                    food.fdc_id,
+                    food.description,
+                    entry.fdc_id,
+                    entry.description
+                )));
+            }
+            identity_to_hot.insert(entry.identity_key.clone(), hot_idx);
+            fdc_to_hot.entry(entry.fdc_id).or_insert(hot_idx);
+        }
+
+        if identity_to_hot.len() != visible_by_id.len() {
+            return Err(FoodError::Decode(format!(
+                "food_index count mismatch: indexed {} visible foods, archive has {}",
+                identity_to_hot.len(),
+                visible_by_id.len()
+            )));
+        }
+
+        Ok((identity_to_hot, fdc_to_hot))
+    }
+
+    fn resolve_indexed_food(&self, entry: &FoodIndexEntry) -> Result<FoodRecord, FoodError> {
+        let &hot_idx = self
+            .identity_to_hot
+            .get(&entry.identity_key)
+            .ok_or_else(|| {
+                FoodError::Decode(format!(
+                    "food_index missing map entry for '{}'",
+                    entry.identity_key
+                ))
+            })?;
+        let food = self.hot.get(hot_idx).ok_or_else(|| {
+            FoodError::Decode(format!(
+                "food_index position {hot_idx} out of bounds for '{}'",
+                entry.identity_key
+            ))
+        })?;
+        if !visible(food)
+            || food.identity_key != entry.identity_key
+            || food.fdc_id != entry.fdc_id
+            || food.description != entry.description
+        {
+            return Err(FoodError::Decode(format!(
+                "food_index record mismatch at hot[{hot_idx}] for '{}'",
+                entry.identity_key
+            )));
+        }
+        Ok(food.clone())
+    }
+
+    fn current_foods_inner(&self) -> Result<Vec<FoodRecord>, FoodError> {
+        let mut out = Vec::with_capacity(self.index.len());
+        for entry in &self.index {
+            out.push(self.resolve_indexed_food(entry)?);
+        }
+        Ok(out)
     }
 
     pub fn current_foods(&self) -> Result<Vec<FoodRecord>, FoodError> {
-        Ok(self.current_foods_inner())
+        self.current_foods_inner()
     }
 
     pub fn lookup_identity(&self, identity_key: &str) -> Result<FoodRecord, FoodError> {
-        self.hot
-            .iter()
-            .find(|f| f.identity_key == identity_key && visible(f))
-            .cloned()
-            .ok_or(FoodError::NotFound)
+        let Some(&hot_idx) = self.identity_to_hot.get(identity_key) else {
+            return Err(FoodError::NotFound);
+        };
+        let food = self.hot.get(hot_idx).ok_or_else(|| {
+            FoodError::Decode(format!(
+                "food_index position {hot_idx} out of bounds for identity '{identity_key}'"
+            ))
+        })?;
+        if !visible(food) || food.identity_key != identity_key {
+            return Err(FoodError::Decode(format!(
+                "food_index identity mismatch at hot[{hot_idx}] for '{identity_key}'"
+            )));
+        }
+        Ok(food.clone())
     }
 
     pub fn lookup_fdc(&self, fdc_id: u32) -> Result<FoodRecord, FoodError> {
-        self.hot
-            .iter()
-            .find(|f| f.fdc_id == fdc_id && visible(f))
-            .cloned()
-            .ok_or(FoodError::NotFound)
+        let Some(&hot_idx) = self.fdc_to_hot.get(&fdc_id) else {
+            return Err(FoodError::NotFound);
+        };
+        let food = self.hot.get(hot_idx).ok_or_else(|| {
+            FoodError::Decode(format!(
+                "food_index position {hot_idx} out of bounds for fdc_id {fdc_id}"
+            ))
+        })?;
+        if !visible(food) || food.fdc_id != fdc_id {
+            return Err(FoodError::Decode(format!(
+                "food_index fdc_id mismatch at hot[{hot_idx}] for {fdc_id}"
+            )));
+        }
+        Ok(food.clone())
     }
 
     pub fn search(&self, query: &str) -> Result<Vec<FoodRecord>, FoodError> {
@@ -226,11 +348,13 @@ impl FoodArchive {
             return Err(FoodError::MissingField("query"));
         }
         let q = query.to_lowercase();
-        Ok(self
-            .current_foods_inner()
-            .into_iter()
-            .filter(|f| f.description.to_lowercase().contains(&q))
-            .collect())
+        let mut out = Vec::new();
+        for entry in &self.index {
+            if entry.description.to_lowercase().contains(&q) {
+                out.push(self.resolve_indexed_food(entry)?);
+            }
+        }
+        Ok(out)
     }
 
     fn nutrient(food: &FoodRecord, id: u32) -> Option<&NutrientValue> {
@@ -295,7 +419,7 @@ impl FoodArchive {
     }
 
     pub fn filter_condition(&self, condition: &str) -> Result<FilterReport, FoodError> {
-        let foods = self.current_foods_inner();
+        let foods = self.current_foods_inner()?;
         let mut pass = 0;
         let mut fail = 0;
         let mut unknown = 0;
@@ -566,3 +690,7 @@ impl FoodArchive {
         subject_content_hash(food, subject)
     }
 }
+
+#[cfg(test)]
+#[path = "archive_index_tests_054.rs"]
+mod index_054_tests;
