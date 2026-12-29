@@ -58,7 +58,14 @@ fn unsupported_codecs_rejected() {
 #[test]
 fn hostile_offsets_return_errors() {
     let mut builder = ColumnarTileBuilder::new(3, TileType::TELEMETRY);
-    builder.add_column("timestamp", ColumnDataType::UInt64, &[1u64, 2, 3], None, 1.0, 3.0);
+    builder.add_column(
+        "timestamp",
+        ColumnDataType::UInt64,
+        &[1u64, 2, 3],
+        None,
+        1.0,
+        3.0,
+    );
     let valid_raw = builder.build();
 
     // 1. Misaligned descriptor offset (33 instead of 32) -> must not panic!
@@ -71,7 +78,11 @@ fn hostile_offsets_return_errors() {
         let buf = as_bytes_mut(&mut words, padded.len());
         buf[16..20].copy_from_slice(&33u32.to_le_bytes());
         let res = std::panic::catch_unwind(|| ColumnarTileView::parse(buf).is_err());
-        assert_eq!(res.ok(), Some(true), "misaligned descriptor offset must return Err without panic");
+        assert_eq!(
+            res.ok(),
+            Some(true),
+            "misaligned descriptor offset must return Err without panic"
+        );
     }
 
     // 2. Descriptor offset inside header (16 < 32)
@@ -142,20 +153,40 @@ fn hostile_offsets_return_errors() {
 #[test]
 fn different_raw_archives_differ() {
     let mut b1 = ColumnarTileBuilder::new(2, TileType::TELEMETRY);
-    b1.add_column("timestamp", ColumnDataType::UInt64, &[10u64, 20], Some(&[true, false]), 10.0, 20.0);
+    b1.add_column(
+        "timestamp",
+        ColumnDataType::UInt64,
+        &[10u64, 20],
+        Some(&[true, false]),
+        10.0,
+        20.0,
+    );
     let raw1 = b1.build();
     let w1 = aligned_copy(&raw1);
     let v1 = ColumnarTileView::parse(as_bytes(&w1, raw1.len())).expect("valid raw1");
-    assert_eq!(v1.read_column_slice::<u64>(&v1.descriptors[0]).unwrap(), &[10, 20]);
+    assert_eq!(
+        v1.read_column_slice::<u64>(&v1.descriptors[0]).unwrap(),
+        &[10, 20]
+    );
     assert!(v1.is_valid(&v1.descriptors[0], 0));
     assert!(!v1.is_valid(&v1.descriptors[0], 1));
 
     let mut b2 = ColumnarTileBuilder::new(3, TileType::TELEMETRY);
-    b2.add_column("timestamp", ColumnDataType::UInt64, &[30u64, 40, 50], Some(&[false, true, true]), 30.0, 50.0);
+    b2.add_column(
+        "timestamp",
+        ColumnDataType::UInt64,
+        &[30u64, 40, 50],
+        Some(&[false, true, true]),
+        30.0,
+        50.0,
+    );
     let raw2 = b2.build();
     let w2 = aligned_copy(&raw2);
     let v2 = ColumnarTileView::parse(as_bytes(&w2, raw2.len())).expect("valid raw2");
-    assert_eq!(v2.read_column_slice::<u64>(&v2.descriptors[0]).unwrap(), &[30, 40, 50]);
+    assert_eq!(
+        v2.read_column_slice::<u64>(&v2.descriptors[0]).unwrap(),
+        &[30, 40, 50]
+    );
     assert!(!v2.is_valid(&v2.descriptors[0], 0));
     assert!(v2.is_valid(&v2.descriptors[0], 1));
 
