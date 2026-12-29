@@ -1854,6 +1854,75 @@ impl TileWriter {
         Ok(prepared.iter().map(|(h, _, _, _)| h.tile_id).collect())
     }
 
+    /// Writes `data` across one or more Tile 68 (`TileType::BLOB`) chunks in a single
+    /// atomic generation commit and returns a fixed-size `BlobDescriptor`.
+    pub fn write_blob(
+        &mut self,
+        data: &[u8],
+        media_tag: u16,
+    ) -> io::Result<s3a_core::BlobDescriptor> {
+        self.ensure_writable()?;
+        let blob_key: [u8; 32] = sha2::Sha256::digest(data).into();
+        let max_chunk_data =
+            HYPER_TILE_SIZE - HYPER_TILE_HEADER_SIZE - s3a_core::BlobChunkHeader::SIZE;
+        let total_chunks_usize = data.len().div_ceil(max_chunk_data).max(1);
+        let total_chunks = u32::try_from(total_chunks_usize).map_err(|_| {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "blob chunk count overflows u32",
+            )
+        })?;
+        let byte_len = u64::try_from(data.len()).map_err(|_| {
+            io::Error::new(io::ErrorKind::InvalidInput, "blob length overflows u64")
+        })?;
+
+        let mut chunk_headers = Vec::with_capacity(total_chunks_usize);
+        let mut chunk_payloads = Vec::with_capacity(total_chunks_usize);
+        for chunk_idx in 0..total_chunks_usize {
+            let start = chunk_idx * max_chunk_data;
+            let end = (start + max_chunk_data).min(data.len());
+            let chunk_slice = &data[start..end];
+
+            let chunk_hdr = s3a_core::BlobChunkHeader {
+                blob_key,
+                chunk_index: chunk_idx as u32,
+                total_chunks,
+            };
+            let mut payload =
+                Vec::with_capacity(s3a_core::BlobChunkHeader::SIZE + chunk_slice.len());
+            payload.extend_from_slice(bytes_of(&chunk_hdr));
+            payload.extend_from_slice(chunk_slice);
+
+            let mut tile_hdr = HyperTileHeader::new(0, TileType::BLOB);
+            tile_hdr.record_count = 1;
+            tile_hdr.payload_bytes = u32::try_from(payload.len()).map_err(|_| {
+                io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "blob chunk payload overflows u32",
+                )
+            })?;
+            tile_hdr.data_crc32 = crc32c::crc32c(&payload);
+
+            chunk_headers.push(tile_hdr);
+            chunk_payloads.push(payload);
+        }
+
+        let batch: Vec<(&HyperTileHeader, &[u8])> = chunk_headers
+            .iter()
+            .zip(chunk_payloads.iter())
+            .map(|(h, p)| (h, p.as_slice()))
+            .collect();
+        self.write_raw_hyper_tile_batch(&batch)?;
+
+        Ok(s3a_core::BlobDescriptor {
+            blob_key,
+            byte_len,
+            total_chunks,
+            media_tag,
+            flags: 0,
+        })
+    }
+
     pub fn write_raw_hyper_tile(
         &mut self,
         header: &HyperTileHeader,
@@ -2393,6 +2462,139 @@ impl MmapReader {
 
     pub fn generation(&self) -> u64 {
         self.active_header.generation
+    }
+
+    /// Lazily fetches and verifies a blob described by `desc` from Tile 68 chunks.
+    ///
+    /// Fails closed on unknown descriptor flags, missing/duplicate/corrupted chunks,
+    /// length mismatches, or SHA-256 content-hash mismatches.
+    pub fn read_blob(&self, desc: &s3a_core::BlobDescriptor) -> io::Result<Vec<u8>> {
+        if desc.flags != 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("unsupported BlobDescriptor flags 0x{:04x}", desc.flags),
+            ));
+        }
+        if desc.total_chunks == 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "BlobDescriptor total_chunks must be >= 1",
+            ));
+        }
+        let expected_len = usize::try_from(desc.byte_len).map_err(|_| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                "BlobDescriptor byte_len overflows usize",
+            )
+        })?;
+        let expected_chunks = usize::try_from(desc.total_chunks).map_err(|_| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                "BlobDescriptor total_chunks overflows usize",
+            )
+        })?;
+
+        let mut chunks: Vec<Option<&[u8]>> = vec![None; expected_chunks];
+        for i in 0..self.tile_count() as usize {
+            let (unverified_hdr, unverified_payload) = self
+                .try_get_tile_unverified(i)
+                .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e.to_string()))?;
+            if unverified_hdr.tile_type != TileType::BLOB
+                || unverified_payload.len() < s3a_core::BlobChunkHeader::SIZE
+            {
+                continue;
+            }
+            let probe = bytemuck::pod_read_unaligned::<s3a_core::BlobChunkHeader>(
+                &unverified_payload[..s3a_core::BlobChunkHeader::SIZE],
+            );
+            if probe.blob_key != desc.blob_key {
+                continue;
+            }
+
+            let (_hdr, payload) = self
+                .try_get_tile(i)
+                .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e.to_string()))?;
+            if payload.len() < s3a_core::BlobChunkHeader::SIZE {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!("blob chunk tile {i} truncated before BlobChunkHeader"),
+                ));
+            }
+            let chunk_hdr = bytemuck::pod_read_unaligned::<s3a_core::BlobChunkHeader>(
+                &payload[..s3a_core::BlobChunkHeader::SIZE],
+            );
+            if chunk_hdr.total_chunks != desc.total_chunks {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!(
+                        "blob chunk total_chunks mismatch: expected {}, got {}",
+                        desc.total_chunks, chunk_hdr.total_chunks
+                    ),
+                ));
+            }
+            let idx = usize::try_from(chunk_hdr.chunk_index).map_err(|_| {
+                io::Error::new(io::ErrorKind::InvalidData, "chunk_index overflows usize")
+            })?;
+            if idx >= expected_chunks {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!(
+                        "blob chunk_index {} out of range for total_chunks {}",
+                        chunk_hdr.chunk_index, desc.total_chunks
+                    ),
+                ));
+            }
+            let chunk_data = &payload[s3a_core::BlobChunkHeader::SIZE..];
+            if let Some(existing) = chunks[idx] {
+                if existing != chunk_data {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        format!(
+                            "conflicting duplicate blob chunk_index {}",
+                            chunk_hdr.chunk_index
+                        ),
+                    ));
+                }
+                continue;
+            }
+            chunks[idx] = Some(chunk_data);
+        }
+
+        let mut total_bytes: usize = 0;
+        for (idx, chunk_opt) in chunks.iter().enumerate() {
+            let chunk = chunk_opt.ok_or_else(|| {
+                io::Error::new(
+                    io::ErrorKind::NotFound,
+                    format!("missing blob chunk {} of {}", idx, desc.total_chunks),
+                )
+            })?;
+            total_bytes = total_bytes.checked_add(chunk.len()).ok_or_else(|| {
+                io::Error::new(io::ErrorKind::InvalidData, "reassembled blob size overflow")
+            })?;
+        }
+        if total_bytes != expected_len {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!(
+                    "blob length mismatch: descriptor claims {}, chunks total {}",
+                    expected_len, total_bytes
+                ),
+            ));
+        }
+
+        let mut out = Vec::with_capacity(total_bytes);
+        for chunk in chunks.into_iter().flatten() {
+            out.extend_from_slice(chunk);
+        }
+
+        let actual_hash: [u8; 32] = sha2::Sha256::digest(&out).into();
+        if actual_hash != desc.blob_key {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "blob SHA-256 content hash mismatch",
+            ));
+        }
+        Ok(out)
     }
 
     pub fn active_slot(&self) -> usize {

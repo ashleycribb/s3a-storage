@@ -210,6 +210,17 @@ impl ConcurrentTileWriter {
         writer.write_raw_hyper_tile_batch(tiles)
     }
 
+    /// Writes `data` across one or more Tile 68 (`TileType::BLOB`) chunks in a single
+    /// atomic generation commit and returns a fixed-size `BlobDescriptor`.
+    pub fn write_blob(&self, data: &[u8], media_tag: u16) -> io::Result<s3a_core::BlobDescriptor> {
+        let mut writer = self
+            .writer
+            .lock()
+            .map_err(|_| io::Error::other("Failed to acquire TileWriter lock"))?;
+        writer.verify_expected_header_cas()?;
+        writer.write_blob(data, media_tag)
+    }
+
     /// Internal test helper: advances the on-disk header generation through the held handle
     /// without updating the writer's in-memory expected generation.
     #[doc(hidden)]
