@@ -205,7 +205,10 @@ fn food_index_roundtrip_full_and_phone() {
         empty_arch.lookup_identity("food:apple"),
         Err(FoodError::NotFound)
     ));
-    assert!(matches!(empty_arch.lookup_fdc(1001), Err(FoodError::NotFound)));
+    assert!(matches!(
+        empty_arch.lookup_fdc(1001),
+        Err(FoodError::NotFound)
+    ));
     assert!(empty_arch.search("apple").unwrap().is_empty());
 }
 
@@ -290,7 +293,8 @@ fn food_index_corruption_fails_closed() {
             .write(true)
             .open(&corrupt_crc)
             .unwrap();
-        let off = (FILE_HEADER_SIZE + idx_tile_pos * HYPER_TILE_SIZE + HYPER_TILE_HEADER_SIZE) as u64;
+        let off =
+            (FILE_HEADER_SIZE + idx_tile_pos * HYPER_TILE_SIZE + HYPER_TILE_HEADER_SIZE) as u64;
         f.seek(SeekFrom::Start(off)).unwrap();
         let mut b = [0u8; 1];
         f.read_exact(&mut b).unwrap();
@@ -339,10 +343,8 @@ fn food_index_corruption_fails_closed() {
     );
 
     // 3c. Wrong tile type in payload header
-    let wrong_type = encode_custom_index(
-        FoodTileType::FOOD_HOT,
-        &[("food:apple", 1001, "Red Apple")],
-    );
+    let wrong_type =
+        encode_custom_index(FoodTileType::FOOD_HOT, &[("food:apple", 1001, "Red Apple")]);
     let p_type = dir.path().join("wrong_type.s3a");
     rewrite_with_custom_indexes(&base, &p_type, &[wrong_type]);
     assert!(
