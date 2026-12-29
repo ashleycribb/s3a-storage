@@ -2544,13 +2544,20 @@ impl MmapReader {
                     ),
                 ));
             }
-            if chunks[idx].is_some() {
-                return Err(io::Error::new(
-                    io::ErrorKind::InvalidData,
-                    format!("duplicate blob chunk_index {}", chunk_hdr.chunk_index),
-                ));
+            let chunk_data = &payload[s3a_core::BlobChunkHeader::SIZE..];
+            if let Some(existing) = chunks[idx] {
+                if existing != chunk_data {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        format!(
+                            "conflicting duplicate blob chunk_index {}",
+                            chunk_hdr.chunk_index
+                        ),
+                    ));
+                }
+                continue;
             }
-            chunks[idx] = Some(&payload[s3a_core::BlobChunkHeader::SIZE..]);
+            chunks[idx] = Some(chunk_data);
         }
 
         let mut total_bytes: usize = 0;
