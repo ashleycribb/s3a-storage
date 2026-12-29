@@ -6,6 +6,26 @@ use std::sync::{Arc, Mutex};
 
 use crate::TileWriter;
 
+/// Error returned when a `ConcurrentTileWriter` mutation observes a stale on-disk
+/// header generation compared to the writer's expected committed generation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CommitConflict {
+    pub expected: u64,
+    pub actual: u64,
+}
+
+impl std::fmt::Display for CommitConflict {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "Commit conflict: expected generation {}, found {}",
+            self.expected, self.actual
+        )
+    }
+}
+
+impl std::error::Error for CommitConflict {}
+
 /// Thread-safe concurrent writer for S3A archives.
 ///
 /// Wraps `TileWriter` with a synchronization layer, enabling multiple producer threads
@@ -17,48 +37,85 @@ pub struct ConcurrentTileWriter {
 }
 
 impl ConcurrentTileWriter {
-    /// Helper to acquire an exclusive OS advisory lock on the underlying archive file.
-    fn acquire_lock(writer: &TileWriter) -> io::Result<()> {
-        writer.try_lock_exclusive().map_err(|e| {
-            // Windows ERROR_LOCK_VIOLATION = 33; Unix EWOULDBLOCK / EAGAIN
-            if e.raw_os_error() == Some(33) || e.kind() == io::ErrorKind::WouldBlock {
-                io::Error::new(
-                    io::ErrorKind::WouldBlock,
-                    "Archive file is already locked by another process",
-                )
-            } else {
-                e
-            }
-        })
+    /// Helper to acquire an exclusive OS advisory lock on an open archive file handle.
+    fn acquire_lock_on_file(file: &std::fs::File) -> io::Result<()> {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            use fs2::FileExt;
+            file.try_lock_exclusive().map_err(|e| {
+                #[cfg(windows)]
+                let is_locked =
+                    e.raw_os_error() == Some(33) || e.kind() == io::ErrorKind::WouldBlock;
+                #[cfg(not(windows))]
+                let is_locked = e.kind() == io::ErrorKind::WouldBlock;
+                if is_locked {
+                    io::Error::new(
+                        io::ErrorKind::WouldBlock,
+                        "Archive file is already locked by another process",
+                    )
+                } else {
+                    e
+                }
+            })
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = file;
+            Ok(())
+        }
     }
 
     /// Creates a new S3A storage archive at `path` managed by a concurrent writer,
-    /// acquiring an exclusive OS file lock to prevent multi-process corruption.
+    /// acquiring an exclusive OS file lock on the handle before initializing/truncating.
     pub fn create<P: AsRef<Path>>(path: P) -> io::Result<Self> {
-        let writer = TileWriter::create(path)?;
-        Self::acquire_lock(&writer)?;
-        Ok(Self {
-            writer: Arc::new(Mutex::new(writer)),
-        })
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            // Intentionally omit `.truncate(true)` so an existing locked archive is not
+            // truncated before we acquire the exclusive OS lock on this handle.
+            #[allow(clippy::suspicious_open_options)]
+            let file = std::fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .create(true)
+                .open(path.as_ref())?;
+            Self::acquire_lock_on_file(&file)?;
+            let writer = TileWriter::create_from_file(file)?;
+            Ok(Self {
+                writer: Arc::new(Mutex::new(writer)),
+            })
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            let writer = TileWriter::create(path)?;
+            Ok(Self {
+                writer: Arc::new(Mutex::new(writer)),
+            })
+        }
     }
 
-    /// Opens an existing S3A archive for appending, resolving the active dual-header slot,
-    /// acquiring an exclusive OS file lock to prevent multi-process corruption.
+    /// Opens an existing S3A archive for appending, acquiring an exclusive OS file lock
+    /// on the handle before torn-tail recovery or orphan temp cleanup.
     pub fn open_append<P: AsRef<Path>>(path: P) -> io::Result<Self> {
-        let writer = TileWriter::open_append(path).map_err(|e| {
-            if e.raw_os_error() == Some(33) || e.kind() == io::ErrorKind::WouldBlock {
-                io::Error::new(
-                    io::ErrorKind::WouldBlock,
-                    "Archive file is already locked by another process",
-                )
-            } else {
-                e
-            }
-        })?;
-        Self::acquire_lock(&writer)?;
-        Ok(Self {
-            writer: Arc::new(Mutex::new(writer)),
-        })
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let path_ref = path.as_ref();
+            let file = std::fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .open(path_ref)?;
+            Self::acquire_lock_on_file(&file)?;
+            let writer = TileWriter::open_append_from_file_with_orphan_clean(file, path_ref)?;
+            Ok(Self {
+                writer: Arc::new(Mutex::new(writer)),
+            })
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            let writer = TileWriter::open_append(path)?;
+            Ok(Self {
+                writer: Arc::new(Mutex::new(writer)),
+            })
+        }
     }
 
     /// Enables an addon capability bitmask (e.g. `ADDON_EDU`) across all concurrent writers.
@@ -67,6 +124,7 @@ impl ConcurrentTileWriter {
             .writer
             .lock()
             .map_err(|_| io::Error::other("Failed to acquire TileWriter lock"))?;
+        writer.verify_expected_header_cas()?;
         writer.enable_addon(mask)
     }
 
@@ -120,6 +178,7 @@ impl ConcurrentTileWriter {
             .writer
             .lock()
             .map_err(|_| io::Error::other("Failed to acquire TileWriter lock"))?;
+        writer.verify_expected_header_cas()?;
         writer.write_hyper_tile(tile_type, records, timestamps, hull)
     }
 
@@ -133,7 +192,19 @@ impl ConcurrentTileWriter {
             .writer
             .lock()
             .map_err(|_| io::Error::other("Failed to acquire TileWriter lock"))?;
+        writer.verify_expected_header_cas()?;
         writer.write_raw_hyper_tile(header, payload)
+    }
+
+    /// Internal test helper: advances the on-disk header generation through the held handle
+    /// without updating the writer's in-memory expected generation.
+    #[doc(hidden)]
+    pub fn bump_on_disk_generation_for_test(&self) -> io::Result<u64> {
+        let mut writer = self
+            .writer
+            .lock()
+            .map_err(|_| io::Error::other("Failed to acquire TileWriter lock"))?;
+        writer.bump_on_disk_generation_for_test()
     }
 }
 

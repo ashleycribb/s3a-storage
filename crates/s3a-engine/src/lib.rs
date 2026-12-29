@@ -986,6 +986,14 @@ impl TileWriter {
         Self::open_append_opened(file, None)
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn open_append_from_file_with_orphan_clean(
+        file: File,
+        path: &Path,
+    ) -> io::Result<Self> {
+        Self::open_append_opened(file, Some(path))
+    }
+
     fn open_append_opened(mut file: File, orphan_clean_path: Option<&Path>) -> io::Result<Self> {
         let file_len = file.metadata()?.len();
         if file_len < FILE_HEADER_SIZE as u64 {
@@ -1159,13 +1167,83 @@ impl TileWriter {
         Ok(buf)
     }
 
+    pub(crate) fn verify_expected_header_cas(&mut self) -> io::Result<()> {
+        self.generation.checked_add(1).ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                "Archive generation counter overflow",
+            )
+        })?;
+
+        let saved_pos = self.file.stream_position()?;
+        let res = (|| -> io::Result<()> {
+            let mut header_buf = [0u8; FILE_HEADER_SIZE];
+            self.file.seek(SeekFrom::Start(0))?;
+            self.file.read_exact(&mut header_buf)?;
+
+            let (active_header, _active_slot, _manifest_status) =
+                resolve_header_and_manifest(&header_buf)
+                    .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, format!("{}", e)))?;
+
+            if active_header.file_uuid != self.file_uuid {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!(
+                        "File UUID mismatch: expected {:016x}{:016x}, found {:016x}{:016x}",
+                        self.file_uuid[0],
+                        self.file_uuid[1],
+                        active_header.file_uuid[0],
+                        active_header.file_uuid[1]
+                    ),
+                ));
+            }
+
+            if active_header.generation != self.generation {
+                return Err(io::Error::other(crate::CommitConflict {
+                    expected: self.generation,
+                    actual: active_header.generation,
+                }));
+            }
+
+            Ok(())
+        })();
+
+        let restore_res = self.file.seek(SeekFrom::Start(saved_pos));
+        res?;
+        restore_res?;
+        Ok(())
+    }
+
+    pub(crate) fn bump_on_disk_generation_for_test(&mut self) -> io::Result<u64> {
+        let saved_gen = self.generation;
+        let saved_slot = self.active_slot;
+        let saved_tile_count = self.tile_count;
+        let saved_addon = self.addon_mask;
+        let saved_pos = self.file.stream_position()?;
+
+        let res = self.commit_header_slot(saved_tile_count, saved_addon, self.data_end());
+        // Restore in-memory writer state so it now holds a stale generation.
+        self.generation = saved_gen;
+        self.active_slot = saved_slot;
+        self.tile_count = saved_tile_count;
+        self.addon_mask = saved_addon;
+        let _ = self.file.seek(SeekFrom::Start(saved_pos));
+        res?;
+        Ok(saved_gen + 1)
+    }
+
     fn commit_header_slot(
         &mut self,
         next_tile_count: u32,
         addon_mask: u32,
         next_data_end: u64,
     ) -> io::Result<()> {
-        let next_generation = self.generation + 1;
+        let next_generation = self.generation.checked_add(1).ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                "Archive generation counter overflow",
+            )
+        })?;
         let now = current_time_secs();
 
         let target_slot = 1 - self.active_slot;
