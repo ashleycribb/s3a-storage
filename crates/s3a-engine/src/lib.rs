@@ -1646,6 +1646,214 @@ impl TileWriter {
         self.write_hyper_tile_ext(tile_type, records, timestamps, hull, None)
     }
 
+    fn validate_raw_tile_write_gate(&self, header: &HyperTileHeader) -> io::Result<()> {
+        // NOTE: the registry read guard must be dropped before any call that
+        // takes its own registry read (`required_addon_for_tile` below) —
+        // std's writer-preferring RwLock deadlocks a nested read while a
+        // writer waits.
+        let registered = {
+            let registry = s3a_core::registry::global_registry();
+            let effective_version = if header.record_layout_version == 0 {
+                1
+            } else {
+                header.record_layout_version
+            };
+            let registered = registry.get(header.tile_type).is_some();
+            if registered {
+                if let Err(e) =
+                    registry.validate_write(header.tile_type, effective_version, self.addon_mask)
+                {
+                    return Err(io::Error::new(
+                        io::ErrorKind::PermissionDenied,
+                        format!("{}", e),
+                    ));
+                }
+            }
+            registered
+        };
+        if !registered {
+            if let Some((pack_name, required_mask)) =
+                s3a_core::required_addon_for_tile(header.tile_type)
+            {
+                if (self.addon_mask & required_mask) == 0 {
+                    return Err(io::Error::new(
+                        io::ErrorKind::PermissionDenied,
+                        format!(
+                            "Tile type {} belongs to {} but addon bit 0x{:04x} is not enabled on archive (addon_mask: 0x{:04x})",
+                            header.tile_type, pack_name, required_mask, self.addon_mask
+                        ),
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Atomically appends a batch of raw variable-length Hyper-Tiles to disk in a single
+    /// generation commit.
+    pub fn write_raw_hyper_tile_batch(
+        &mut self,
+        tiles: &[(&HyperTileHeader, &[u8])],
+    ) -> io::Result<Vec<u64>> {
+        if self.unseal_on_write.is_some() {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "Refusing to write batch to sealed archive",
+            ));
+        }
+        self.ensure_writable()?;
+        if tiles.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        let n_u32 = u32::try_from(tiles.len()).map_err(|_| {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "batch tile count overflows u32",
+            )
+        })?;
+        let next_tile_count = self.tile_count.checked_add(n_u32).ok_or_else(|| {
+            io::Error::new(io::ErrorKind::InvalidData, "Archive tile count overflow")
+        })?;
+        let _next_generation = self.generation.checked_add(1).ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                "Archive generation counter overflow",
+            )
+        })?;
+
+        let mut sim_next_seq = self.next_sequence;
+        let mut sim_seq_exhausted = self.sequence_exhausted;
+        let mut sim_current_tile_id = self.current_tile_id;
+        let start_offset = self.data_end();
+        let mut cursor_offset = start_offset;
+
+        let mut prepared = Vec::with_capacity(tiles.len());
+        for (idx, &(header, payload)) in tiles.iter().enumerate() {
+            self.validate_raw_tile_write_gate(header)?;
+            let slot_size = self.slot_size_for(payload.len())?;
+            let tile_offset = cursor_offset;
+            cursor_offset = tile_offset.checked_add(slot_size as u64).ok_or_else(|| {
+                io::Error::new(io::ErrorKind::InvalidInput, "Archive data offset overflow")
+            })?;
+
+            let committed_tile_id = if header.tile_id != 0 {
+                header.tile_id
+            } else {
+                sim_current_tile_id
+            };
+            if committed_tile_id >= sim_current_tile_id {
+                sim_current_tile_id = committed_tile_id.checked_add(1).ok_or_else(|| {
+                    io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        "Archive tile ID counter overflow",
+                    )
+                })?;
+            }
+
+            let seq = if header.sequence_number == 0 {
+                if sim_seq_exhausted {
+                    return Err(io::Error::other(
+                        "tile sequence number space exhausted (u32::MAX reached)",
+                    ));
+                }
+                let current = sim_next_seq;
+                match sim_next_seq.checked_add(1) {
+                    Some(n) => sim_next_seq = n,
+                    None => sim_seq_exhausted = true,
+                }
+                current
+            } else {
+                if sim_seq_exhausted && header.sequence_number <= sim_next_seq {
+                    return Err(io::Error::other(
+                        "tile sequence number space exhausted (u32::MAX reached)",
+                    ));
+                }
+                if sim_seq_exhausted || header.sequence_number >= sim_next_seq {
+                    match header.sequence_number.checked_add(1) {
+                        Some(n) => sim_next_seq = n,
+                        None => {
+                            sim_next_seq = u32::MAX;
+                            sim_seq_exhausted = true;
+                        }
+                    }
+                }
+                header.sequence_number
+            };
+
+            let mut new_header = *header;
+            new_header.tile_id = committed_tile_id;
+            if new_header.data_crc32 == 0 {
+                new_header.data_crc32 = crc32c::crc32c(payload);
+            }
+            if new_header.payload_bytes == 0 {
+                new_header.payload_bytes = u32::try_from(payload.len()).map_err(|_| {
+                    io::Error::new(io::ErrorKind::InvalidInput, "Payload size overflows u32")
+                })?;
+            }
+            if new_header.file_uuid == [0, 0] {
+                new_header.file_uuid = self.file_uuid;
+            }
+            if new_header.generation == 0 {
+                new_header.generation = self.generation;
+            }
+            new_header.tile_index = self.tile_count + idx as u32;
+            new_header.sequence_number = seq;
+            new_header.header_crc32 = compute_tile_header_crc32(&new_header);
+
+            prepared.push((new_header, payload, tile_offset, slot_size));
+        }
+
+        // Stage all N tile slots sequentially at the uncommitted tail.
+        self.file.seek(SeekFrom::Start(start_offset))?;
+        for (new_header, payload, _tile_offset, slot_size) in &prepared {
+            self.file.write_all(bytes_of(new_header))?;
+            self.file.write_all(payload)?;
+            let written = HYPER_TILE_HEADER_SIZE + payload.len();
+            let padding_needed = slot_size - written;
+            if padding_needed > 0 {
+                let zeros = vec![0u8; padding_needed];
+                self.file.write_all(&zeros)?;
+            }
+        }
+
+        // Single data flush barrier before verifying and committing.
+        self.file.flush()?;
+        self.file.sync_data()?;
+
+        // AFTER-GATE: verify every staged tile from disk before flipping the A/B header slot.
+        for (new_header, payload, tile_offset, _slot_size) in &prepared {
+            crate::compactor_gates::verify_written_tile_from_disk(
+                &mut self.file,
+                *tile_offset,
+                new_header.header_crc32,
+                new_header.data_crc32,
+                payload.len(),
+            )?;
+        }
+
+        #[cfg(any(test, feature = "fault-injection"))]
+        if crate::compactor_gates::fault_injection::INJECT_CRASH_BEFORE_COMMIT
+            .load(std::sync::atomic::Ordering::SeqCst)
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::Interrupted,
+                "Crash simulated between batch tile write and header commit switch",
+            ));
+        }
+
+        let next_data_end = cursor_offset;
+        self.commit_header_slot(next_tile_count, self.addon_mask, next_data_end)?;
+        if self.packed {
+            self.packed_data_end = next_data_end;
+        }
+        self.next_sequence = sim_next_seq;
+        self.sequence_exhausted = sim_seq_exhausted;
+        self.current_tile_id = sim_current_tile_id;
+
+        Ok(prepared.iter().map(|(h, _, _, _)| h.tile_id).collect())
+    }
+
     pub fn write_raw_hyper_tile(
         &mut self,
         header: &HyperTileHeader,

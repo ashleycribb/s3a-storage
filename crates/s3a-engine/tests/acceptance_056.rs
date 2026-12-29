@@ -2,8 +2,9 @@ use std::fs;
 use std::io;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, MutexGuard};
 
-use s3a_core::{HyperTileHeader, HYPER_TILE_HEADER_SIZE, HYPER_TILE_SIZE};
+use s3a_core::{HyperTileHeader, TileType, HYPER_TILE_HEADER_SIZE, HYPER_TILE_SIZE};
 use s3a_engine::compactor_gates::fault_injection;
 use s3a_engine::{seal_archive_v2, MmapReader, SealOptionsV2, TileWriter};
 
@@ -16,12 +17,8 @@ struct TempDir {
 impl TempDir {
     fn new(prefix: &str) -> Self {
         let id = NEXT_DIR_ID.fetch_add(1, Ordering::SeqCst);
-        let path = std::env::temp_dir().join(format!(
-            "s3a_056_{}_{}_{}",
-            prefix,
-            std::process::id(),
-            id
-        ));
+        let path =
+            std::env::temp_dir().join(format!("s3a_056_{}_{}_{}", prefix, std::process::id(), id));
         let _ = fs::remove_dir_all(&path);
         fs::create_dir_all(&path).unwrap();
         Self { path }
@@ -38,12 +35,17 @@ impl Drop for TempDir {
     }
 }
 
-struct CrashGuard;
+static CRASH_TEST_LOCK: Mutex<()> = Mutex::new(());
+
+struct CrashGuard {
+    _lock: MutexGuard<'static, ()>,
+}
 
 impl CrashGuard {
     fn enable() -> Self {
+        let lock = CRASH_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         fault_injection::INJECT_CRASH_BEFORE_COMMIT.store(true, Ordering::SeqCst);
-        Self
+        Self { _lock: lock }
     }
 }
 
@@ -99,12 +101,15 @@ fn batch_commits_all_tiles_in_single_generation_legacy_and_packed() {
     let r_leg = MmapReader::open(&legacy_path).unwrap();
     r_leg.verify_checksums().unwrap();
     assert_eq!(r_leg.tile_count(), 3);
-    let (lh0, lp0) = r_leg.get_tile(0).unwrap();
-    let (lh1, lp1) = r_leg.get_tile(1).unwrap();
-    let (lh2, lp2) = r_leg.get_tile(2).unwrap();
-    assert_eq!(lp0, p1.as_slice());
-    assert_eq!(lp1, p2.as_slice());
-    assert_eq!(lp2, p3.as_slice());
+    let (lh0, lp0_ref) = r_leg.get_tile(0).unwrap();
+    let (lh1, lp1_ref) = r_leg.get_tile(1).unwrap();
+    let (lh2, lp2_ref) = r_leg.get_tile(2).unwrap();
+    let lp0 = lp0_ref.to_vec();
+    let lp1 = lp1_ref.to_vec();
+    let lp2 = lp2_ref.to_vec();
+    assert_eq!(lp0.as_slice(), p1.as_slice());
+    assert_eq!(lp1.as_slice(), p2.as_slice());
+    assert_eq!(lp2.as_slice(), p3.as_slice());
     assert_eq!(lh0.tile_index, 0);
     assert_eq!(lh1.tile_index, 1);
     assert_eq!(lh2.tile_index, 2);
@@ -148,9 +153,9 @@ fn batch_commits_all_tiles_in_single_generation_legacy_and_packed() {
     assert_eq!(pp1, q1.as_slice());
     assert_eq!(pp2, q2.as_slice());
     assert_eq!(pp3, q3.as_slice());
-    assert_ne!(pp1, lp0);
-    assert_ne!(pp2, lp1);
-    assert_ne!(pp3, lp2);
+    assert_ne!(pp1, lp0.as_slice());
+    assert_ne!(pp2, lp1.as_slice());
+    assert_ne!(pp3, lp2.as_slice());
     assert_eq!(ph1.tile_index, 1);
     assert_eq!(ph2.tile_index, 2);
     assert_eq!(ph3.tile_index, 3);
@@ -162,6 +167,7 @@ fn batch_commits_all_tiles_in_single_generation_legacy_and_packed() {
 fn batch_validation_failure_is_all_or_nothing() {
     const UNKNOWN_OK: u32 = 62_011;
 
+    let _serial = CRASH_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let dir = TempDir::new("all_or_nothing");
     let path = dir.file("archive.s3a");
 
@@ -282,18 +288,16 @@ fn batch_crash_before_commit_exposes_zero_tiles_and_recovers() {
 
 #[test]
 fn batch_refuses_sealed_archive_and_empty_batch_is_noop() {
-    const UNKNOWN_SEAL: u32 = 62_031;
-
     let dir = TempDir::new("sealed_empty");
     let raw_path = dir.file("raw.s3a");
     let sealed_path = dir.file("sealed.s3a");
 
-    let p0 = pattern_bytes(64, 0xD0);
-    let p1 = pattern_bytes(64, 0xD1);
+    let p0 = pattern_bytes(32, 0xD0);
+    let p1 = pattern_bytes(32, 0xD1);
 
     {
         let mut w = TileWriter::create(&raw_path).unwrap();
-        let h0 = make_raw_tile(UNKNOWN_SEAL, &p0);
+        let h0 = make_raw_tile(TileType::TELEMETRY, &p0);
         w.write_raw_hyper_tile(&h0, &p0).unwrap();
 
         let gen_before = w.generation();
@@ -308,7 +312,7 @@ fn batch_refuses_sealed_archive_and_empty_batch_is_noop() {
 
     // Sealed archive must refuse both empty and non-empty batches.
     let mut w_sealed = TileWriter::open_append(&sealed_path).unwrap();
-    let h1 = make_raw_tile(UNKNOWN_SEAL, &p1);
+    let h1 = make_raw_tile(TileType::TELEMETRY, &p1);
     assert!(
         w_sealed.write_raw_hyper_tile_batch(&[]).is_err(),
         "empty batch on sealed archive must fail closed"
