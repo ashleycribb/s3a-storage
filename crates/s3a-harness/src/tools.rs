@@ -389,6 +389,16 @@ impl Tool for S3aWriteTool {
 
         // Validate path safety through sandbox
         let target_path = ctx.sandbox.exports_dir().join(archive_name);
+        if target_path.exists() {
+            if let Ok(report) = s3a_engine::verify_sealed_archive(&target_path, None) {
+                if report.is_sealed {
+                    return Err(ToolError::ExecutionFailed {
+                        tool: "s3a_write".to_string(),
+                        details: format!("Refusing to write: {} is sealed", target_path.display()),
+                    });
+                }
+            }
+        }
         let content_hash = compute_sha256(content.as_bytes());
 
         // Append record entry to target file

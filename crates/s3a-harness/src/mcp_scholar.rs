@@ -553,6 +553,9 @@ impl S3AMcpDispatcher {
                 };
 
                 let live_db = self.sandbox.default_db();
+                if let Err(e) = crate::named_agent::ensure_s3a_writable(live_db) {
+                    return Ok((format!("Write rejected: {}", e), true));
+                }
                 match S3ACrudEngine::open_or_create(live_db) {
                     Ok(engine) => {
                         let start = Instant::now();
@@ -719,6 +722,9 @@ impl S3AMcpDispatcher {
                 };
 
                 let live_db = self.sandbox.default_db();
+                if let Err(e) = crate::named_agent::ensure_s3a_writable(live_db) {
+                    return Ok((format!("Write rejected: {}", e), true));
+                }
                 match S3ACrudEngine::open_or_create(live_db) {
                     Ok(engine) => {
                         let _ = engine.enable_addon(s3a_core::ADDON_EDU);
@@ -764,6 +770,9 @@ impl S3AMcpDispatcher {
                 };
 
                 let live_db = self.sandbox.default_db();
+                if let Err(e) = crate::named_agent::ensure_s3a_writable(live_db) {
+                    return Ok((format!("Write rejected: {}", e), true));
+                }
                 match S3ACrudEngine::open_or_create(live_db) {
                     Ok(engine) => {
                         let _ = engine.enable_addon(s3a_core::ADDON_EDU);

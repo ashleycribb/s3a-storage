@@ -14,8 +14,8 @@ use s3a_harness::permissions::{PermissionMode, PermissionPolicy};
 use s3a_harness::runtime::{AgentRuntime, RunState, RunStatus};
 use s3a_harness::tools::{S3aWriteTool, Tool, ToolExecutionContext};
 use s3a_harness::{
-    compute_sha256, ensure_agent_file_writable, parse_profile_id, profile_for, LocalStore,
-    Profile, Sandbox, Store, StoreError, PROFILE_ID_SCHOLAR,
+    compute_sha256, ensure_agent_file_writable, parse_profile_id, profile_for, LocalStore, Profile,
+    Sandbox, Store, StoreError, PROFILE_ID_SCHOLAR,
 };
 use serde_json::{json, Value};
 
@@ -210,8 +210,9 @@ fn case3_mcp_door_refuses_sealed_archive() {
 
     let sandbox = Sandbox::new(&guard.path, false).expect("sandbox");
     // Also place a sealed archive at sandbox.default_db() so direct-engine MCP tools hit a sealed file too.
-    std::fs::copy(&sealed, sandbox.default_db()).expect("copy sealed to default_db");
-    let default_db_sha = file_sha256(sandbox.default_db());
+    let default_db_path = sandbox.default_db().to_path_buf();
+    std::fs::copy(&sealed, &default_db_path).expect("copy sealed to default_db");
+    let default_db_sha = file_sha256(&default_db_path);
     let sealed_sha = file_sha256(&sealed);
 
     let store: Arc<dyn Store> = Arc::new(LocalStore::new(&sealed, false, profile));
@@ -238,7 +239,9 @@ fn case3_mcp_door_refuses_sealed_archive() {
         .dispatch(&serde_json::to_string(&list_req).unwrap())
         .expect("tools/list response");
     let list_resp: Value = serde_json::from_str(&list_raw).unwrap();
-    let tools = list_resp["result"]["tools"].as_array().expect("tools array");
+    let tools = list_resp["result"]["tools"]
+        .as_array()
+        .expect("tools array");
     let stmt_tool_name = tools
         .iter()
         .filter_map(|t| t["name"].as_str())
@@ -311,7 +314,7 @@ fn case3_mcp_door_refuses_sealed_archive() {
             resp
         );
     }
-    let db_after = file_sha256(&guard.path.join("s3a_db.s3a"));
+    let db_after = file_sha256(&default_db_path);
     assert_eq!(db_after, default_db_sha, "default_db bytes changed");
 }
 
@@ -334,7 +337,10 @@ fn case4_runtime_door_refuses_sealed_archive() {
     let run_id = state.run_id.clone();
 
     let paused = runtime.run(state).expect("run pauses for human");
-    assert!(matches!(paused.status, RunStatus::PausedWaitingHuman { .. }));
+    assert!(matches!(
+        paused.status,
+        RunStatus::PausedWaitingHuman { .. }
+    ));
 
     mock.queue_response(
         r#"{"answer": "preflight_check", "confidence": 0.95, "rationale": "Advancing after approval"}"#,
@@ -567,8 +573,8 @@ fn case7_inventory_enforced_and_s3a_write_rule() {
             &ctx,
         )
         .expect("second plain-text write");
-    let notes = std::fs::read_to_string(exports_dir.join("plain_notes.s3a"))
-        .expect("read plain_notes.s3a");
+    let notes =
+        std::fs::read_to_string(exports_dir.join("plain_notes.s3a")).expect("read plain_notes.s3a");
     assert!(notes.contains("first plain-text line"));
     assert!(notes.contains("second plain-text line"));
 }

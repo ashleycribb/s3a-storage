@@ -893,6 +893,7 @@ pub fn certify_agent(
         }
         let _writer = ConcurrentTileWriter::create(&cert_path)?;
     }
+    crate::named_agent::ensure_s3a_writable(&cert_path)?;
     let existing = verify_and_load_certifications(&cert_path, name, &agent_id)?;
     let seq = existing.len();
     if seq > MAX_CERTIFICATION_SEQ {

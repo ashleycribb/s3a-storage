@@ -18,6 +18,10 @@ impl SrsContainerManager {
         session_uuid: [u64; 2],
         workspace: Option<&SrsWorkspaceRecord>,
     ) -> io::Result<SrsSnapshotBundle> {
+        crate::named_agent::ensure_s3a_writable(live_db_path.as_ref())
+            .map_err(|e| io::Error::new(io::ErrorKind::PermissionDenied, e.to_string()))?;
+        crate::named_agent::ensure_s3a_writable(out_snapshot_path.as_ref())
+            .map_err(|e| io::Error::new(io::ErrorKind::PermissionDenied, e.to_string()))?;
         let engine = S3ACrudEngine::open_or_create(live_db_path)?;
         let ts = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)

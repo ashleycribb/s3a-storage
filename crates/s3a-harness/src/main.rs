@@ -683,6 +683,7 @@ fn run_autonomous_loop_demo() {
     println!("=========================================================================");
 
     let temp_db = std::env::temp_dir().join(format!("s3a_loop_demo_{}.s3a", std::process::id()));
+    s3a_harness::ensure_s3a_writable(&temp_db).unwrap();
     let engine = S3ACrudEngine::open_or_create(&temp_db).unwrap();
 
     let session_uuid = s3a_harness::generate_uuid_v7_pair();
