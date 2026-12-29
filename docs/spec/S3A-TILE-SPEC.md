@@ -958,7 +958,7 @@ The table below maps the historical wire assignments into the Catalog ID scheme 
 - **Purpose**: Vertically partitioned column-oriented storage designed for vectorized analytical scans (SIMD), high-ratio dictionary/Run-Length compression, and selective attribute projections.
 - **Header Extension Fields**:
   - `column_count`: `u16` — Number of attribute columns stored in this tile.
-  - `compression_codec`: `u16` — Compression algorithm applied to columns ($0 = \text{Raw}$, $1 = \text{LZ4}$, $2 = \text{ZSTD}$, $3 = \text{Snappy}$).
+  - `compression_codec`: `u16` — Compression algorithm applied to columns ($0 = \text{Raw}$, $1 = \text{LZ4}$, $2 = \text{ZSTD}$, $3 = \text{Snappy}$). Currently only `0 = Raw` is implemented; codecs `1`–`3` and any non-zero value are rejected fail-closed (`Unsupported`).
   - `null_bitmap_offset`: `u32` — Byte offset within payload to the packed validity/null bitmaps.
   - `column_descriptors_offset`: `u32` — Byte offset within payload to the column metadata array.
 - **Payload Layout**:

@@ -170,6 +170,22 @@ pub fn encode_columnar_telemetry(records: &[TelemetryRecord]) -> Vec<u8> {
     builder.build()
 }
 
+/// Shared validator for Tile 65 (`TileType::COLUMNAR`) with an outer `HyperTileHeader`.
+/// Requires `header.encoding.encoding_mode == 0` (Raw) and valid `ColumnarTileView::parse(payload)`.
+pub fn validate_columnar_hyper_tile<'a>(
+    header: &HyperTileHeader,
+    payload: &'a [u8],
+) -> io::Result<s3a_core::columnar::ColumnarTileView<'a>> {
+    if header.encoding.encoding_mode != 0 {
+        return Err(io::Error::from(
+            s3a_core::columnar::ColumnarError::UnsupportedEncodingMode(
+                header.encoding.encoding_mode,
+            ),
+        ));
+    }
+    s3a_core::columnar::ColumnarTileView::parse(payload)
+}
+
 /// Decodes a Columnar Tile payload into row-based TelemetryRecords.
 pub fn decode_columnar_telemetry(payload: &[u8]) -> io::Result<Vec<TelemetryRecord>> {
     let view = ColumnarTileView::parse(payload)?;
@@ -179,28 +195,24 @@ pub fn decode_columnar_telemetry(payload: &[u8]) -> io::Result<Vec<TelemetryReco
     }
 
     let desc_ts = view.find_column("timestamp").ok_or_else(|| {
-        io::Error::new(
-            io::ErrorKind::InvalidData,
-            "Missing 'timestamp' column in columnar telemetry",
-        )
+        io::Error::from(s3a_core::columnar::ColumnarError::InvalidColumn(
+            "Missing 'timestamp' column in columnar telemetry".to_string(),
+        ))
     })?;
     let desc_sensor = view.find_column("sensor_id").ok_or_else(|| {
-        io::Error::new(
-            io::ErrorKind::InvalidData,
-            "Missing 'sensor_id' column in columnar telemetry",
-        )
+        io::Error::from(s3a_core::columnar::ColumnarError::InvalidColumn(
+            "Missing 'sensor_id' column in columnar telemetry".to_string(),
+        ))
     })?;
     let desc_metric = view.find_column("metric_id").ok_or_else(|| {
-        io::Error::new(
-            io::ErrorKind::InvalidData,
-            "Missing 'metric_id' column in columnar telemetry",
-        )
+        io::Error::from(s3a_core::columnar::ColumnarError::InvalidColumn(
+            "Missing 'metric_id' column in columnar telemetry".to_string(),
+        ))
     })?;
     let desc_val = view.find_column("value").ok_or_else(|| {
-        io::Error::new(
-            io::ErrorKind::InvalidData,
-            "Missing 'value' column in columnar telemetry",
-        )
+        io::Error::from(s3a_core::columnar::ColumnarError::InvalidColumn(
+            "Missing 'value' column in columnar telemetry".to_string(),
+        ))
     })?;
     let desc_flags = view.find_column("flags");
 
@@ -208,8 +220,25 @@ pub fn decode_columnar_telemetry(payload: &[u8]) -> io::Result<Vec<TelemetryReco
     let col_sensor: &[u32] = view.read_column_slice(desc_sensor)?;
     let col_metric: &[u32] = view.read_column_slice(desc_metric)?;
     let col_val: &[f64] = view.read_column_slice(desc_val)?;
+    if col_ts.len() != n || col_sensor.len() != n || col_metric.len() != n || col_val.len() != n {
+        return Err(io::Error::from(
+            s3a_core::columnar::ColumnarError::InvalidColumn(
+                "Column slice length mismatch against record_count".to_string(),
+            ),
+        ));
+    }
     let col_flags: Option<&[u64]> = if let Some(df) = desc_flags {
-        view.read_column_slice(df).ok()
+        let cf: &[u64] = view.read_column_slice(df)?;
+        if cf.len() != n {
+            return Err(io::Error::from(
+                s3a_core::columnar::ColumnarError::InvalidColumn(format!(
+                    "'flags' column length {} != record_count {}",
+                    cf.len(),
+                    n
+                )),
+            ));
+        }
+        Some(cf)
     } else {
         None
     };
@@ -6381,6 +6410,18 @@ impl<'a> QuerySieve<'a> {
         sensor_id: Option<u32>,
         metric_id: Option<u32>,
     ) -> Vec<(TelemetryRecord, S3ACoordinate)> {
+        self.try_query_telemetry_with_coords(min_ts, max_ts, sensor_id, metric_id)
+            .unwrap_or_default()
+    }
+
+    /// Fallible telemetry query returning both records and coordinates, propagating columnar errors.
+    pub fn try_query_telemetry_with_coords(
+        &self,
+        min_ts: u64,
+        max_ts: u64,
+        sensor_id: Option<u32>,
+        metric_id: Option<u32>,
+    ) -> io::Result<Vec<(TelemetryRecord, S3ACoordinate)>> {
         let tile_count = self.reader.tile_count() as usize;
         let mut all_records: Vec<(TelemetryRecord, S3ACoordinate)> = Vec::new();
 
@@ -6403,55 +6444,53 @@ impl<'a> QuerySieve<'a> {
             }
 
             if header.tile_type == TileType::COLUMNAR {
-                if let Ok(view) = ColumnarTileView::parse(payload) {
-                    if view.header.source_tile_type == TileType::TELEMETRY {
-                        // Min/max statistics pruning
-                        if view.can_prune_column("timestamp", min_ts as f64, max_ts as f64) {
+                let view = crate::validate_columnar_hyper_tile(header, payload)?;
+                if view.header.source_tile_type == TileType::TELEMETRY {
+                    // Min/max statistics pruning
+                    if view.can_prune_column("timestamp", min_ts as f64, max_ts as f64) {
+                        continue;
+                    }
+                    if let Some(s) = sensor_id {
+                        if view.can_prune_column("sensor_id", s as f64, s as f64) {
                             continue;
                         }
-                        if let Some(s) = sensor_id {
-                            if view.can_prune_column("sensor_id", s as f64, s as f64) {
-                                continue;
-                            }
+                    }
+                    if let Some(m) = metric_id {
+                        if view.can_prune_column("metric_id", m as f64, m as f64) {
+                            continue;
                         }
-                        if let Some(m) = metric_id {
-                            if view.can_prune_column("metric_id", m as f64, m as f64) {
-                                continue;
-                            }
-                        }
+                    }
 
-                        if let Ok(records) = decode_columnar_telemetry(payload) {
-                            for (rec_idx, rec) in records.iter().enumerate() {
-                                if !self.include_hidden
-                                    && self.is_record_hidden(
-                                        header.tile_type,
-                                        header.tile_id,
-                                        rec_idx as u32,
-                                    )
-                                {
+                    let records = decode_columnar_telemetry(payload)?;
+                    for (rec_idx, rec) in records.iter().enumerate() {
+                        if !self.include_hidden
+                            && self.is_record_hidden(
+                                header.tile_type,
+                                header.tile_id,
+                                rec_idx as u32,
+                            )
+                        {
+                            continue;
+                        }
+                        let mut hasher = sha2::Sha256::new();
+                        sha2::Digest::update(&mut hasher, bytemuck::bytes_of(rec));
+                        let rec_hash: [u8; 32] = hasher.finalize().into();
+                        if self.is_record_hash_erased(&rec_hash) {
+                            continue;
+                        }
+                        if rec.timestamp >= min_ts && rec.timestamp <= max_ts {
+                            if let Some(s) = sensor_id {
+                                if rec.sensor_id != s {
                                     continue;
-                                }
-                                let mut hasher = sha2::Sha256::new();
-                                sha2::Digest::update(&mut hasher, bytemuck::bytes_of(rec));
-                                let rec_hash: [u8; 32] = hasher.finalize().into();
-                                if self.is_record_hash_erased(&rec_hash) {
-                                    continue;
-                                }
-                                if rec.timestamp >= min_ts && rec.timestamp <= max_ts {
-                                    if let Some(s) = sensor_id {
-                                        if rec.sensor_id != s {
-                                            continue;
-                                        }
-                                    }
-                                    if let Some(m) = metric_id {
-                                        if rec.metric_id != m {
-                                            continue;
-                                        }
-                                    }
-                                    let coord = S3ACoordinate::new(0, i as u32, rec_idx as u32);
-                                    all_records.push((*rec, coord));
                                 }
                             }
+                            if let Some(m) = metric_id {
+                                if rec.metric_id != m {
+                                    continue;
+                                }
+                            }
+                            let coord = S3ACoordinate::new(0, i as u32, rec_idx as u32);
+                            all_records.push((*rec, coord));
                         }
                     }
                 }
@@ -6498,7 +6537,7 @@ impl<'a> QuerySieve<'a> {
             }
         }
 
-        map.into_values().collect()
+        Ok(map.into_values().collect())
     }
 
     /// Queries telemetry using a precomputed Hierarchical Tree of Hulls (BVH) for O(log N) pruning.
@@ -7031,7 +7070,7 @@ impl S3ACrudEngine {
     ) -> io::Result<Vec<(TelemetryRecord, S3ACoordinate)>> {
         let reader = MmapReader::open(&self.file_path)?;
         let sieve = QuerySieve::new(&reader);
-        Ok(sieve.query_telemetry_with_coords(min_ts, max_ts, Some(sensor_id), Some(metric_id)))
+        sieve.try_query_telemetry_with_coords(min_ts, max_ts, Some(sensor_id), Some(metric_id))
     }
 
     /// READ: Retrieve telemetry records matching sensor_id and metric_id within timestamp bounds.
@@ -7499,7 +7538,26 @@ impl Compactor {
                             input_erasure_records.push((input_idx, *e));
                         }
                     } else if header.tile_type == TileType::COLUMNAR {
-                        if let Ok(records) = decode_columnar_telemetry(payload) {
+                        let view =
+                            crate::validate_columnar_hyper_tile(header, payload).map_err(|e| {
+                                io::Error::new(
+                                    e.kind(),
+                                    format!(
+                                        "Compaction refused: invalid columnar tile {}: {}",
+                                        header.tile_id, e
+                                    ),
+                                )
+                            })?;
+                        if view.header.source_tile_type == TileType::TELEMETRY {
+                            let records = decode_columnar_telemetry(payload).map_err(|e| {
+                                io::Error::new(
+                                    e.kind(),
+                                    format!(
+                                        "Compaction refused: invalid columnar telemetry tile {}: {}",
+                                        header.tile_id, e
+                                    ),
+                                )
+                            })?;
                             telemetry_input_tile_ids.push((input_idx, header.tile_id));
                             telemetry_buffer.extend(records);
                         } else {

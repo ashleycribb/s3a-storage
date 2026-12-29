@@ -96,6 +96,16 @@ fn unsupported_codecs_rejected() {
             "expected 'Compaction refused' without quarantine, got: {}",
             err
         );
+
+        let reader = MmapReader::open(&in_path).unwrap();
+        let sieve = QuerySieve::new(&reader);
+        assert!(
+            sieve
+                .try_query_telemetry_with_coords(0, u64::MAX, None, None)
+                .is_err(),
+            "try_query_telemetry_with_coords must reject unsupported codec {}",
+            codec
+        );
     }
 }
 
@@ -123,6 +133,16 @@ fn unsupported_encoding_rejected() {
             "expected 'Compaction refused', got: {}",
             err
         );
+
+        let reader = MmapReader::open(&in_path).unwrap();
+        let sieve = QuerySieve::new(&reader);
+        assert!(
+            sieve
+                .try_query_telemetry_with_coords(0, u64::MAX, None, None)
+                .is_err(),
+            "try_query_telemetry_with_coords must reject unsupported encoding_mode {}",
+            enc_mode
+        );
     }
 }
 
@@ -130,10 +150,38 @@ fn unsupported_encoding_rejected() {
 fn hostile_offsets_return_errors() {
     // Malformed present `flags` column (wrong data_bytes / truncated) must fail decode_columnar_telemetry.
     let mut builder = ColumnarTileBuilder::new(2, TileType::TELEMETRY);
-    builder.add_column("timestamp", ColumnDataType::UInt64, &[10u64, 20], None, 10.0, 20.0);
-    builder.add_column("sensor_id", ColumnDataType::UInt32, &[1u32, 2], None, 1.0, 2.0);
-    builder.add_column("metric_id", ColumnDataType::UInt32, &[1u32, 1], None, 1.0, 1.0);
-    builder.add_column("value", ColumnDataType::Float64, &[1.5f64, 2.5], None, 1.5, 2.5);
+    builder.add_column(
+        "timestamp",
+        ColumnDataType::UInt64,
+        &[10u64, 20],
+        None,
+        10.0,
+        20.0,
+    );
+    builder.add_column(
+        "sensor_id",
+        ColumnDataType::UInt32,
+        &[1u32, 2],
+        None,
+        1.0,
+        2.0,
+    );
+    builder.add_column(
+        "metric_id",
+        ColumnDataType::UInt32,
+        &[1u32, 1],
+        None,
+        1.0,
+        1.0,
+    );
+    builder.add_column(
+        "value",
+        ColumnDataType::Float64,
+        &[1.5f64, 2.5],
+        None,
+        1.5,
+        2.5,
+    );
     // Add a flags column with UInt32 instead of UInt64 (8 bytes instead of 16 bytes -> malformed for u64 flags!)
     builder.add_column("flags", ColumnDataType::UInt32, &[1u32, 1], None, 1.0, 1.0);
     let raw = builder.build();
@@ -203,11 +251,27 @@ fn different_raw_archives_differ() {
 
     let ra = MmapReader::open(&out_a).unwrap();
     let sa = QuerySieve::new(&ra);
-    assert_eq!(sa.query_telemetry_with_coords(0, u64::MAX, Some(101), None).len(), 2);
-    assert_eq!(sa.query_telemetry_with_coords(0, u64::MAX, Some(202), None).len(), 0);
+    assert_eq!(
+        sa.query_telemetry_with_coords(0, u64::MAX, Some(101), None)
+            .len(),
+        2
+    );
+    assert_eq!(
+        sa.query_telemetry_with_coords(0, u64::MAX, Some(202), None)
+            .len(),
+        0
+    );
 
     let rb = MmapReader::open(&out_b).unwrap();
     let sb = QuerySieve::new(&rb);
-    assert_eq!(sb.query_telemetry_with_coords(0, u64::MAX, Some(202), None).len(), 3);
-    assert_eq!(sb.query_telemetry_with_coords(0, u64::MAX, Some(101), None).len(), 0);
+    assert_eq!(
+        sb.query_telemetry_with_coords(0, u64::MAX, Some(202), None)
+            .len(),
+        3
+    );
+    assert_eq!(
+        sb.query_telemetry_with_coords(0, u64::MAX, Some(101), None)
+            .len(),
+        0
+    );
 }

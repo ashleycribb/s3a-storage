@@ -5,7 +5,55 @@
 
 use bytemuck::{Pod, Zeroable};
 use sha2::{Digest, Sha256};
+use std::fmt;
 use std::io;
+
+/// Typed error for columnar tile (Tile 65) parsing and validation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ColumnarError {
+    UnsupportedCompressionCodec(u16),
+    UnsupportedEncodingMode(u16),
+    InvalidBounds(String),
+    InvalidColumn(String),
+}
+
+impl fmt::Display for ColumnarError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::UnsupportedCompressionCodec(c) => {
+                write!(
+                    f,
+                    "Unsupported columnar compression_codec: {} (only 0=Raw is supported)",
+                    c
+                )
+            }
+            Self::UnsupportedEncodingMode(m) => {
+                write!(
+                    f,
+                    "Unsupported columnar encoding_mode: {} (only 0=Raw is supported)",
+                    m
+                )
+            }
+            Self::InvalidBounds(msg) => write!(f, "Invalid columnar bounds: {}", msg),
+            Self::InvalidColumn(msg) => write!(f, "Invalid columnar column: {}", msg),
+        }
+    }
+}
+
+impl std::error::Error for ColumnarError {}
+
+impl From<ColumnarError> for io::Error {
+    fn from(err: ColumnarError) -> Self {
+        let kind = match err {
+            ColumnarError::UnsupportedCompressionCodec(_)
+            | ColumnarError::UnsupportedEncodingMode(_) => io::ErrorKind::Unsupported,
+            ColumnarError::InvalidBounds(_) | ColumnarError::InvalidColumn(_) => {
+                io::ErrorKind::InvalidData
+            }
+        };
+        io::Error::new(kind, err)
+    }
+}
 
 /// Primitive data types supported in columnar storage.
 #[repr(u16)]
@@ -19,6 +67,31 @@ pub enum ColumnDataType {
     Int64 = 6,
     Float32 = 7,
     Float64 = 8,
+}
+
+impl ColumnDataType {
+    pub fn from_u16(value: u16) -> Option<Self> {
+        match value {
+            1 => Some(Self::UInt8),
+            2 => Some(Self::UInt16),
+            3 => Some(Self::UInt32),
+            4 => Some(Self::UInt64),
+            5 => Some(Self::Int32),
+            6 => Some(Self::Int64),
+            7 => Some(Self::Float32),
+            8 => Some(Self::Float64),
+            _ => None,
+        }
+    }
+
+    pub const fn element_width(self) -> usize {
+        match self {
+            Self::UInt8 => 1,
+            Self::UInt16 => 2,
+            Self::UInt32 | Self::Int32 | Self::Float32 => 4,
+            Self::UInt64 | Self::Int64 | Self::Float64 => 8,
+        }
+    }
 }
 
 /// Header preceding the columnar payload (32 bytes, 8-byte aligned, Pod/Zeroable).
@@ -236,39 +309,129 @@ pub struct ColumnarTileView<'a> {
 
 impl<'a> ColumnarTileView<'a> {
     pub fn parse(payload: &'a [u8]) -> io::Result<Self> {
-        if payload.len() < ColumnarTileHeader::SIZE {
-            return Err(io::Error::new(
-                io::ErrorKind::UnexpectedEof,
-                "Payload too small for ColumnarTileHeader",
-            ));
-        }
-        let header: &ColumnarTileHeader =
-            bytemuck::try_from_bytes::<ColumnarTileHeader>(&payload[..ColumnarTileHeader::SIZE])
-                // A4: view keeps a borrowed header (public API); misaligned input is an error, never a panic.
-                .map_err(|_| {
-                    std::io::Error::new(
-                        std::io::ErrorKind::InvalidData,
-                        "misaligned tile header (A4: borrowed view requires 8-byte alignment)",
-                    )
-                })?;
+        let hdr_bytes = payload.get(..ColumnarTileHeader::SIZE).ok_or_else(|| {
+            io::Error::from(ColumnarError::InvalidBounds(
+                "Payload too small for ColumnarTileHeader".to_string(),
+            ))
+        })?;
+        let header: &ColumnarTileHeader = bytemuck::try_from_bytes::<ColumnarTileHeader>(hdr_bytes)
+            // A4: view keeps a borrowed header (public API); misaligned input is an error, never a panic.
+            .map_err(|_| {
+                io::Error::from(ColumnarError::InvalidBounds(
+                    "misaligned tile header (A4: borrowed view requires 8-byte alignment)"
+                        .to_string(),
+                ))
+            })?;
         if !header.is_valid() {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                "Invalid ColumnarTileHeader magic/version",
-            ));
+            return Err(io::Error::from(ColumnarError::InvalidBounds(
+                "Invalid ColumnarTileHeader magic/version".to_string(),
+            )));
+        }
+        if header.compression_codec != 0 {
+            return Err(io::Error::from(ColumnarError::UnsupportedCompressionCodec(
+                header.compression_codec,
+            )));
         }
 
         let desc_start = header.column_descriptors_offset as usize;
-        let desc_len = header.column_count as usize * ColumnDescriptor::SIZE;
-        if payload.len() < desc_start + desc_len {
-            return Err(io::Error::new(
-                io::ErrorKind::UnexpectedEof,
-                "Payload truncated before column descriptors",
-            ));
+        if desc_start < ColumnarTileHeader::SIZE {
+            return Err(io::Error::from(ColumnarError::InvalidBounds(format!(
+                "column_descriptors_offset {} overlaps ColumnarTileHeader",
+                desc_start
+            ))));
+        }
+        let desc_len = (header.column_count as usize)
+            .checked_mul(ColumnDescriptor::SIZE)
+            .ok_or_else(|| {
+                io::Error::from(ColumnarError::InvalidBounds(
+                    "Descriptor table byte length overflow".to_string(),
+                ))
+            })?;
+        let desc_end = desc_start.checked_add(desc_len).ok_or_else(|| {
+            io::Error::from(ColumnarError::InvalidBounds(
+                "Descriptor table end offset overflow".to_string(),
+            ))
+        })?;
+        let desc_slice = payload.get(desc_start..desc_end).ok_or_else(|| {
+            io::Error::from(ColumnarError::InvalidBounds(
+                "Payload truncated before column descriptors".to_string(),
+            ))
+        })?;
+        let descriptors: &[ColumnDescriptor] =
+            bytemuck::try_cast_slice(desc_slice).map_err(|e| {
+                io::Error::from(ColumnarError::InvalidBounds(format!(
+                    "Misaligned or invalid column descriptors: {}",
+                    e
+                )))
+            })?;
+
+        let record_count = header.record_count as usize;
+        let bitmap_len = record_count.div_ceil(8);
+        for desc in descriptors {
+            let dtype = ColumnDataType::from_u16(desc.data_type).ok_or_else(|| {
+                io::Error::from(ColumnarError::InvalidColumn(format!(
+                    "Unknown column data_type {} for '{}'",
+                    desc.data_type,
+                    desc.name_as_str()
+                )))
+            })?;
+            if desc.nullable > 1 {
+                return Err(io::Error::from(ColumnarError::InvalidColumn(format!(
+                    "Invalid nullable flag {} for '{}'",
+                    desc.nullable,
+                    desc.name_as_str()
+                ))));
+            }
+            let expected_data_bytes =
+                record_count
+                    .checked_mul(dtype.element_width())
+                    .ok_or_else(|| {
+                        io::Error::from(ColumnarError::InvalidBounds(
+                            "record_count * element_width overflow".to_string(),
+                        ))
+                    })?;
+            if desc.data_bytes as usize != expected_data_bytes {
+                return Err(io::Error::from(ColumnarError::InvalidColumn(format!(
+                    "Column '{}' data_bytes {} != expected {}",
+                    desc.name_as_str(),
+                    desc.data_bytes,
+                    expected_data_bytes
+                ))));
+            }
+            let data_start = desc.data_offset as usize;
+            let data_end = data_start
+                .checked_add(desc.data_bytes as usize)
+                .ok_or_else(|| {
+                    io::Error::from(ColumnarError::InvalidBounds(format!(
+                        "Column '{}' data range overflow",
+                        desc.name_as_str()
+                    )))
+                })?;
+            if data_end > payload.len() {
+                return Err(io::Error::from(ColumnarError::InvalidBounds(format!(
+                    "Column '{}' data end {} exceeds payload len {}",
+                    desc.name_as_str(),
+                    data_end,
+                    payload.len()
+                ))));
+            }
+            let bm_start = desc.null_bitmap_offset as usize;
+            let bm_end = bm_start.checked_add(bitmap_len).ok_or_else(|| {
+                io::Error::from(ColumnarError::InvalidBounds(format!(
+                    "Column '{}' null bitmap range overflow",
+                    desc.name_as_str()
+                )))
+            })?;
+            if bm_end > payload.len() {
+                return Err(io::Error::from(ColumnarError::InvalidBounds(format!(
+                    "Column '{}' null bitmap end {} exceeds payload len {}",
+                    desc.name_as_str(),
+                    bm_end,
+                    payload.len()
+                ))));
+            }
         }
 
-        let descriptors: &[ColumnDescriptor] =
-            bytemuck::cast_slice(&payload[desc_start..desc_start + desc_len]);
         Ok(Self {
             header,
             descriptors,
@@ -292,40 +455,68 @@ impl<'a> ColumnarTileView<'a> {
         }
     }
 
-    /// Checks if a value at `row_idx` is valid (not null) for column `desc`.
-    pub fn is_valid(&self, desc: &ColumnDescriptor, row_idx: usize) -> bool {
+    /// Fallible validity check for `row_idx` on `desc`. Rejects out-of-range row indices,
+    /// invalid `nullable` values, and out-of-bounds null bitmap addresses without panicking.
+    pub fn try_is_valid(&self, desc: &ColumnDescriptor, row_idx: usize) -> io::Result<bool> {
+        if desc.nullable > 1 {
+            return Err(io::Error::from(ColumnarError::InvalidColumn(format!(
+                "Invalid nullable flag {}",
+                desc.nullable
+            ))));
+        }
+        if row_idx >= self.header.record_count as usize {
+            return Err(io::Error::from(ColumnarError::InvalidBounds(format!(
+                "row_idx {} >= record_count {}",
+                row_idx, self.header.record_count
+            ))));
+        }
         if desc.nullable == 0 || desc.null_count == 0 {
-            return true;
+            return Ok(true);
         }
-        let byte_offset = desc.null_bitmap_offset as usize + (row_idx / 8);
-        if byte_offset >= self.payload.len() {
-            return false;
-        }
-        let byte = self.payload[byte_offset];
-        (byte & (1 << (row_idx % 8))) != 0
+        let byte_offset = (desc.null_bitmap_offset as usize)
+            .checked_add(row_idx / 8)
+            .ok_or_else(|| {
+                io::Error::from(ColumnarError::InvalidBounds(
+                    "null bitmap offset overflow".to_string(),
+                ))
+            })?;
+        let byte = *self.payload.get(byte_offset).ok_or_else(|| {
+            io::Error::from(ColumnarError::InvalidBounds(
+                "null bitmap offset out of bounds".to_string(),
+            ))
+        })?;
+        Ok((byte & (1 << (row_idx % 8))) != 0)
+    }
+
+    /// Checks if a value at `row_idx` is valid (not null) for column `desc`.
+    /// Never panics on invalid descriptors or out-of-bounds offsets (returns `false`).
+    pub fn is_valid(&self, desc: &ColumnDescriptor, row_idx: usize) -> bool {
+        self.try_is_valid(desc, row_idx).unwrap_or(false)
     }
 
     /// Zero-copy read of a column's raw data slice.
     pub fn read_column_data(&self, desc: &ColumnDescriptor) -> io::Result<&'a [u8]> {
         let start = desc.data_offset as usize;
-        let end = start + desc.data_bytes as usize;
-        if end > self.payload.len() {
-            return Err(io::Error::new(
-                io::ErrorKind::UnexpectedEof,
-                "Column data truncated",
-            ));
-        }
-        Ok(&self.payload[start..end])
+        let end = start.checked_add(desc.data_bytes as usize).ok_or_else(|| {
+            io::Error::from(ColumnarError::InvalidBounds(
+                "Column data range overflow".to_string(),
+            ))
+        })?;
+        self.payload.get(start..end).ok_or_else(|| {
+            io::Error::from(ColumnarError::InvalidBounds(
+                "Column data out of bounds".to_string(),
+            ))
+        })
     }
 
     /// Typed slice access for primitive column data.
     pub fn read_column_slice<T: Pod>(&self, desc: &ColumnDescriptor) -> io::Result<&'a [T]> {
         let bytes = self.read_column_data(desc)?;
         bytemuck::try_cast_slice(bytes).map_err(|e| {
-            io::Error::new(
-                io::ErrorKind::InvalidData,
-                format!("Cast failed for column slice: {}", e),
-            )
+            io::Error::from(ColumnarError::InvalidColumn(format!(
+                "Cast failed for column slice: {}",
+                e
+            )))
         })
     }
 
@@ -337,10 +528,12 @@ impl<'a> ColumnarTileView<'a> {
         let num_records = self.header.record_count as usize;
         let bitmap_len = num_records.div_ceil(8);
         let bm_start = desc.null_bitmap_offset as usize;
-        if bm_start + bitmap_len > self.payload.len() {
+        let Some(bm_end) = bm_start.checked_add(bitmap_len) else {
             return false;
-        }
-        let null_map = &self.payload[bm_start..bm_start + bitmap_len];
+        };
+        let Some(null_map) = self.payload.get(bm_start..bm_end) else {
+            return false;
+        };
 
         let mut hasher = Sha256::new();
         hasher.update(data);
