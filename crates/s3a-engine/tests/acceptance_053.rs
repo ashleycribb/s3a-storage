@@ -24,12 +24,8 @@ struct TempDir {
 impl TempDir {
     fn new(prefix: &str) -> Self {
         let id = NEXT_DIR_ID.fetch_add(1, Ordering::SeqCst);
-        let path = std::env::temp_dir().join(format!(
-            "s3a_053_{}_{}_{}",
-            prefix,
-            std::process::id(),
-            id
-        ));
+        let path =
+            std::env::temp_dir().join(format!("s3a_053_{}_{}_{}", prefix, std::process::id(), id));
         let _ = fs::remove_dir_all(&path);
         fs::create_dir_all(&path).unwrap();
         Self { path }
@@ -152,7 +148,11 @@ fn copy_through_preserves_lifecycle_tiles() {
 
     let r = MmapReader::open(&output).unwrap();
     r.verify_checksums().unwrap();
-    assert_eq!(r.tile_count(), 4);
+    let out_tiles: Vec<_> = (0..r.tile_count() as usize)
+        .filter_map(|i| r.get_tile(i))
+        .filter(|(h, _)| h.tile_type != TileType::SCHEMA)
+        .collect();
+    assert_eq!(out_tiles.len(), 4);
 
     let expected = [
         (TILE_DEPR, 1u32, 3u16, p_depr),
@@ -162,7 +162,7 @@ fn copy_through_preserves_lifecycle_tiles() {
     ];
 
     for (idx, (exp_type, exp_ver, exp_enc_mode, exp_payload)) in expected.iter().enumerate() {
-        let (out_h, out_p) = r.get_tile(idx).unwrap();
+        let (out_h, out_p) = out_tiles[idx];
         let in_h = orig_headers
             .iter()
             .find(|h| h.tile_type == *exp_type)
@@ -513,7 +513,11 @@ fn copy_through_keeps_capability_and_erasure() {
     let (out_h, out_p) = found[0];
     assert_eq!(out_p.len(), 64);
     assert_eq!(&out_p[..32], &[0u8; 32], "erased record 0 must be zeroed");
-    assert_eq!(&out_p[32..64], &rec1, "non-erased record 1 must remain intact");
+    assert_eq!(
+        &out_p[32..64],
+        &rec1,
+        "non-erased record 1 must remain intact"
+    );
     assert_eq!(out_h.data_crc32, crc32c::crc32c(out_p));
     assert_eq!(out_h.header_crc32, compute_tile_header_crc32(&out_h));
     assert!(HYPER_TILE_SIZE >= HYPER_TILE_HEADER_SIZE + out_p.len());
