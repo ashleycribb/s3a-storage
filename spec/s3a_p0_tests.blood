@@ -1,0 +1,45 @@
+namespace s3a.p0
+
+test "p0_1_sealed_compaction" {
+    let sound_ex = verify.spec<SealModel, SealState, SealAct>(SealModel { bug: false }).try_explore(.{ name: "p0_1_sealed_compaction", deadlock: true })
+    sound_ex.verdict.assert_proved()
+    let mutant_ex = verify.spec<SealModel, SealState, SealAct>(SealModel { bug: true }).try_explore(.{ name: "p0_1_sealed_compaction", deadlock: true })
+    verify.breaks("p0_1_sealed_compaction", mutant_ex.verdict, op: .Some("seal"), kind: .Some(.Custom("silently-unsealed"))).assert_caught()
+}
+
+test "p0_2_lock_before_destroy_cas" {
+    let sound_ex = verify.spec<LockModel, LockState, LockAct>(LockModel { bug: false }).try_explore(.{ name: "p0_2_lock_before_destroy_cas", deadlock: true })
+    sound_ex.verdict.assert_proved()
+    let mutant_ex = verify.spec<LockModel, LockState, LockAct>(LockModel { bug: true }).try_explore(.{ name: "p0_2_lock_before_destroy_cas", deadlock: true })
+    verify.breaks("p0_2_lock_before_destroy_cas", mutant_ex.verdict, op: .Some("lock_destroy"), kind: .Some(.Custom("destroy-without-lock"))).assert_caught()
+}
+
+test "p0_3_fail_closed_codec" {
+    let sound_ex = verify.spec<CodecModel, CodecState, CodecAct>(CodecModel { bug: false }).try_explore(.{ name: "p0_3_fail_closed_codec", deadlock: true })
+    sound_ex.verdict.assert_proved()
+    let mutant_ex = verify.spec<CodecModel, CodecState, CodecAct>(CodecModel { bug: true }).try_explore(.{ name: "p0_3_fail_closed_codec", deadlock: true })
+    verify.breaks("p0_3_fail_closed_codec", mutant_ex.verdict, op: .Some("codec"), kind: .Some(.Custom("unknown-codec-raw-fallback"))).assert_caught()
+}
+
+test "p0_4_purge_honesty" {
+    let sound_ex = verify.spec<PurgeModel, PurgeState, PurgeAct>(PurgeModel { bug: false }).try_explore(.{ name: "p0_4_purge_honesty", deadlock: true })
+    sound_ex.verdict.assert_proved()
+    let mutant_ex = verify.spec<PurgeModel, PurgeState, PurgeAct>(PurgeModel { bug: true }).try_explore(.{ name: "p0_4_purge_honesty", deadlock: true })
+    verify.breaks("p0_4_purge_honesty", mutant_ex.verdict, op: .Some("purge"), kind: .Some(.Custom("dishonest-purge-receipt"))).assert_caught()
+}
+
+test "p0_5_mark_remap_or_refuse" {
+    let sound_ex = verify.spec<MarkModel, MarkState, MarkAct>(MarkModel { bug: false }).try_explore(.{ name: "p0_5_mark_remap_or_refuse", deadlock: true })
+    sound_ex.verdict.assert_proved()
+    let mutant_ex = verify.spec<MarkModel, MarkState, MarkAct>(MarkModel { bug: true }).try_explore(.{ name: "p0_5_mark_remap_or_refuse", deadlock: true })
+    verify.breaks("p0_5_mark_remap_or_refuse", mutant_ex.verdict, op: .Some("mark"), kind: .Some(.Custom("mark-aliased-after-compact"))).assert_caught()
+}
+
+test "all_5_p0_mutants_break" {
+    let b1 = verify.breaks("p0_1_sealed_compaction", verify.spec<SealModel, SealState, SealAct>(SealModel { bug: true }).try_explore(.{ name: "p0_1", deadlock: true }).verdict, op: .Some("seal"), kind: .Some(.Custom("silently-unsealed")))
+    let b2 = verify.breaks("p0_2_lock_before_destroy_cas", verify.spec<LockModel, LockState, LockAct>(LockModel { bug: true }).try_explore(.{ name: "p0_2", deadlock: true }).verdict, op: .Some("lock_destroy"), kind: .Some(.Custom("destroy-without-lock")))
+    let b3 = verify.breaks("p0_3_fail_closed_codec", verify.spec<CodecModel, CodecState, CodecAct>(CodecModel { bug: true }).try_explore(.{ name: "p0_3", deadlock: true }).verdict, op: .Some("codec"), kind: .Some(.Custom("unknown-codec-raw-fallback")))
+    let b4 = verify.breaks("p0_4_purge_honesty", verify.spec<PurgeModel, PurgeState, PurgeAct>(PurgeModel { bug: true }).try_explore(.{ name: "p0_4", deadlock: true }).verdict, op: .Some("purge"), kind: .Some(.Custom("dishonest-purge-receipt")))
+    let b5 = verify.breaks("p0_5_mark_remap_or_refuse", verify.spec<MarkModel, MarkState, MarkAct>(MarkModel { bug: true }).try_explore(.{ name: "p0_5", deadlock: true }).verdict, op: .Some("mark"), kind: .Some(.Custom("mark-aliased-after-compact")))
+    verify.assert_all_break([b1, b2, b3, b4, b5])
+}

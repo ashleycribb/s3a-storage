@@ -1,0 +1,8 @@
+Package {
+    name: "s3a_gate"
+    src: "."
+    entry: "s3a.p0.main"
+    caps: [.Stdio]
+    test_caps: [.Stdio]
+    deps: [Dep { name: "verify", source: .Blood }]
+}

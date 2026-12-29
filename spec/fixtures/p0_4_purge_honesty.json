@@ -1,0 +1,9 @@
+{
+  "clause_id": "S3A-4",
+  "model_name": "s3a.p0.PurgeModel",
+  "mutant_name": "p0_4_purge_honesty",
+  "shortest_witness_actions": [
+    "purge_cache_only"
+  ],
+  "expected_violated_invariant": "A purge receipt must match the actual purge outcome and must never claim ZeroedOnDisk when disk bytes were not zeroed."
+}

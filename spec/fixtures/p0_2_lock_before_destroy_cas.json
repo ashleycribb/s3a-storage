@@ -1,0 +1,9 @@
+{
+  "clause_id": "S3A-2",
+  "model_name": "s3a.p0.LockModel",
+  "mutant_name": "p0_2_lock_before_destroy_cas",
+  "shortest_witness_actions": [
+    "create_a"
+  ],
+  "expected_violated_invariant": "Creating or truncating an intact archive without holding the exclusive lock must be refused rather than destroying existing data."
+}

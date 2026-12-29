@@ -1,0 +1,11 @@
+{
+  "clause_id": "S3A-5",
+  "model_name": "s3a.p0.MarkModel",
+  "mutant_name": "p0_5_mark_remap_or_refuse",
+  "shortest_witness_actions": [
+    "write_records",
+    "place_mark",
+    "compact"
+  ],
+  "expected_violated_invariant": "After compaction, every placed mark must resolve to the same record identity or compaction must be refused, never aliased to the last chunk."
+}
