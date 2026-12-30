@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Breaking Changes
+- **Sign-off v2 required in registry mode (`NA-12`):** `EnforcementGate::load_humans_from_registry` switches a gate into registry mode, which accepts only `version: 2` sign-off tokens (`s3a-harness-signoff-v2`) bound to `canonical_args_sha256` (top-level `human_signoff` removed, object keys sorted recursively, no insignificant whitespace). v1 tokens are refused with `sign-off version not supported in registry mode`. Rootless in-memory gates (`EnforcementGate::new()` + `register_human`) keep v1 behavior, and mixing the two modes on one gate is refused.
+
+### Added
+- `s3a-harness agent signoff` CLI subcommand to issue v2 sign-off token JSON for an active human key in `<root>/humans/registry.s3a` without printing the seed.
+- Durable, hash-chained sign-off nonce log in `<root>/humans/signoff-nonces.s3a` (`s3a_harness::signoff_nonces`, Tile 23 `s3a-harness/human/signoff-nonce/<seq>.v1.json`) enforcing single use across restarts, gates, and processes with `ensure_s3a_writable` fail-closed protection.
+- Startup registry loading wired into `run_mcp_server` (before both HTTP and stdio transports), `run`, `resume`, and `eval`.
+
 ### Security
 - Sealed `.s3a` archives and unverifiable `.s3a` files are now refused across all `s3a-harness` write paths (`LocalStore`, MCP tools `record_xapi_statement` / `record_human_decision` / `record_ai_step` / `s3a_export_srs`, `S3aWriteTool`, `AgentRuntime`, `DecisionEngine`, `ResearchLoopEngine`, `SrsContainerManager`, `agent_certification`, and `s3a-harness agent seal` re-sealing). Behaviour change: callers that previously appended to or re-sealed an already-sealed `.s3a` archive now receive an explicit refusal error.
 - The `s3a_viewer_*` tools and `resources/read` for `ui://viewer` / `ui://record-viewer` now confine their `file` / `path` argument to the sandbox root and refuse anything else with a `Sandbox violation:` result. Behaviour change: a caller that passed a path outside the root, or a path relative to the process working directory, now gets a refusal or a root-relative read.
