@@ -177,6 +177,8 @@ fn print_usage() {
     );
     println!("    --ontology <iri>                    Optional OWL ontology IRI override");
     println!("    --root <dir>                        Directory that holds agents/<Name>.s3a");
+    println!();
+    println!("  s3a-harness agent signoff --agent-id <id> --action <tool> --target <target> --args <args.json> --expires-in <seconds> --human <HumanId> --key <path.key> [--root <dir>]");
 }
 
 fn parse_hex_uuid(s: &str) -> Option<[u64; 2]> {
@@ -215,6 +217,33 @@ fn take_profile_value(
     }
     *slot = Some(args[i + 1].clone());
     i + 1
+}
+
+fn load_registry_into_gate(gate: &s3a_harness::enforcement::EnforcementGate, root: &Path) {
+    let reg_path = s3a_harness::human_registry_path(root);
+    match gate.load_humans_from_registry(root) {
+        Ok(0) => {
+            eprintln!(
+                "[s3a-harness] no human keys registered in {}: human-only actions will be denied",
+                reg_path.display()
+            );
+        }
+        Ok(n) => {
+            eprintln!(
+                "[s3a-harness] loaded {} active human key(s) from {}",
+                n,
+                reg_path.display()
+            );
+        }
+        Err(e) => {
+            eprintln!(
+                "[s3a-harness] error loading human key registry {}: {}",
+                reg_path.display(),
+                e
+            );
+            std::process::exit(1);
+        }
+    }
 }
 
 fn run_mcp_server(args: &[String]) {
@@ -364,6 +393,7 @@ fn run_mcp_server(args: &[String]) {
         Arc::new(LocalStore::new(&db_path, read_only, profile))
     };
 
+    let registry_root = sandbox.root().to_path_buf();
     let dispatcher = S3AMcpDispatcher::new(
         sandbox,
         store,
@@ -372,6 +402,7 @@ fn run_mcp_server(args: &[String]) {
         agent_id,
         profile,
     );
+    load_registry_into_gate(&dispatcher.enforcement_gate(), &registry_root);
 
     if let Some(port) = http_port {
         serve_mcp_http(dispatcher, port, root_dir);
@@ -922,6 +953,7 @@ fn run_agent_cli(args: &[String]) {
 
     let mut runtime =
         s3a_harness::AgentRuntime::new(config, model, escalation_model, store, sandbox, profile);
+    load_registry_into_gate(&runtime.tools.enforcement_gate(), runtime.sandbox.root());
     if let Some(ref sm_name) = shadow_model_name {
         let sm: Arc<dyn s3a_harness::Model> = if use_mock {
             Arc::new(
@@ -1073,6 +1105,7 @@ fn resume_agent_cli(args: &[String]) {
     );
 
     let runtime = s3a_harness::AgentRuntime::new(config, model, None, store, sandbox, profile);
+    load_registry_into_gate(&runtime.tools.enforcement_gate(), runtime.sandbox.root());
     println!(
         "Resuming Run {} with supervisor decision: '{}'...",
         run_id, decision_text
@@ -1656,6 +1689,7 @@ fn run_eval_cli(args: &[String]) {
     };
 
     let runtime = s3a_harness::AgentRuntime::new(config, model, None, store, sandbox, profile);
+    load_registry_into_gate(&runtime.tools.enforcement_gate(), runtime.sandbox.root());
 
     println!(
         "Running evaluation suite '{}' for agent '{}'...",
@@ -1729,6 +1763,10 @@ fn run_agent_file_cli(args: &[String]) {
     }
     if sub == "human" {
         run_agent_human_cli(&args[1..]);
+        return;
+    }
+    if sub == "signoff" {
+        run_agent_signoff_cli(&args[1..]);
         return;
     }
     if sub == "limits" {
@@ -3272,6 +3310,186 @@ fn run_agent_human_cli(args: &[String]) {
                 "Unknown agent human subcommand '{}'. Expected add, revoke, or list.",
                 other
             );
+            std::process::exit(1);
+        }
+    }
+}
+
+fn take_required_cli_value(
+    args: &[String],
+    i: usize,
+    flag: &str,
+    slot: &mut Option<String>,
+) -> usize {
+    if i + 1 >= args.len() {
+        eprintln!("Missing value for {flag}");
+        std::process::exit(1);
+    }
+    if slot.is_some() {
+        eprintln!("Duplicate flag {flag}");
+        std::process::exit(1);
+    }
+    *slot = Some(args[i + 1].clone());
+    i + 1
+}
+
+fn run_agent_signoff_cli(args: &[String]) {
+    let usage = "Usage: s3a-harness agent signoff --agent-id <id> --action <tool> --target <target> --args <args.json> --expires-in <seconds> --human <HumanId> --key <path.key> [--root <dir>]";
+    let mut root = PathBuf::from(".");
+    let mut root_seen = false;
+    let mut agent_id: Option<String> = None;
+    let mut action: Option<String> = None;
+    let mut target: Option<String> = None;
+    let mut args_path: Option<String> = None;
+    let mut expires_in_raw: Option<String> = None;
+    let mut human_id: Option<String> = None;
+    let mut key_path: Option<String> = None;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--agent-id" => i = take_required_cli_value(args, i, "--agent-id", &mut agent_id),
+            "--action" => i = take_required_cli_value(args, i, "--action", &mut action),
+            "--target" => i = take_required_cli_value(args, i, "--target", &mut target),
+            "--args" => i = take_required_cli_value(args, i, "--args", &mut args_path),
+            "--expires-in" => {
+                i = take_required_cli_value(args, i, "--expires-in", &mut expires_in_raw)
+            }
+            "--human" => i = take_required_cli_value(args, i, "--human", &mut human_id),
+            "--key" => i = take_required_cli_value(args, i, "--key", &mut key_path),
+            "--root" => {
+                if i + 1 >= args.len() {
+                    eprintln!("Missing value for --root");
+                    std::process::exit(1);
+                }
+                if root_seen {
+                    eprintln!("Duplicate flag --root");
+                    std::process::exit(1);
+                }
+                root_seen = true;
+                root = PathBuf::from(&args[i + 1]);
+                i += 1;
+            }
+            other => {
+                eprintln!("Unknown argument '{other}'\n{usage}");
+                std::process::exit(1);
+            }
+        }
+        i += 1;
+    }
+
+    let (
+        Some(agent_id),
+        Some(action),
+        Some(target),
+        Some(args_path),
+        Some(expires_in_raw),
+        Some(human_id),
+        Some(key_path),
+    ) = (
+        agent_id,
+        action,
+        target,
+        args_path,
+        expires_in_raw,
+        human_id,
+        key_path,
+    )
+    else {
+        eprintln!("{usage}");
+        std::process::exit(1);
+    };
+
+    let expires_in: u64 = match expires_in_raw.parse::<u64>() {
+        Ok(secs) if secs > 0 => secs,
+        _ => {
+            eprintln!("Invalid --expires-in '{expires_in_raw}': expected positive integer seconds");
+            std::process::exit(1);
+        }
+    };
+
+    let args_raw = match std::fs::read_to_string(&args_path) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("Error reading --args file '{args_path}': {e}");
+            std::process::exit(1);
+        }
+    };
+    let args_val: serde_json::Value = match serde_json::from_str(&args_raw) {
+        Ok(v) => v,
+        Err(e) => {
+            eprintln!("Invalid JSON in --args file '{args_path}': {e}");
+            std::process::exit(1);
+        }
+    };
+    if !args_val.is_object() {
+        eprintln!("Invalid --args file '{args_path}': root JSON value must be an object");
+        std::process::exit(1);
+    }
+
+    let signing_key = match s3a_harness::load_signing_key_file(Path::new(&key_path)) {
+        Ok(k) => k,
+        Err(e) => {
+            eprintln!("Failed to load signing key '{key_path}': {e}");
+            std::process::exit(1);
+        }
+    };
+    let pubkey_hex = hex::encode(signing_key.verifying_key().to_bytes());
+
+    let view = match s3a_harness::load_human_keys(&root) {
+        Ok(v) => v,
+        Err(e) => {
+            eprintln!(
+                "Error reading human key registry {}: {e}",
+                s3a_harness::human_registry_path(&root).display()
+            );
+            std::process::exit(1);
+        }
+    };
+    let Some(entry) = view
+        .keys
+        .iter()
+        .find(|k| k.human_id == human_id && k.status == "active")
+    else {
+        eprintln!(
+            "Human '{human_id}' does not have an active key in {}",
+            s3a_harness::human_registry_path(&root).display()
+        );
+        std::process::exit(1);
+    };
+    if entry.public_key_hex != pubkey_hex {
+        eprintln!(
+            "Signing key '{key_path}' does not match the active registered public key for '{human_id}'"
+        );
+        std::process::exit(1);
+    }
+
+    let now = match std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) {
+        Ok(d) => d.as_secs(),
+        Err(e) => {
+            eprintln!("System clock error: {e}");
+            std::process::exit(1);
+        }
+    };
+    let Some(expires_at) = now.checked_add(expires_in) else {
+        eprintln!("Expiration timestamp overflow for --expires-in {expires_in}");
+        std::process::exit(1);
+    };
+    let nonce = s3a_harness::generate_uuid_v7_string();
+    let signoff = s3a_harness::enforcement::SignOff::sign_v2(
+        &signing_key,
+        &human_id,
+        &agent_id,
+        &action,
+        &target,
+        expires_at,
+        &nonce,
+        &args_val,
+    );
+    match serde_json::to_string_pretty(&signoff) {
+        Ok(json) => println!("{json}"),
+        Err(e) => {
+            eprintln!("Failed to serialize sign-off token: {e}");
             std::process::exit(1);
         }
     }
