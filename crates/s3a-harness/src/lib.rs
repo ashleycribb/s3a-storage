@@ -30,6 +30,7 @@ pub mod profile;
 pub mod proxy;
 pub mod runtime;
 pub mod sandbox;
+pub mod signoff_nonces;
 pub mod srs;
 pub mod stack;
 pub mod store;

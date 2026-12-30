@@ -319,11 +319,26 @@ All `.s3a` write paths in `s3a-harness` fail closed when targeting a sealed or u
 
 ---
 
-### Agent Sign-off (placeholder)
+### Agent Sign-off (v2, registry-backed)
 
-Status: not started; PR: pending
+Human sign-offs for human-only actions can now be issued with `s3a-harness agent signoff` and are verified against the active Ed25519 keys in `<root>/humans/registry.s3a`:
 
-Reserved placeholder for the NA-12 `s3a-harness agent signoff` CLI section (sign-off v2). The NA-12 run must fill in this heading and block in place. Do not append a new section and do not move the other placeholders.
+```bash
+s3a-harness agent signoff \
+  --agent-id <id> \
+  --action <tool> \
+  --target <target> \
+  --args <args.json> \
+  --expires-in <seconds> \
+  --human <HumanId> \
+  --key <path.key> \
+  [--root <dir>]
+```
+
+- **Registry-backed trust**: `run_mcp_server`, `run`, `resume`, and `eval` load active keys from `<root>/humans/registry.s3a` via `EnforcementGate::load_humans_from_registry` at startup. Revoked keys are excluded; a missing registry logs `no human keys registered in <path>: human-only actions will be denied`; an unverifiable registry refuses startup.
+- **Sign-off v2 (breaking in registry mode)**: Registry-mode gates accept only `version: 2` tokens signed over `s3a-harness-signoff-v2` with `args_sha256` (SHA-256 of canonical JSON with `human_signoff` removed and object keys sorted recursively). v1 tokens are refused with `sign-off version not supported in registry mode`. Rootless in-memory gates (`EnforcementGate::new()` + `register_human`) retain v1 behavior, and mixing modes on the same gate is refused.
+- **Durable single use**: Used nonces are recorded in `<root>/humans/signoff-nonces.s3a` (Tile 23 `DOC_KIND_JSON` stream `s3a-harness/human/signoff-nonce/<seq>.v1.json`, hash-chained) under an in-process mutex and atomic cross-process lock file, guarded by `ensure_s3a_writable`. Sealed, corrupt, or unwritable nonce storage denies the sign-off and leaves existing bytes unchanged.
+- **Key safety**: `--human` must have an active registry key matching `--key`. Nonces are generated with UUIDv7. Private keys and seeds are never stored or printed.
 
 ---
 

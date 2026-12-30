@@ -60,4 +60,4 @@ name = "s3a"
 path = "src/main.rs"
 
 [dev-dependencies]
-tiny_http = "0.12"
+tiny_http = "0.12.2"
