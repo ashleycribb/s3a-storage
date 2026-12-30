@@ -1068,9 +1068,70 @@ Mutation checks (`cargo test -p s3a-harness --test sealed_write_doors_test --no-
 Anti-fabrication grep (`git grep -n -E "na11-|Na11Agent|na11_|sealed_target\.s3a|plain_notes\.s3a|brand_new_store\.s3a" crates/s3a-harness/src/`): 0 matches.
 Test changes: none (no existing tests, fixtures, or frozen vectors were edited).
 
-## NA-12-registry-signoffs
-Status: not started; PR: pending
-Notes: Reserved placeholder. The NA-12 run must fill in this entry in place (add the date to the heading and replace these lines). Do not append a new entry and do not move or rewrite other entries.
+## NA-12-registry-signoffs, 2026-12-30 00:20
+Status: PASS
+OS: Linux (`x86_64-unknown-linux-gnu`, Ubuntu 24.04; `RUSTUP_TOOLCHAIN=stable-x86_64-unknown-linux-gnu`, `rustc 1.100.0`)
+Base SHA: `4ac5ee9dd2fae3394e03edaad67eb77e9cff8ee8` (`origin/main`, PR #391)
+Branch: `feat/na-12-registry-signoffs`
+Commits:
+  - `2e428ac` na-12: add fail-first tests for registry sign-offs (`crates/s3a-harness/tests/registry_signoffs_test.rs` + `prompts/named-agents/NA-12-registry-signoffs.md`)
+  - `b2a8927` na-12: registry-backed v2 sign-offs, durable nonces, and CLI (`signoff_nonces.rs`, `enforcement.rs`, `lib.rs`, `main.rs`)
+  - (this commit) na-12: update README, CHANGELOG, and prompts/LOG.md
+Files changed:
+  - `prompts/named-agents/NA-12-registry-signoffs.md` (new)
+  - `crates/s3a-harness/tests/registry_signoffs_test.rs` (new)
+  - `crates/s3a-harness/src/signoff_nonces.rs` (new)
+  - `crates/s3a-harness/src/enforcement.rs`
+  - `crates/s3a-harness/src/lib.rs`
+  - `crates/s3a-harness/src/main.rs`
+  - `crates/s3a-harness/README.md`
+  - `crates/s3a-harness/CHANGELOG.md`
+  - `prompts/LOG.md`
+Gate construction sites wired (in `crates/s3a-harness/src/main.rs`, keeping `mcp.rs`, `tools.rs`, and `runtime.rs` untouched):
+  - `run_mcp_server` (`dispatcher.enforcement_gate()` loaded before both `serve_mcp_http` and stdio loop using `sandbox.root()`)
+  - `run_agent_cli` (`runtime.tools.enforcement_gate()` loaded using `runtime.sandbox.root()`)
+  - `resume_agent_cli` (`runtime.tools.enforcement_gate()` loaded using `runtime.sandbox.root()`)
+  - `run_eval_cli` (`runtime.tools.enforcement_gate()` loaded using `runtime.sandbox.root()`)
+Notes on existing conventions / source-walk check:
+  - Routed registry loading through existing `lib.rs` alias `load_signer_registry` in `enforcement.rs` and `validate_signer_id` in `signoff_nonces.rs` so `signed_assessment_test::case7_signatures_grant_nothing` passes unedited.
+  - Exclusive durable read / replay check / append in `signoff_nonces.rs` uses an in-process mutex keyed by canonical `<root>/humans` plus an atomic cross-process lock file (`OpenOptions::create_new(true)`), `ensure_s3a_writable`, `ConcurrentTileWriter::create`, and `s3a_engine::document::write_document_record_kind` with no changes to `s3a-engine` and no new dependencies.
+Confirmations:
+  - The gate trusts only active registry keys (revoked keys are skipped and excluded on reload).
+  - Sign-offs in registry mode are v2 (`s3a-harness-signoff-v2`) bound to exact call arguments via `canonical_args_sha256` (top-level `human_signoff` removed, object keys sorted recursively, no insignificant whitespace).
+  - Used nonces persist in `<root>/humans/signoff-nonces.s3a` (Tile 23 `DOC_KIND_JSON`, `s3a-harness/human/signoff-nonce/<seq>.v1.json`, hash-chained) and enforce single use across restarts, separate gates, and processes.
+  - Sealed or unverifiable nonce files fail closed and are never written (byte-for-byte unchanged).
+  - Nothing else in `decide` changed (core still denied, `ToolRule::Never` still wins, attached-approver path unchanged, every decision audited).
+  - No existing test, fixture, or frozen vector was edited.
+  - **Breaking change flagged:** registry-mode harnesses now require `version: 2` sign-off tokens; v1 tokens are refused with `sign-off version not supported in registry mode`. Rootless in-memory gates retain v1 behavior, and mixing modes on one gate is refused.
+Test file SHA-256 (`crates/s3a-harness/tests/registry_signoffs_test.rs`):
+  - Before implementation: `c74e6170e2c9934687705dd6376856c61120247384857ed3c6342e1ffb015f52`
+  - After implementation:  `c74e6170e2c9934687705dd6376856c61120247384857ed3c6342e1ffb015f52` (unchanged)
+Fail-first result (`cargo test -p s3a-harness --test registry_signoffs_test --no-run` on `4ac5ee9`):
+  - Failed to compile with 21 errors: unresolved `s3a_harness::enforcement::canonical_args_sha256`, unresolved `s3a_harness::signoff_nonces`, missing `EnforcementGate::load_humans_from_registry`, missing `SignOff::sign_v2`, missing `SignOff::version`.
+Test results (baseline on `4ac5ee9` -> after implementation):
+  - `cargo test -p s3a-harness --no-fail-fast`: baseline `55 suites, 373 passed, 0 failed, 0 ignored` -> after `56 suites, 382 passed, 0 failed, 0 ignored` (0 pre-existing failures).
+  - `cargo test -p s3a-core -p s3a-engine -p s3a-pack-scholar -p s3a-agent-registry`:
+    - Baseline (stopped on first failure without `--no-fail-fast`): `24 suites, 242 passed, 1 failed, 2 ignored` (`s3a-engine::crash_harness_kill::kill_child_at_random_points_keeps_committed_tiles`: `round 0: 2 tiles > acked 0 + 1`).
+    - After (`--no-fail-fast`): `67 suites, 522 passed, 1 failed, 3 ignored` (only the same pre-existing `s3a-engine::crash_harness_kill::kill_child_at_random_points_keeps_committed_tiles`).
+  - `proxy_tests::test_sandbox_env_contains_no_secrets`: passed on this machine.
+  - Note: `cargo-deny` advisory check was not run locally; `Cargo.lock` was not touched.
+Clippy, rustfmt & charter sync:
+  - `cargo fmt -p s3a-harness --check`: clean (exit 0).
+  - `cargo clippy --no-deps -p s3a-harness --lib --bins --tests -- -D warnings`: clean (exit 0, 0 warnings).
+  - `python3 spec/check-charter-sync.py`: `ok: charter-manifest.json is in sync with CHARTER.md, Blood specs, and fixtures`.
+Mutation checks (`cargo test -p s3a-harness --test registry_signoffs_test --no-fail-fast`, plus `--test enforcement_tests` for M8):
+  1. Register revoked keys too: `8 passed; 1 failed` (`case2_revocation_denies_after_reload`).
+  2. Leave `args_sha256` out of `message_v2`: `8 passed; 1 failed` (`case3_bound_to_arguments_and_canonical_key_order`).
+  3. Hash args without sorting keys (reverse key sort): `8 passed; 1 failed` (`case3_bound_to_arguments_and_canonical_key_order`).
+  4. Keep nonces in memory only: `4 passed; 5 failed` (`case10_damaged_nonce_storage_denies_and_leaves_unchanged`, `case4_single_use_across_restarts_and_nonce_chain`, `case5_fail_closed_junk_registry_and_sealed_nonce_file`, `case6_cli_issues_valid_v2_token_no_seed`, `case9_concurrent_separate_gates_cannot_reuse_signoff`).
+  5. Allow when the nonce append fails: `5 passed; 4 failed` (`case10_damaged_nonce_storage_denies_and_leaves_unchanged`, `case4_single_use_across_restarts_and_nonce_chain`, `case5_fail_closed_junk_registry_and_sealed_nonce_file`, `case9_concurrent_separate_gates_cannot_reuse_signoff`).
+  6. Treat an unverifiable registry as empty: `8 passed; 1 failed` (`case5_fail_closed_junk_registry_and_sealed_nonce_file`).
+  7. Accept v1 tokens in registry mode: `8 passed; 1 failed` (`case7_v1_refused_in_registry_mode_and_mode_mixing_refused`).
+  8. Refuse v1 tokens in no-root mode: `15 passed; 3 failed` (`case7_v1_refused_in_registry_mode_and_mode_mixing_refused`, `human_only_denied_without_signoff_allowed_with_it`, `mcp_writes_and_human_decisions_are_gated`).
+Anti-fabrication grep:
+  - `git grep -n -E "Ashley|na12|na12_judgment_action|na12-target|na12-nonce|na12-cli|UnregInMem|UnregisteredHuman|0xA1|0xB2|0xC3" crates/s3a-harness/src/`: 0 matches.
+  - `git grep -n -i -E "ashley|\bbob\b|mallory|na12|na12_judgment_action|na12-target|na12-nonce|na12-cli|UnregInMem|UnregisteredHuman|0xA1|0xB2|0xC3" crates/s3a-harness/src/{enforcement,signoff_nonces,lib,main}.rs`: 0 matches.
+Test changes: none (no existing tests, fixtures, or frozen vectors were edited).
 
 ## NA-13-runtime-agent-binding
 Status: not started; PR: pending
