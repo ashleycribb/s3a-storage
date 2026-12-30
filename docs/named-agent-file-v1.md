@@ -7,13 +7,19 @@ enforced by `crates/s3a-harness/src/` (modules `named_agent`,
 `agent_charter`, `agent_memory`, `memory_amendment`, `agent_assessment`,
 `human_keys`, `client_identity`, `agent_limits`, `job_contract`,
 `job_certificate`, `agent_manifest`, `agent_install`, `profile`,
-`agent_summary`), except where a rule is explicitly marked write-time only.
+`agent_summary`, `signoff_nonces`), except where a rule is explicitly
+marked write-time only.
 
 Amended 2026-12-11 (NA-15): the error taxonomy gains a ninth class,
 `bad_seal` (§3.9), and the seal rule is stated fail-closed (§3.7,
 §22 step 1). The on-disk format does not change. Conformance vectors
 for the amended taxonomy live in `conformance/named-agent-v2/`; the
 v1 vector directory is frozen and untouched.
+
+Amended 2026-12-30 (NA-12): adds documentation for the sign-off nonce
+log (`humans/signoff-nonces.s3a`, §25) introduced by NA-12 (`PR #397`).
+This documentation change does not alter the on-disk format or the
+conformance vectors.
 
 **Every record in a named agent file grants no permission.** A record is a
 record only: it describes a job, a memory, a limit, a contract, or a
@@ -34,6 +40,10 @@ agent file itself):
 | `humans/` | the human key registry | `humans/registry.s3a` |
 | `client/` | the client identity history | `client/identity.s3a` |
 | `installs/` | install receipts | `installs/receipts.s3a` |
+
+`humans/` also holds the optional sign-off nonce log
+`humans/signoff-nonces.s3a` and its transient lock file
+`humans/.signoff-nonces.lock`, described in §25.
 
 Every `.s3a` file above is an S3A archive. All named-agent records live in
 Tile 23 (`s3a_engine::document`) as JSON documents (`DOC_KIND_JSON`), except
@@ -83,7 +93,8 @@ stream's table in §5–§18. The schema strings are:
 `s3a.agent.certificate`, `s3a.agent.certificate.signature`,
 `s3a.agent.manifest`, `s3a.agent.install.receipt`
 
-All are version `1`.
+All are version `1`. The sign-off nonce log (§25) uses
+`s3a.human.signoff-nonce`, version `1`.
 
 ### 3.2 Sequence and hash chain
 
@@ -1078,15 +1089,71 @@ follow the same rules.
   contract record with no matching signature record, not a state the
   CLI creates.
 
+## 25. Sign-off nonce log
+
+- File: `<root>/humans/signoff-nonces.s3a`, a Tile 23
+  (`s3a_engine::document`) stream of JSON documents (`DOC_KIND_JSON`).
+- Key: `s3a-harness/human/signoff-nonce/{:06}.v1.json`.
+- Schema: `s3a.human.signoff-nonce`, version `1`. Maximum `seq`:
+  `999999`.
+- A nonce record grants no permission by itself. No private key or seed
+  is stored in this file.
+
+`SignOffNonceEntry` fields:
+
+| Field | Type | Rule |
+| --- | --- | --- |
+| `schema` | string | `s3a.human.signoff-nonce` |
+| `version` | u32 | `1` |
+| `seq` | usize | §3.2; contiguous from `0`, at most `999999`, matching the key |
+| `prev_sha256` | string or null | §3.2 chain over the raw stored bytes of the previous nonce entry; `null` at `seq` `0` |
+| `human_id` | string | passes `validate_signer_id` (§3.4) |
+| `nonce` | string | non-empty |
+| `agent_id` | string | agent id from the sign-off token (stored as given; not checked separately on load) |
+| `action` | string | action/tool name from the sign-off token (stored as given; not checked separately on load) |
+| `args_sha256` | string | 64 lowercase hex characters (SHA-256 of canonical call arguments) |
+| `expires_at` | u64 | expiration timestamp from the sign-off token (stored as given; not checked separately on load) |
+| `used_at` | u64 | timestamp (`now`) passed when the gate records the nonce (stored as given; not checked separately on load) |
+
+Enforcement and concurrency: the enforcement gate (`EnforcementGate`)
+records the nonce via `check_and_record_nonce` before accepting a
+registry-backed v2 sign-off. Each (`human_id`, `nonce`) pair can be
+used once, across restarts and processes; a repeated pair is refused
+with `sign-off already used`. The gate also checks its in-memory
+`used_nonces` set before calling `check_and_record_nonce`, and inserts
+the pair into that in-memory set only after the durable append returns
+`Ok`.
+
+The durable read, replay check, and append run under an in-process
+mutex keyed by the canonical `<root>/humans` directory and the
+transient lock file `<root>/humans/.signoff-nonces.lock`, created with
+`OpenOptions::create_new(true)` (polling every 5 ms up to a 2 s timeout
+and failing closed on timeout or I/O error; removed on drop). Before
+opening or writing an existing nonce file, `ensure_s3a_writable` must
+succeed; a missing file may be created with
+`ConcurrentTileWriter::create`. Records are appended with
+`write_document_record_kind`.
+
+Load rules (`load_signoff_nonces`): a missing nonce file returns an
+empty list; a present file that cannot be verified returns an error.
+Malformed keys, gaps in `seq`, mismatched `seq` fields, broken
+`prev_sha256` chains, wrong `schema` or `version`, invalid fields
+(`human_id`, empty `nonce`, non-64-lowercase-hex `args_sha256`), and
+duplicate (`human_id`, `nonce`) pairs are errors.
+
+The independent verifier `s3a-agentfile-verify` does not read this
+nonce log, and §22 is unchanged.
+
 ## Appendix: constants
 
 Schema strings: `s3a.agent.charter`, `s3a.agent.memory`,
 `s3a.agent.memory.amendment`, `s3a.agent.rubric`,
 `s3a.agent.assessment`, `s3a.agent.assessment.signature`,
-`s3a.human.key`, `s3a.harness.client`, `s3a.agent.limits`,
-`s3a.agent.contract`, `s3a.agent.contract.signature`,
-`s3a.agent.certificate`, `s3a.agent.certificate.signature`,
-`s3a.agent.manifest`, `s3a.agent.install.receipt`.
+`s3a.human.key`, `s3a.human.signoff-nonce`, `s3a.harness.client`,
+`s3a.agent.limits`, `s3a.agent.contract`,
+`s3a.agent.contract.signature`, `s3a.agent.certificate`,
+`s3a.agent.certificate.signature`, `s3a.agent.manifest`,
+`s3a.agent.install.receipt`.
 
 Key prefixes: `s3a-harness/agent/rubric/`,
 `s3a-harness/agent/assessment/`,
@@ -1095,6 +1162,7 @@ Key prefixes: `s3a-harness/agent/rubric/`,
 `s3a-harness/agent/manifest/`, `s3a-harness/agent/memory/`,
 `s3a-harness/agent/memory/long/`, `s3a-harness/agent/memory/short/`,
 `s3a-harness/client/identity/`, `s3a-harness/human/key/`,
+`s3a-harness/human/signoff-nonce/`,
 `s3a-harness/agent/certificate/`,
 `s3a-harness/agent/certificate-signature/`,
 `s3a-harness/agent/contract/`,
