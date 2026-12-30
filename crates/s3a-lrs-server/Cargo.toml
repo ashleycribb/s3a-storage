@@ -20,7 +20,7 @@ sha2 = { workspace = true }
 hex = { workspace = true }
 humantime = { workspace = true }
 crc32c = { workspace = true }
-tiny_http = "0.12"
+tiny_http = "0.12.2"
 urlencoding = "2.1"
 s3a-vault = { path = "../s3a-vault" }
 ed25519-dalek = { version = "2.1", features = ["rand_core"] }
