@@ -41,16 +41,6 @@ pub const TOOL_MUTATE_GRAPH: u32 = CORE_TOOL_MUTATE_GRAPH;
 pub const TOOL_PUBLISH: u32 = CORE_TOOL_PUBLISH;
 pub const TOOL_CREDENTIAL_EXPORT: u32 = CORE_TOOL_CREDENTIAL_EXPORT;
 
-#[wasm_bindgen]
-pub fn tool_publish() -> u32 {
-    CORE_TOOL_PUBLISH
-}
-
-#[wasm_bindgen]
-pub fn tool_openalex_query() -> u32 {
-    CORE_TOOL_OPENALEX_QUERY
-}
-
 fn js_error(msg: &str) -> JsValue {
     #[cfg(target_arch = "wasm32")]
     {

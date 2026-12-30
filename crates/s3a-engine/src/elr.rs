@@ -16,9 +16,6 @@ use xxhash_rust::xxh3::xxh3_128;
 use crate::lrs_store::u64_pair_to_uuid;
 use s3a_core::*;
 
-/// Version of the ELRR aggregator ruleset.
-pub const ELR_RULESET_VERSION_V1: u32 = 1;
-
 /// Computes a stable, deterministic 128-bit UUID for an entity given a category and natural key.
 pub fn deterministic_uuid(kind: &str, key: &str) -> [u64; 2] {
     let mut input = Vec::with_capacity(kind.len() + 1 + key.len());

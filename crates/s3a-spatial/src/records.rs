@@ -48,9 +48,4 @@ impl GeoposeBasicQuatRecord {
     pub fn norm_sq(&self) -> f64 {
         self.qx * self.qx + self.qy * self.qy + self.qz * self.qz + self.qw * self.qw
     }
-
-    /// True when the quaternion is unit within `tolerance` on the squared norm.
-    pub fn is_unit(&self, tolerance: f64) -> bool {
-        (self.norm_sq() - 1.0).abs() <= tolerance
-    }
 }

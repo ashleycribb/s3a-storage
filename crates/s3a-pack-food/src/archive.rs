@@ -1,6 +1,6 @@
 //! Write, seal, open, and query a USDA Food Pack archive through `s3a-engine`.
 
-use crate::assertion::{assertion_filter_state, subject_content_hash};
+use crate::assertion::assertion_filter_state;
 use crate::codec::{
     decode_assertions, decode_dict, decode_foods, decode_index, encode_assertions, encode_dict,
     encode_foods, encode_identity, encode_index, payload_hash, FoodIndexEntry,
@@ -17,7 +17,7 @@ use crate::types::{
 use s3a_core::{HyperTileHeader, ADDON_FOOD};
 use s3a_engine::{seal_archive_v2, MmapReader, S3ACrudEngine, SealOptionsV2, TileWriter};
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 fn write_tile(writer: &mut TileWriter, tile_type: u32, payload: &[u8]) -> Result<(), FoodError> {
     let mut hdr = HyperTileHeader::new(0, tile_type);
@@ -115,7 +115,6 @@ pub fn seal_catalog<P: AsRef<Path>, Q: AsRef<Path>>(input: P, output: Q) -> Resu
 type FoodIndexMaps = (HashMap<String, usize>, HashMap<u32, usize>);
 
 pub struct FoodArchive {
-    path: PathBuf,
     dict: FoodDict,
     hot: Vec<FoodRecord>,
     archive_rows: Vec<FoodRecord>,
@@ -129,8 +128,7 @@ pub struct FoodArchive {
 
 impl FoodArchive {
     pub fn open<P: AsRef<Path>>(path: P) -> Result<Self, FoodError> {
-        let path = path.as_ref().to_path_buf();
-        let reader = MmapReader::open(&path)?;
+        let reader = MmapReader::open(path.as_ref())?;
         let mut dict = None;
         let mut hot = Vec::new();
         let mut full = Vec::new();
@@ -197,7 +195,6 @@ impl FoodArchive {
         let (identity_to_hot, fdc_to_hot) = Self::validate_and_map_index(&hot, &index)?;
 
         Ok(Self {
-            path,
             dict,
             hot,
             archive_rows,
@@ -680,14 +677,6 @@ impl FoodArchive {
 
     pub fn energy_kcal(&self, food: &FoodRecord) -> Result<Option<f64>, FoodError> {
         energy_kcal(food, &self.dict.energy_precedence)
-    }
-
-    pub fn path(&self) -> &Path {
-        &self.path
-    }
-
-    pub fn subject_hash(food: &FoodRecord, subject: &str) -> [u8; 32] {
-        subject_content_hash(food, subject)
     }
 }
 
