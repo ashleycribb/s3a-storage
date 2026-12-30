@@ -15,6 +15,7 @@ export interface Env {
   OLLAMA_BASE_URL?: string;
   CUSTOM_MODEL_URL?: string;
   ADMIN_SECRET?: string;
+  S3A_GATE_TOKEN?: string;
   SUPERVISOR_PUBKEYS?: string;
   GATE_AGENT_ED25519_SECRET?: string;
   /** "true" lets conflict resolution start a preview container automatically. Off by default (cost). */
