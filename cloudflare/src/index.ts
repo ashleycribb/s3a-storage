@@ -16,6 +16,7 @@ import { GatehavenVault } from "./do/GatehavenVault";
 import { AgentTaskWorkflow } from "./workflow/AgentTask";
 import { handleAPIRoutes } from "./routes/api";
 import { handleGatehavenRoutes } from "./routes/gatehaven";
+import { handleSealRoutes } from "./routes/seals";
 import { handleUIRoutes } from "./routes/ui";
 
 // Re-export required Durable Objects & Workflows for Cloudflare Workers runtime
@@ -44,6 +45,12 @@ export default {
     const gatehavenResponse = await handleGatehavenRoutes(request, env);
     if (gatehavenResponse) {
       return gatehavenResponse;
+    }
+
+    // 2c. Match-seal ingestion API v1 (/v1/seals/match)
+    const sealResponse = await handleSealRoutes(request, env);
+    if (sealResponse) {
+      return sealResponse;
     }
 
     // 3. Handle Server-Rendered UI routes & Redirects

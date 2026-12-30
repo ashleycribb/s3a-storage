@@ -100,14 +100,32 @@ export class GatehavenVault implements DurableObject {
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
     const parts = url.pathname.split("/").filter(Boolean);
-    // Internal paths: /vault/:vaultId/account | state | events | ledger
-    if (parts[0] !== "vault" || parts.length !== 3) {
-      return errorResponse("Not found", 404);
-    }
-    const vaultId = parts[1];
-    const sub = parts[2];
 
     try {
+      // Internal match-seal ledger paths: POST /seals/match, GET /seals/match/:sealId
+      if (parts[0] === "seals" && parts[1] === "match") {
+        if (parts.length === 2 && request.method === "POST") {
+          return await this.postMatchSeal(request);
+        }
+        if (parts.length === 3 && request.method === "GET") {
+          let sealId: string;
+          try {
+            sealId = decodeURIComponent(parts[2]);
+          } catch {
+            return errorResponse("Invalid sealId encoding", 400);
+          }
+          return await this.getMatchSeal(sealId);
+        }
+        return errorResponse("Not found", 404);
+      }
+
+      // Internal paths: /vault/:vaultId/account | state | events | ledger
+      if (parts[0] !== "vault" || parts.length !== 3) {
+        return errorResponse("Not found", 404);
+      }
+      const vaultId = parts[1];
+      const sub = parts[2];
+
       if (sub === "account" && request.method === "POST") {
         return await this.createAccount(request, vaultId);
       }
@@ -372,4 +390,122 @@ export class GatehavenVault implements DurableObject {
       })),
     });
   }
+
+  // --------------------------------------------------------------------------
+  // POST /seals/match — append immutable idempotent match seal record
+  // --------------------------------------------------------------------------
+  private async postMatchSeal(request: Request): Promise<Response> {
+    const parsed = await this.readJsonBody(request);
+    if (!parsed.ok) return parsed.response;
+    const body = parsed.body;
+    if (!isPlainObject(body) || !isPlainObject(body.payload)) {
+      return errorResponse("Invalid match seal envelope", 400);
+    }
+    const payload = body.payload;
+    if (
+      payload.version !== 1 ||
+      typeof payload.tournamentId !== "string" ||
+      payload.tournamentId.trim().length === 0 ||
+      typeof payload.matchId !== "string" ||
+      payload.matchId.trim().length === 0
+    ) {
+      return errorResponse("Invalid match seal payload", 400);
+    }
+    const computedHash = await sha256Hex(canonicalJson(payload));
+    if (typeof body.payloadHash === "string" && body.payloadHash !== computedHash) {
+      return errorResponse("payloadHash does not match canonical payload", 400);
+    }
+    const payloadHash = computedHash;
+
+    const idemHash = await sha256Hex(
+      canonicalJson({
+        tournamentId: payload.tournamentId,
+        matchId: payload.matchId,
+        payloadHash,
+      }),
+    );
+    const idemKey = `match_seal_idem:${idemHash}`;
+    const existingSealId = await this.state.storage.get<string>(idemKey);
+    if (existingSealId) {
+      const existing = await this.state.storage.get<MatchSealRecord>(
+        `match_seal:${existingSealId}`,
+      );
+      if (!existing) {
+        return errorResponse("Match seal index inconsistency", 500);
+      }
+      return jsonResponse(
+        {
+          ok: true,
+          sealId: existing.sealId,
+          payloadHash: existing.payloadHash,
+          sealedAt: existing.sealedAt,
+        },
+        201,
+      );
+    }
+
+    const meta = (await this.state.storage.get<MatchSealMeta>("match_seal_meta")) ?? {
+      count: 0,
+      lastHash: GENESIS_HASH,
+    };
+    const seq = meta.count + 1;
+    const sealId = crypto.randomUUID();
+    const sealedAt = new Date().toISOString();
+    const prevHash = meta.lastHash;
+    const recordHash = await sha256Hex(
+      canonicalJson({ seq, sealId, prevHash, payloadHash, sealedAt }),
+    );
+    const record: MatchSealRecord = {
+      seq,
+      sealId,
+      payload,
+      payloadHash,
+      prevHash,
+      recordHash,
+      sealedAt,
+    };
+    await this.state.storage.put(`match_seal:${sealId}`, record);
+    await this.state.storage.put(idemKey, sealId);
+    await this.state.storage.put("match_seal_meta", { count: seq, lastHash: recordHash });
+
+    return jsonResponse({ ok: true, sealId, payloadHash, sealedAt }, 201);
+  }
+
+  // --------------------------------------------------------------------------
+  // GET /seals/match/:sealId — fetch sealed record and payloadHash
+  // --------------------------------------------------------------------------
+  private async getMatchSeal(sealId: string): Promise<Response> {
+    if (!sealId || sealId.trim().length === 0) {
+      return errorResponse("sealId must be non-empty", 400);
+    }
+    const record = await this.state.storage.get<MatchSealRecord>(`match_seal:${sealId}`);
+    if (!record) {
+      return errorResponse("Seal not found", 404);
+    }
+    return jsonResponse({
+      ok: true,
+      sealId: record.sealId,
+      payloadHash: record.payloadHash,
+      sealedAt: record.sealedAt,
+      seq: record.seq,
+      prevHash: record.prevHash,
+      recordHash: record.recordHash,
+      payload: record.payload,
+    });
+  }
+}
+
+export interface MatchSealRecord {
+  seq: number;
+  sealId: string;
+  payload: Record<string, unknown>;
+  payloadHash: string;
+  prevHash: string;
+  recordHash: string;
+  sealedAt: string;
+}
+
+interface MatchSealMeta {
+  count: number;
+  lastHash: string;
 }
