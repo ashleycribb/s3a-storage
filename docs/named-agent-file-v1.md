@@ -5,9 +5,10 @@ NA prompt disagree, the code wins; the disagreements found while writing this
 spec are listed in §24. Every rule below is a load-time or write-time rule
 enforced by `crates/s3a-harness/src/` (modules `named_agent`,
 `agent_charter`, `agent_memory`, `memory_amendment`, `agent_assessment`,
-`human_keys`, `client_identity`, `agent_limits`, `job_contract`,
-`job_certificate`, `agent_manifest`, `agent_install`, `profile`,
-`agent_summary`), except where a rule is explicitly marked write-time only.
+`human_keys`, `signoff_nonces`, `client_identity`, `agent_limits`,
+`job_contract`, `job_certificate`, `agent_manifest`, `agent_install`,
+`profile`, `agent_summary`), except where a rule is explicitly marked
+write-time only.
 
 Amended 2026-12-11 (NA-15): the error taxonomy gains a ninth class,
 `bad_seal` (§3.9), and the seal rule is stated fail-closed (§3.7,
@@ -31,7 +32,7 @@ agent file itself):
 | Directory | Holds | File |
 | --- | --- | --- |
 | `agents/` | one named agent file per agent | `agents/<Name>.s3a` |
-| `humans/` | the human key registry | `humans/registry.s3a` |
+| `humans/` | the human key registry and used sign-off nonces | `humans/registry.s3a`, `humans/signoff-nonces.s3a` |
 | `client/` | the client identity history | `client/identity.s3a` |
 | `installs/` | install receipts | `installs/receipts.s3a` |
 
@@ -78,8 +79,8 @@ stream's table in §5–§18. The schema strings are:
 
 `s3a.agent.charter`, `s3a.agent.memory`, `s3a.agent.memory.amendment`,
 `s3a.agent.rubric`, `s3a.agent.assessment`, `s3a.agent.assessment.signature`,
-`s3a.human.key`, `s3a.harness.client`, `s3a.agent.limits`,
-`s3a.agent.contract`, `s3a.agent.contract.signature`,
+`s3a.human.key`, `s3a.human.signoff-nonce`, `s3a.harness.client`,
+`s3a.agent.limits`, `s3a.agent.contract`, `s3a.agent.contract.signature`,
 `s3a.agent.certificate`, `s3a.agent.certificate.signature`,
 `s3a.agent.manifest`, `s3a.agent.install.receipt`
 
@@ -543,6 +544,39 @@ permission bits (mode `& 0o077 != 0`; must be `0600` or stricter).
 Public-key files (`.pub`) hold 64 hex characters and are normalized and
 validated the same way as `public_key_hex` (§3.4). Private keys and seeds
 are never stored in any `.s3a` file.
+
+### Sign-off nonce log
+
+- File: `<root>/humans/signoff-nonces.s3a`. Key:
+  `s3a-harness/human/signoff-nonce/{:06}.v1.json`.
+- Schema: `s3a.human.signoff-nonce`, version 1. Max `seq` 999999.
+- The log records used human sign-off nonces so a nonce is single-use
+  across restarts, gates, and processes. It grants no permission.
+
+`SignOffNonceEntry` fields:
+
+| Field | Type | Rule |
+| --- | --- | --- |
+| `schema` | string | `s3a.human.signoff-nonce` |
+| `version` | u32 | 1 |
+| `seq` | usize | §3.2 |
+| `prev_sha256` | string or null | §3.2 chain over the raw stored bytes of the previous nonce entry |
+| `human_id` | string | §3.4 |
+| `nonce` | string | non-empty |
+| `agent_id` | string | the agent the sign-off was issued for; recorded, not re-checked on nonce load |
+| `action` | string | the human-only action the sign-off authorized; recorded, not re-checked on nonce load |
+| `args_sha256` | string | 64 lowercase hex characters |
+| `expires_at` | u64 | sign-off expiry; recorded, not re-checked on nonce load |
+| `used_at` | u64 | time the nonce was consumed; recorded, never verified |
+
+Load rules: key shape (§1), contiguous `seq`, `schema`/`version`, valid
+`human_id`, non-empty `nonce`, canonical `args_sha256`, unique
+(`human_id`, `nonce`), and the `prev_sha256` chain — any failure fails
+the load closed. A missing nonce file returns an empty list. A present
+but unverifiable nonce file is an error. Writes call
+`ensure_s3a_writable` on an existing file and fail closed on seal,
+corruption, or lock contention. Private keys and seeds are never stored
+here.
 
 ## 12. Client identity
 
@@ -1083,8 +1117,8 @@ follow the same rules.
 Schema strings: `s3a.agent.charter`, `s3a.agent.memory`,
 `s3a.agent.memory.amendment`, `s3a.agent.rubric`,
 `s3a.agent.assessment`, `s3a.agent.assessment.signature`,
-`s3a.human.key`, `s3a.harness.client`, `s3a.agent.limits`,
-`s3a.agent.contract`, `s3a.agent.contract.signature`,
+`s3a.human.key`, `s3a.human.signoff-nonce`, `s3a.harness.client`,
+`s3a.agent.limits`, `s3a.agent.contract`, `s3a.agent.contract.signature`,
 `s3a.agent.certificate`, `s3a.agent.certificate.signature`,
 `s3a.agent.manifest`, `s3a.agent.install.receipt`.
 
@@ -1095,6 +1129,7 @@ Key prefixes: `s3a-harness/agent/rubric/`,
 `s3a-harness/agent/manifest/`, `s3a-harness/agent/memory/`,
 `s3a-harness/agent/memory/long/`, `s3a-harness/agent/memory/short/`,
 `s3a-harness/client/identity/`, `s3a-harness/human/key/`,
+`s3a-harness/human/signoff-nonce/`,
 `s3a-harness/agent/certificate/`,
 `s3a-harness/agent/certificate-signature/`,
 `s3a-harness/agent/contract/`,
