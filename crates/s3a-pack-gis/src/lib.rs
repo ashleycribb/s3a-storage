@@ -2,7 +2,7 @@ pub mod ext;
 pub mod pack;
 pub mod records;
 
-pub use ext::{project_gis_to_arrow, GisCrudExt, GisQueryExt};
+pub use ext::{GisCrudExt, GisQueryExt};
 pub use pack::{register_pack_types, GisPack, GisTileType};
 pub use records::{GISSurveyPointRecord, GisSurveyPointRecord};
 
@@ -114,13 +114,5 @@ mod tests {
         assert_eq!(res.len(), 2);
 
         let _ = std::fs::remove_file(&temp);
-    }
-
-    #[test]
-    fn test_project_gis_to_arrow() {
-        let point = GisSurveyPointRecord::new(37.774929, -122.419416, 125.5, 0, 100, 1600000000);
-        let batch = project_gis_to_arrow(&[point]);
-        assert_eq!(batch.num_rows, 1);
-        assert_eq!(batch.schema.fields.len(), 5);
     }
 }

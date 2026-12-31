@@ -178,9 +178,4 @@ impl<T: Copy + Default + Send + 'static> L0RingBuffer<T> {
         self.not_full.notify_all();
         self.not_empty.notify_all();
     }
-
-    /// Returns true if the buffer is closed.
-    pub fn is_closed(&self) -> bool {
-        self.state.lock().unwrap().closed
-    }
 }

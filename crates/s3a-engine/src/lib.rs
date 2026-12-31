@@ -3201,11 +3201,6 @@ impl MmapReader {
         self.packed
     }
 
-    /// `(offset, slot_len)` per tile for a packed archive (empty otherwise).
-    pub fn packed_spans(&self) -> &[(usize, usize)] {
-        &self.packed_spans
-    }
-
     /// Byte offset just past the last committed tile's slot (the data end).
     pub fn packed_data_end(&self) -> usize {
         self.packed_spans

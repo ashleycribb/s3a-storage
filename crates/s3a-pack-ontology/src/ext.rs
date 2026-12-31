@@ -16,10 +16,6 @@ pub trait OntologyCrudExt {
         &self,
         concept_id: u64,
     ) -> io::Result<Vec<(OntologyAxiomRecord, S3ACoordinate)>>;
-    fn query_axioms_by_subject(
-        &self,
-        subject_id: u64,
-    ) -> io::Result<Vec<(OntologyAxiomRecord, S3ACoordinate)>>;
 }
 
 impl OntologyCrudExt for S3ACrudEngine {
@@ -127,35 +123,6 @@ impl OntologyCrudExt for S3ACrudEngine {
                     && rec.predicate_id == PREDICATE_HAS_APPROVED_ANALOGY
                     && !rec.is_tombstone()
                 {
-                    let coord = S3ACoordinate::new(0, i, rec_idx as u32);
-                    results.push((*rec, coord));
-                }
-            }
-        }
-        Ok(results)
-    }
-
-    fn query_axioms_by_subject(
-        &self,
-        subject_id: u64,
-    ) -> io::Result<Vec<(OntologyAxiomRecord, S3ACoordinate)>> {
-        let reader = MmapReader::open(self.file_path())?;
-        let tile_count = reader.tile_count();
-        let mut results = Vec::new();
-
-        for i in 0..tile_count {
-            let (header, payload) = match reader.get_tile(i as usize) {
-                Some(val) => val,
-                None => continue,
-            };
-
-            if header.tile_type != OntologyTileType::ONTOLOGY_AXIOM {
-                continue;
-            }
-
-            let records: &[OntologyAxiomRecord] = bytemuck::cast_slice(payload);
-            for (rec_idx, rec) in records.iter().enumerate() {
-                if rec.subject_concept_id == subject_id && !rec.is_tombstone() {
                     let coord = S3ACoordinate::new(0, i, rec_idx as u32);
                     results.push((*rec, coord));
                 }

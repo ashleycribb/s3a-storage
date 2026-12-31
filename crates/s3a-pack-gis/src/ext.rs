@@ -1,9 +1,6 @@
 use crate::pack::GisTileType;
 use crate::records::GisSurveyPointRecord;
 use s3a_core::SimplexHull;
-use s3a_engine::lakehouse::{
-    ArrowColumnVector, ArrowField, ArrowRecordBatchDescriptor, ArrowSchema,
-};
 use s3a_engine::{MmapReader, QuerySieve, S3ACrudEngine};
 use s3a_simd::can_reject_tile_range;
 use std::io;
@@ -143,65 +140,5 @@ impl GisQueryExt for MmapReader {
         }
 
         results
-    }
-}
-
-/// Projects a slice of S3A GisSurveyPointRecords into an Apache Arrow Columnar RecordBatch.
-pub fn project_gis_to_arrow(records: &[GisSurveyPointRecord]) -> ArrowRecordBatchDescriptor {
-    let schema = ArrowSchema {
-        fields: vec![
-            ArrowField {
-                name: "latitude_microdeg",
-                data_type: "Int32",
-                nullable: false,
-            },
-            ArrowField {
-                name: "longitude_microdeg",
-                data_type: "Int32",
-                nullable: false,
-            },
-            ArrowField {
-                name: "elevation_mm",
-                data_type: "Int32",
-                nullable: false,
-            },
-            ArrowField {
-                name: "point_class",
-                data_type: "UInt32",
-                nullable: false,
-            },
-            ArrowField {
-                name: "intensity",
-                data_type: "UInt32",
-                nullable: false,
-            },
-        ],
-    };
-
-    let n = records.len();
-    let mut col_lat = Vec::with_capacity(n);
-    let mut col_lon = Vec::with_capacity(n);
-    let mut col_elev = Vec::with_capacity(n);
-    let mut col_class = Vec::with_capacity(n);
-    let mut col_intensity = Vec::with_capacity(n);
-
-    for r in records {
-        col_lat.push(r.latitude_microdeg);
-        col_lon.push(r.longitude_microdeg);
-        col_elev.push(r.elevation_mm);
-        col_class.push(r.point_class as u32);
-        col_intensity.push(r.intensity as u32);
-    }
-
-    ArrowRecordBatchDescriptor {
-        schema,
-        num_rows: n,
-        columns: vec![
-            ArrowColumnVector::Int32(col_lat),
-            ArrowColumnVector::Int32(col_lon),
-            ArrowColumnVector::Int32(col_elev),
-            ArrowColumnVector::UInt32(col_class),
-            ArrowColumnVector::UInt32(col_intensity),
-        ],
     }
 }
