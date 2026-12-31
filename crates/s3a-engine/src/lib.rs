@@ -2987,38 +2987,6 @@ impl MmapReader {
             .collect())
     }
 
-    /// Builds (does not write) an auxiliary index segment over telemetry
-    /// tiles in `[start_tile_id, end_tile_id]`, keyed by `sensor_id`.
-    pub fn build_aux_index_segment(
-        &self,
-        start_tile_id: u64,
-        end_tile_id: u64,
-    ) -> io::Result<s3a_core::AuxIndexSegment> {
-        if start_tile_id > end_tile_id {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "aux index segment range start > end",
-            ));
-        }
-        let mut entries = Vec::new();
-        for (tile_id, records) in self.telemetry_tiles_by_id()? {
-            if tile_id < start_tile_id || tile_id > end_tile_id {
-                continue;
-            }
-            for (ord, rec) in records.iter().enumerate() {
-                entries.push(s3a_core::AuxIndexEntry {
-                    key: rec.sensor_id as u64,
-                    tile_id,
-                    row_ordinal: ord as u32,
-                    _reserved: 0,
-                });
-            }
-        }
-        entries.sort();
-        s3a_core::AuxIndexSegment::new(start_tile_id, end_tile_id, entries)
-            .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
-    }
-
     /// Lazy hybrid telemetry query by `sensor_id`.
     ///
     /// Covering index segments answer indexed tile ranges (CRC32C + decode
