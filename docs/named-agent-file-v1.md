@@ -45,9 +45,7 @@ agent file itself):
 | `client/` | the client identity history | `client/identity.s3a` |
 | `installs/` | install receipts | `installs/receipts.s3a` |
 
-`humans/` also holds the optional sign-off nonce log
-`humans/signoff-nonces.s3a` and its transient lock file
-`humans/.signoff-nonces.lock`, described in §25.
+The sign-off nonce log is specified in §25.
 
 Every `.s3a` file above is an S3A archive. All named-agent records live in
 Tile 23 (`s3a_engine::document`) as JSON documents (`DOC_KIND_JSON`), except
@@ -97,8 +95,7 @@ stream's table in §5–§18. The schema strings are:
 `s3a.agent.certificate`, `s3a.agent.certificate.signature`,
 `s3a.agent.manifest`, `s3a.agent.install.receipt`
 
-All are version `1`. The sign-off nonce log (§25) uses
-`s3a.human.signoff-nonce`, version `1`.
+All are version `1`.
 
 ### 3.2 Sequence and hash chain
 
@@ -559,38 +556,7 @@ Public-key files (`.pub`) hold 64 hex characters and are normalized and
 validated the same way as `public_key_hex` (§3.4). Private keys and seeds
 are never stored in any `.s3a` file.
 
-### Sign-off nonce log
-
-- File: `<root>/humans/signoff-nonces.s3a`. Key:
-  `s3a-harness/human/signoff-nonce/{:06}.v1.json`.
-- Schema: `s3a.human.signoff-nonce`, version 1. Max `seq` 999999.
-- The log records used human sign-off nonces so a nonce is single-use
-  across restarts, gates, and processes. It grants no permission.
-
-`SignOffNonceEntry` fields:
-
-| Field | Type | Rule |
-| --- | --- | --- |
-| `schema` | string | `s3a.human.signoff-nonce` |
-| `version` | u32 | 1 |
-| `seq` | usize | §3.2 |
-| `prev_sha256` | string or null | §3.2 chain over the raw stored bytes of the previous nonce entry |
-| `human_id` | string | §3.4 |
-| `nonce` | string | non-empty |
-| `agent_id` | string | the agent the sign-off was issued for; recorded, not re-checked on nonce load |
-| `action` | string | the human-only action the sign-off authorized; recorded, not re-checked on nonce load |
-| `args_sha256` | string | 64 lowercase hex characters |
-| `expires_at` | u64 | sign-off expiry; recorded, not re-checked on nonce load |
-| `used_at` | u64 | time the nonce was consumed; recorded, never verified |
-
-Load rules: key shape (§1), contiguous `seq`, `schema`/`version`, valid
-`human_id`, non-empty `nonce`, canonical `args_sha256`, unique
-(`human_id`, `nonce`), and the `prev_sha256` chain — any failure fails
-the load closed. A missing nonce file returns an empty list. A present
-but unverifiable nonce file is an error. Writes call
-`ensure_s3a_writable` on an existing file and fail closed on seal,
-corruption, or lock contention. Private keys and seeds are never stored
-here.
+Sign-off nonce log: see §25.
 
 ## 12. Client identity
 
