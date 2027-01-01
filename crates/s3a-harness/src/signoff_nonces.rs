@@ -1,16 +1,4 @@
-//! Durable single-use sign-off nonce log stored in Tile 23 (`<root>/humans/signoff-nonces.s3a`).
-//!
-//! Design rules:
-//! - Every nonce record is stored via `s3a_engine::document::write_document_record_kind` with
-//!   `DOC_KIND_JSON` under `s3a-harness/human/signoff-nonce/<seq>.v1.json`.
-//! - Every read verifies key shapes, contiguous `seq` (`0..n`), `prev_sha256` chains,
-//!   valid `human_id`, non-empty `nonce`, and canonical 64-hex `args_sha256`.
-//! - Before opening or writing an existing nonce file, `ensure_s3a_writable` is called;
-//!   a missing file may be created with `ConcurrentTileWriter::create`.
-//! - Durable read, replay check, and append run under an exclusive in-process mutex plus
-//!   an atomic cross-process lock file (`create_new`), failing closed on any contention
-//!   timeout, I/O error, seal, or corruption.
-//! - Private keys or seeds are never stored here.
+//! Durable single-use sign-off nonce log. Format and rules: `docs/named-agent-file-v1.md` §25.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::{File, OpenOptions};
@@ -238,7 +226,7 @@ pub fn load_signoff_nonces(root: &Path) -> Result<Vec<SignOffNonceEntry>, StoreE
 }
 
 /// Atomically verifies that `(human_id, nonce)` has not been used and appends it to
-/// `<root>/humans/signoff-nonces.s3a`. Fails closed on any error, seal, corruption, or lock contention.
+/// `<root>/humans/signoff-nonces.s3a`.
 pub(crate) fn check_and_record_nonce(
     root: &Path,
     input: &SignOffNonceInput<'_>,

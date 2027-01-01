@@ -1183,7 +1183,6 @@ impl TileWriter {
         } else {
             let expected_size =
                 FILE_HEADER_SIZE as u64 + (committed_tile_count as u64 * HYPER_TILE_SIZE as u64);
-            // Scan existing tiles to determine next monotonic sequence number
             let mut max_seq: u32 = 0;
             for i in 0..committed_tile_count as usize {
                 let offset = FILE_HEADER_SIZE + i * HYPER_TILE_SIZE;
@@ -1515,13 +1514,10 @@ impl TileWriter {
         let slot_size = self.slot_size_for(payload.len())?;
         let tile_offset = self.data_end();
 
-        // Write header
         self.file.write_all(bytes_of(header))?;
 
-        // Write record payload
         self.file.write_all(payload)?;
 
-        // Write padding to reach the slot size
         let written = HYPER_TILE_HEADER_SIZE + payload.len();
         let padding_needed = slot_size - written;
         if padding_needed > 0 {
@@ -1591,7 +1587,6 @@ impl TileWriter {
         filter_keys: Option<&[u64]>,
     ) -> io::Result<u64> {
         self.ensure_writable()?;
-        // Enforce capability write gate and registry validation.
         // NOTE: the registry read guard must be dropped before any call that
         // takes its own registry read (`required_addon_for_tile` and
         // `HyperTileHeader::new` below) — std's writer-preferring RwLock
@@ -1665,10 +1660,8 @@ impl TileWriter {
             header.hull = h;
         }
 
-        // Convert records slice to byte slice using bytemuck
         let record_bytes = bytemuck::cast_slice::<T, u8>(records);
 
-        // Compute data CRC32C and 256-bit Cryptographic Merkle/Payload Digest
         header.data_crc32 = crc32c::crc32c(record_bytes);
         let mut blake_hasher = [0u8; 32];
         let crc_bytes = header.data_crc32.to_le_bytes();
@@ -1676,7 +1669,6 @@ impl TileWriter {
         blake_hasher[4..8].copy_from_slice(&(record_bytes.len() as u32).to_le_bytes());
         header.provenance.merkle_root = blake_hasher;
 
-        // Auto-compute learned index spline parameters if records are monotonically ordered
         if let Some(ts) = timestamps {
             if ts.len() > 1 && header.max_timestamp > header.min_timestamp {
                 let dt = (header.max_timestamp - header.min_timestamp) as f32;
@@ -1686,7 +1678,6 @@ impl TileWriter {
             }
         }
 
-        // Populate discrete ID Bloom filter from provided filter keys or core tile types
         if let Some(keys) = filter_keys {
             for &k in keys {
                 bloom_filter_insert(&mut header.filter.bits, k, header.filter.hash_seed);
@@ -1729,7 +1720,6 @@ impl TileWriter {
             }
         }
 
-        // Compute header CRC32C (excluding header_crc32 field itself)
         header.header_crc32 = compute_tile_header_crc32(&header);
 
         let committed_tile_id = self.current_tile_id;
@@ -1907,7 +1897,6 @@ impl TileWriter {
             prepared.push((new_header, payload, tile_offset, slot_size));
         }
 
-        // Stage all N tile slots sequentially at the uncommitted tail.
         self.file.seek(SeekFrom::Start(start_offset))?;
         for (new_header, payload, _tile_offset, slot_size) in &prepared {
             self.file.write_all(bytes_of(new_header))?;
@@ -2027,8 +2016,6 @@ impl TileWriter {
     }
 
     /// Writes a compact per-tile deletion bitmap (`TileType::DELETION_BITMAP`, Tile 88).
-    ///
-    /// Refuses sealed archives fail-closed before mutating any state.
     pub fn write_deletion_bitmap(&mut self, bitmap: &s3a_core::DeletionBitmap) -> io::Result<u64> {
         if self.unseal_on_write.is_some() {
             return Err(io::Error::new(
@@ -2053,10 +2040,6 @@ impl TileWriter {
     }
 
     /// Writes a disjoint auxiliary index segment (`TileType::AUX_INDEX_SEGMENT`, Tile 89).
-    ///
-    /// Refuses sealed archives and ranges overlapping an existing segment,
-    /// fail-closed before mutating any state. Existing segments are discovered
-    /// from the committed archive bytes and CRC/header verified first.
     pub fn write_aux_index_segment(
         &mut self,
         segment: &s3a_core::AuxIndexSegment,
@@ -2108,7 +2091,7 @@ impl TileWriter {
     }
 
     /// Writes telemetry records as a Tile 65 columnar tile with an
-    /// explicit structural layout. Refuses sealed archives fail-closed.
+    /// explicit structural layout.
     pub fn write_columnar_with_layout(
         &mut self,
         records: &[TelemetryRecord],
@@ -2167,7 +2150,6 @@ impl TileWriter {
         payload: &[u8],
     ) -> io::Result<u64> {
         self.ensure_writable()?;
-        // Enforce capability write gate and registry validation.
         // NOTE: the registry read guard must be dropped before any call that
         // takes its own registry read (`required_addon_for_tile` below) —
         // std's writer-preferring RwLock deadlocks a nested read while a
@@ -2256,11 +2238,6 @@ impl TileWriter {
     }
 
     /// Compaction-only copy-through write path (S3A-TILE-SPEC §7.2).
-    ///
-    /// Bypasses only `Deprecated`, `Retired`, and layout-version bounds checks
-    /// while still enforcing `Reserved` and `required_addon` checks, verifying
-    /// input framing and CRCs, and preserving non-relocation header fields and
-    /// payload bytes verbatim.
     pub(crate) fn write_copy_through_tile(
         &mut self,
         orig_header: &HyperTileHeader,
@@ -2269,7 +2246,6 @@ impl TileWriter {
     ) -> io::Result<u64> {
         self.ensure_writable()?;
 
-        // 1. Enforce ReservedTile and required_addon checks regardless of lifecycle/layout.
         {
             let registry = s3a_core::registry::global_registry();
             if let Some(desc) = registry.get(orig_header.tile_type) {
@@ -2316,7 +2292,6 @@ impl TileWriter {
             }
         }
 
-        // 2. Verify framing: payload_bytes must match payload.len() and fit in output slot.
         let expected_payload_len = usize::try_from(orig_header.payload_bytes).map_err(|_| {
             io::Error::new(
                 io::ErrorKind::InvalidData,
@@ -2356,7 +2331,6 @@ impl TileWriter {
             ));
         }
 
-        // 3. Verify original input header CRC (using only existing legacy CRC rules).
         let is_legacy = is_legacy_tile(orig_header);
         if orig_header.header_crc32 == 0 {
             if !is_legacy {
@@ -2381,7 +2355,6 @@ impl TileWriter {
             }
         }
 
-        // 4. Verify data CRC (or recompute ONLY when explicit erasure zeroed part of payload).
         let actual_data_crc = crc32c::crc32c(payload);
         if !erased_during_compaction && actual_data_crc != orig_header.data_crc32 {
             return Err(io::Error::new(
@@ -2393,7 +2366,6 @@ impl TileWriter {
             ));
         }
 
-        // 5. Preserve original metadata and payload; update only §7.2 relocation fields.
         let committed_tile_id = self.current_tile_id;
         let mut new_header = *orig_header;
         new_header.tile_id = committed_tile_id;
@@ -2711,9 +2683,6 @@ impl MmapReader {
     }
 
     /// Lazily fetches and verifies a blob described by `desc` from Tile 68 chunks.
-    ///
-    /// Fails closed on unknown descriptor flags, missing/duplicate/corrupted chunks,
-    /// length mismatches, or SHA-256 content-hash mismatches.
     pub fn read_blob(&self, desc: &s3a_core::BlobDescriptor) -> io::Result<Vec<u8>> {
         if desc.flags != 0 {
             return Err(io::Error::new(
@@ -2844,8 +2813,6 @@ impl MmapReader {
     }
 
     /// Loads and unions all deletion bitmaps (`TileType::DELETION_BITMAP`, Tile 88) in the archive.
-    ///
-    /// Fails closed on any CRC32C, decode, or merge mismatch.
     pub fn read_deletion_bitmaps(
         &self,
     ) -> io::Result<std::collections::HashMap<u64, s3a_core::DeletionBitmap>> {
@@ -2887,11 +2854,6 @@ impl MmapReader {
     }
 
     /// Discovers auxiliary index segment headers on demand.
-    ///
-    /// `open` never decodes segment payloads; this header pass verifies each
-    /// segment tile's CRC32C and fixed header, and rejects overlapping ranges.
-    /// Postings are decoded only by queries whose key falls in a segment's
-    /// key bounds. Any corruption fails closed.
     pub fn aux_index_segment_headers(
         &self,
     ) -> io::Result<Vec<(usize, s3a_core::AuxIndexSegmentHeader)>> {
@@ -2988,13 +2950,6 @@ impl MmapReader {
     }
 
     /// Lazy hybrid telemetry query by `sensor_id`.
-    ///
-    /// Covering index segments answer indexed tile ranges (CRC32C + decode
-    /// verified, fail-closed on corruption or overlap; never a silent
-    /// full-scan fallback). Only unindexed gap/tail tiles are scanned
-    /// directly. Indexed and scanned hits merge deterministically by
-    /// `(tile_id, row_ordinal)`; deletion-bitmap rows and tombstones are
-    /// excluded from both paths.
     pub fn query_telemetry_indexed(&self, sensor_id: u32) -> io::Result<Vec<IndexedTelemetryHit>> {
         let key = sensor_id as u64;
         let segment_headers = self.aux_index_segment_headers()?;
@@ -3505,7 +3460,6 @@ impl MmapReader {
     }
 
     pub fn verify_checksums(&self) -> Result<(), S3AError> {
-        // Verify active header slot integrity
         // A zero CRC here is only reachable via the legacy single-slot fallback in
         // `resolve_active_header`, which already required slot B to be unwritten.
         if self.active_header.header_crc32 != 0 {
@@ -3810,7 +3764,6 @@ impl TileFusionEngine {
             writer.write_copy_through_tile(&header, &payload, false)?;
         }
 
-        // Filter out tombstones and deduplicate versioned updates
         fused_records.sort_by_key(|r| (r.sensor_id, r.metric_id, r.timestamp));
         let mut deduped: Vec<TelemetryRecord> = Vec::new();
         for rec in fused_records {
@@ -3867,10 +3820,8 @@ impl TileFusionEngine {
             }
         }
 
-        // DURING GATE: Verify live-record count in = out and hash in = out
         input_acc.verify_equal(&output_acc)?;
 
-        // End of fusion: verify all output tiles from disk
         drop(writer);
         let output_reader = MmapReader::open(output_path)?;
         output_reader.verify_checksums().map_err(|e| {
@@ -6890,7 +6841,6 @@ pub fn rebuild_indexes<P: AsRef<Path>>(path: P) -> io::Result<()> {
         kept_tiles.push((hdr, payload.to_vec()));
     }
 
-    // Reconstruct statement index records from STATEMENT_BODY payloads, in archive order.
     let mut rebuilt_index_records: Vec<s3a_core::lrs::StatementIndexRecord> = Vec::new();
     let mut voided_targets: Vec<[u64; 2]> = Vec::new();
     for sha in body_order {
@@ -6959,7 +6909,6 @@ pub fn rebuild_indexes<P: AsRef<Path>>(path: P) -> io::Result<()> {
         }
     }
 
-    // Re-create archive buffer with kept tiles + newly rebuilt index tiles
     let mut out_data = Vec::with_capacity(expected_len);
     out_data.extend_from_slice(&in_bytes[..FILE_HEADER_SIZE]);
 
@@ -6980,7 +6929,6 @@ pub fn rebuild_indexes<P: AsRef<Path>>(path: P) -> io::Result<()> {
         current_tile_index += 1;
     }
 
-    // Append rebuilt STATEMENT_INDEX tiles (Tile 22)
     if !rebuilt_index_records.is_empty() {
         let capacity_per_tile = s3a_core::HYPER_TILE_PAYLOAD_SIZE
             / std::mem::size_of::<s3a_core::lrs::StatementIndexRecord>();
@@ -7010,7 +6958,6 @@ pub fn rebuild_indexes<P: AsRef<Path>>(path: P) -> io::Result<()> {
         }
     }
 
-    // Update active file header slot with new tile count
     sealed::set_tile_count(&mut out_data, current_tile_index, active_hdr.file_uuid);
 
     if let Some(seal) = seal {
@@ -8036,11 +7983,9 @@ impl S3ACrudEngine {
             ));
         }
 
-        // Open reader to check legal hold, idempotency, and previous hash
         let prev_hash = if let Ok(reader) = MmapReader::open(&self.file_path) {
             let sieve = QuerySieve::new(&reader);
 
-            // Legal hold check: target record or subject
             if sieve.is_marked(
                 target_tile_type,
                 target_tile_id,
@@ -8053,7 +7998,6 @@ impl S3ACrudEngine {
                 ));
             }
 
-            // Check if telemetry subject under legal hold
             if target_tile_type == TileType::TELEMETRY {
                 for i in 0..reader.tile_count() as usize {
                     if let Some((header, payload)) = reader.get_tile(i) {
@@ -8075,7 +8019,6 @@ impl S3ACrudEngine {
                 }
             }
 
-            // Idempotency check: if this target was already erased, return existing record
             let existing = sieve.query_erasure_records(None);
             for rec in &existing {
                 if rec.target_tile_type == target_tile_type
@@ -8104,10 +8047,8 @@ impl S3ACrudEngine {
             prev_hash,
         );
 
-        // Append to Tile 73
         self.create_erasure_record(&record, is_admin_or_human)?;
 
-        // If target is telemetry, schedule purge by appending tombstone
         if target_tile_type == TileType::TELEMETRY {
             if let Ok(reader) = MmapReader::open(&self.file_path) {
                 for i in 0..reader.tile_count() as usize {
@@ -8142,14 +8083,12 @@ impl S3ACrudEngine {
         let mut writer = TileWriter::open_append(&self.file_path)?;
         let timestamps: Vec<u64> = records.iter().map(|r| r.timestamp_sec).collect();
 
-        // Populate Bloom filter with actor IDs
         let mut filter = TileFilterMetadata::default();
         for rec in records {
             bloom_filter_insert(&mut filter.bits, rec.actor_id, filter.hash_seed);
             bloom_filter_insert(&mut filter.bits, rec.verb_id as u64, filter.hash_seed);
         }
 
-        // Custom tile writer call passing metadata filter
         let capacity = HYPER_TILE_PAYLOAD_SIZE / std::mem::size_of::<LearningActivityRecord>();
         if records.len() > capacity {
             return Err(io::Error::new(
@@ -8219,10 +8158,8 @@ impl S3ACrudEngine {
         timestamp: u64,
         new_value: f64,
     ) -> io::Result<bool> {
-        // First delete (tombstone) existing version if present
         let deleted = self.delete_telemetry(sensor_id, metric_id, timestamp)?;
 
-        // Append updated version
         let updated_record = TelemetryRecord::new(timestamp, sensor_id, metric_id, new_value);
         self.create_telemetry(&[updated_record])?;
         Ok(deleted)
@@ -8240,7 +8177,6 @@ impl S3ACrudEngine {
             return Ok(false);
         }
 
-        // Write a tombstoned version of the record
         let mut tombstone = records[0];
         tombstone.mark_tombstone();
         self.create_telemetry(&[tombstone])?;
@@ -8342,7 +8278,6 @@ impl S3ACrudEngine {
             ));
         }
 
-        // Calculate slice shape and total element capacity
         let mut slice_shape = vec![0usize; ndim];
         let mut total_elements = 1usize;
         for i in 0..ndim {
@@ -8360,10 +8295,8 @@ impl S3ACrudEngine {
             })?;
         }
 
-        // Initialize output buffer with fill_value
         let mut output = vec![fill_value; total_elements];
 
-        // Scan all Array tiles in the container
         let tile_count = reader.tile_count() as usize;
         for i in 0..tile_count {
             if let Some((hdr, payload)) = reader.get_tile(i) {
@@ -8381,7 +8314,6 @@ impl S3ACrudEngine {
                     continue;
                 }
 
-                // Check overlap between this chunk's bounding box and the query slice ranges
                 let mut overlaps = true;
                 for a in 0..ndim {
                     let chunk_start = view.header.chunk_coords[a];
@@ -8396,13 +8328,11 @@ impl S3ACrudEngine {
                     continue;
                 }
 
-                // Copy overlapping elements from this chunk into slice output
                 let chunk_elements: &[T] = match view.read_elements() {
                     Ok(e) => e,
                     Err(_) => continue,
                 };
 
-                // Helper to iterate coordinates recursively through active dimensions
                 fn copy_overlap<T: Copy>(
                     dim: usize,
                     ndim: usize,
@@ -8414,7 +8344,6 @@ impl S3ACrudEngine {
                     current_global: &mut Vec<u64>,
                 ) {
                     if dim == ndim {
-                        // All coordinates resolved: map to chunk local index and slice local index
                         let mut chunk_idx = 0usize;
                         for a in 0..ndim {
                             let local = (current_global[a] - view.header.chunk_coords[a]) as usize;
@@ -8819,10 +8748,7 @@ impl Compactor {
                             }
                         }
                     } else if header.tile_type == TileType::AUX_INDEX_SEGMENT {
-                        // Auxiliary segments point at input tile IDs that
-                        // compaction rewrites/renumbers; drop them rather than
-                        // copying stale pointers forward. Validate first so a
-                        // corrupt segment fails closed instead of vanishing.
+                        // Compaction rewrites/renumbers tile IDs; drop rather than copy stale pointers.
                         s3a_core::AuxIndexSegment::decode(payload)
                             .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
                     } else if header.tile_type == TileType::COLUMNAR {
@@ -9021,12 +8947,10 @@ impl Compactor {
             }
         }
 
-        // Inherit accumulated addon capability bitmask onto compacted archive
         if accumulated_addon_mask != 0 {
             writer.enable_addon(accumulated_addon_mask)?;
         }
 
-        // Track subjects and targets under active legal hold
         let mut legal_hold_subjects: std::collections::HashSet<[u8; 16]> =
             std::collections::HashSet::new();
         for (_, c) in &input_consent_records {
@@ -9054,7 +8978,6 @@ impl Compactor {
             }
         }
 
-        // Deduplicate telemetry records: keep latest active record, filtering out tombstones and erasures unless protected by legal hold
         // TILE-SPEC §6.1.3/§6.1.7: every live record survives. A key may hold several
         // distinct records (same sensor/metric/timestamp, different values); a tombstone
         // deletes the records with its key that were read before it.
@@ -9153,7 +9076,6 @@ impl Compactor {
             )
         });
 
-        // Zero out erased records in unspecialized tiles
         for (header, payload, _input_idx, _tile_pos, erased) in &mut unspecialized_tiles {
             if header.record_count > 0 && header.payload_bytes > 0 {
                 let rec_size = header.payload_bytes as usize / header.record_count as usize;
@@ -9192,7 +9114,6 @@ impl Compactor {
             }
         }
 
-        // Accumulate input live records
         for (rec, _) in &deduped_telemetry {
             input_acc.push_record(rec);
         }
@@ -9217,7 +9138,6 @@ impl Compactor {
             }
         }
 
-        // Check fault injection for drop or duplication
         #[allow(unused_mut)]
         let mut output_telemetry = deduped_telemetry;
         #[cfg(any(test, feature = "fault-injection"))]
@@ -9246,7 +9166,6 @@ impl Compactor {
         let mut output_tile_types: std::collections::BTreeSet<u32> =
             std::collections::BTreeSet::new();
 
-        // Compact telemetry into full 128 KB tiles (or columnar if opted in)
         let is_columnar_opt_in = opt_in_columnar_types.contains(&TileType::TELEMETRY);
         let tel_rec_capacity = if is_columnar_opt_in {
             (HYPER_TILE_PAYLOAD_SIZE - 4096) / std::mem::size_of::<TelemetryRecord>()
@@ -9306,7 +9225,6 @@ impl Compactor {
             }
         }
 
-        // Compact embeddings into full 128 KB tiles with calculated Simplex Hulls
         let emb_rec_capacity = HYPER_TILE_PAYLOAD_SIZE / std::mem::size_of::<EmbeddingRecord128>();
         for chunk in embedding_buffer.chunks(emb_rec_capacity) {
             output_tile_types.insert(TileType::EMBEDDING);
@@ -9342,7 +9260,6 @@ impl Compactor {
             }
         }
 
-        // Copy through all unspecialized / pack tiles intact, recording tile ID remappings
         for (header, payload, input_idx, tile_pos, erased) in unspecialized_tiles {
             output_tile_types.insert(header.tile_type);
             let new_tile_id = writer.write_copy_through_tile(&header, &payload, erased)?;
@@ -9371,13 +9288,11 @@ impl Compactor {
             }
         }
 
-        // Emit remapped marks for surviving rewritten records, copy-through tiles, and logical LRS marks.
         let out_gen = writer.generation();
         let mut output_marks: Vec<MarkRecord> = Vec::new();
         let mut emitted_output_keys: std::collections::HashSet<(u32, u64, u32, u32)> =
             std::collections::HashSet::new();
 
-        // Collect all (input_idx, tile_type, tile_pos, mark_kind) keys that have any physical mark.
         let mut all_tile_kind_keys: std::collections::BTreeSet<TileKindKey> =
             physical_whole_tile_marks.keys().copied().collect();
         all_tile_kind_keys.extend(physical_per_record_marks.keys().copied());
@@ -9511,7 +9426,6 @@ impl Compactor {
             }
         }
 
-        // Carry consent records forward
         if !input_consent_records.is_empty() {
             output_tile_types.insert(TileType::CONSENT);
             let consent_capacity = HYPER_TILE_PAYLOAD_SIZE / std::mem::size_of::<ConsentRecord>();
@@ -9526,7 +9440,6 @@ impl Compactor {
             }
         }
 
-        // Carry erasure records forward
         if !input_erasure_records.is_empty() {
             output_tile_types.insert(TileType::ERASURE);
             let erasure_capacity = HYPER_TILE_PAYLOAD_SIZE / std::mem::size_of::<ErasureRecord>();
@@ -9538,7 +9451,6 @@ impl Compactor {
             }
         }
 
-        // On compaction, write a schema tile listing every tile type present in the compacted archive
         if !output_tile_types.is_empty() {
             output_tile_types.insert(TileType::SCHEMA);
             let mut schema_defs = Vec::new();
@@ -9565,10 +9477,8 @@ impl Compactor {
             writer.write_raw_hyper_tile(&schema_hdr, &schema_payload)?;
         }
 
-        // DURING GATE: Verify live-record count in = out and hash in = out
         input_acc.verify_equal(&output_acc)?;
 
-        // End of compaction: verify all output tiles from disk
         drop(writer);
         let output_reader = MmapReader::open(output_path)?;
         output_reader.verify_checksums().map_err(|e| {
