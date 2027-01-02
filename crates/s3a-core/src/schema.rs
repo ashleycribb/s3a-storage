@@ -410,7 +410,6 @@ pub const SLAB_CLASS_96KB: u32 = 96 * 1024; // 98,304
 pub const SLAB_CLASS_128KB: u32 = 128 * 1024; // 131,072
 
 pub const NUM_SLAB_CLASSES: usize = 10;
-pub const MAX_SLAB_PAYLOAD_SIZE: usize = SLAB_CLASS_128KB as usize;
 
 /// Array of all 10 quantized size classes sorted ascending.
 pub const SLAB_SIZE_CLASSES: [u32; NUM_SLAB_CLASSES] = [

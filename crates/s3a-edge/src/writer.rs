@@ -325,14 +325,6 @@ impl<S: FlashStorage, const TILE_SIZE: usize> EdgeWriter<S, TILE_SIZE> {
         self.append_record(TILE_TYPE_RECORD, bytes_of(record))
     }
 
-    /// Appends a typed key-value configuration snapshot record (§5.3.1).
-    pub fn append_config_entry(
-        &mut self,
-        record: &ConfigEntryRecord,
-    ) -> Result<(), EdgeError<S::Error>> {
-        self.append_record(TILE_TYPE_CONFIG, bytes_of(record))
-    }
-
     /// Appends a typed device identity record (§6.3.1).
     pub fn append_device_identity(
         &mut self,

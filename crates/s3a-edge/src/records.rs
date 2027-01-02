@@ -141,48 +141,6 @@ pub struct ConfigEntryRecord {
 }
 
 impl ConfigEntryRecord {
-    pub fn new(key_str: &str, val_type: u16, val_bytes: [u8; 8]) -> Self {
-        let mut key = [0u8; 16];
-        let bytes = key_str.as_bytes();
-        let copy_len = bytes.len().min(15);
-        key[..copy_len].copy_from_slice(&bytes[..copy_len]);
-
-        let mut rec = Self {
-            key,
-            val_type,
-            _pad: 0,
-            val_bytes,
-            record_crc32: 0,
-        };
-        let rec_bytes = bytes_of(&rec);
-        rec.record_crc32 = crc32c(&rec_bytes[..28]);
-        rec
-    }
-
-    pub fn new_i32(key_str: &str, val: i32) -> Self {
-        let mut b = [0u8; 8];
-        b[..4].copy_from_slice(&val.to_le_bytes());
-        Self::new(key_str, CONFIG_VAL_I32, b)
-    }
-
-    pub fn new_u32(key_str: &str, val: u32) -> Self {
-        let mut b = [0u8; 8];
-        b[..4].copy_from_slice(&val.to_le_bytes());
-        Self::new(key_str, CONFIG_VAL_U32, b)
-    }
-
-    pub fn new_f32(key_str: &str, val: f32) -> Self {
-        let mut b = [0u8; 8];
-        b[..4].copy_from_slice(&val.to_le_bytes());
-        Self::new(key_str, CONFIG_VAL_F32, b)
-    }
-
-    pub fn new_bool(key_str: &str, val: bool) -> Self {
-        let mut b = [0u8; 8];
-        b[0] = if val { 1 } else { 0 };
-        Self::new(key_str, CONFIG_VAL_BOOL, b)
-    }
-
     pub fn verify(&self) -> bool {
         let bytes = bytes_of(self);
         crc32c(&bytes[..28]) == self.record_crc32

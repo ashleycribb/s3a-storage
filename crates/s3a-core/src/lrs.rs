@@ -43,7 +43,6 @@ pub const ELR_GOAL_TYPE_RECOMMENDED: u32 = 3;
 
 pub const ELR_GOAL_STATUS_ACTIVE: u32 = 0;
 pub const ELR_GOAL_STATUS_REMOVED: u32 = 1;
-pub const ELR_GOAL_STATUS_COMPLETED: u32 = 2;
 
 // Statement Index Record Flags (Preserving FLAG_ACTIVE = 0)
 pub const STATEMENT_FLAG_ACTIVE: u32 = 0;

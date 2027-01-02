@@ -136,10 +136,6 @@ impl DelegationGrantRecord {
         u64::from_le_bytes(self.expires_at)
     }
 
-    pub fn set_expires_at(&mut self, val: u64) {
-        self.expires_at = val.to_le_bytes();
-    }
-
     pub fn signed_bytes(&self) -> &[u8] {
         let bytes = bytemuck::bytes_of(self);
         &bytes[0..128]
@@ -247,10 +243,6 @@ impl ItemTransferRecord {
 
     pub fn get_timestamp(&self) -> u64 {
         u64::from_le_bytes(self.timestamp)
-    }
-
-    pub fn set_timestamp(&mut self, val: u64) {
-        self.timestamp = val.to_le_bytes();
     }
 
     pub fn compute_crc(&self) -> u32 {
@@ -404,10 +396,6 @@ impl ApprovalCheckpointRecord {
         u64::from_le_bytes(self.expires_at)
     }
 
-    pub fn set_expires_at(&mut self, val: u64) {
-        self.expires_at = val.to_le_bytes();
-    }
-
     pub fn compute_crc(&self) -> u32 {
         let bytes = bytemuck::bytes_of(self);
         crc32c::crc32c(&bytes[0..124])
@@ -440,10 +428,6 @@ pub struct VaultEventRecord {
 impl VaultEventRecord {
     pub fn get_timestamp(&self) -> u64 {
         u64::from_le_bytes(self.timestamp)
-    }
-
-    pub fn set_timestamp(&mut self, val: u64) {
-        self.timestamp = val.to_le_bytes();
     }
 
     pub fn compute_crc(&self) -> u32 {
